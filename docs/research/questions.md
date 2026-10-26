@@ -1,0 +1,12 @@
+# Open research questions
+
+| #   | question                                                                                                                                 | status | notes                                                                                   |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------ | --------------------------------------------------------------------------------------- |
+| Q1  | Can lessons be _evaluated_ cheaply enough to gate promotion? Replay vs. counterfactual A/B on fixture tasks.                             | open   | agent-org gates/reward could serve as the judge                                         |
+| Q2  | What is the false-positive rate of the regex correction detector on real prompts?                                                        | open   | "Actually, …" and "Never mind" are likely FPs; consider a model second pass             |
+| Q3  | Piped/compound shell commands hide failures (`npm test \| tail` → exit 0). How do we detect semantic failure?                            | open   | seen in the real run; parse `# fail N`, `FAIL`, `ERR!` from output, at lower confidence |
+| Q4  | Identical command fails then passes after an intervening edit: a "fix procedure" lesson rather than flakiness?                           | open   | H1 currently skips identical retries                                                    |
+| Q5  | Codex hook payload fields and ordering                                                                                                   | open   | must probe; Codex not installed on the box                                              |
+| Q6  | How should imported, evidence-free learnings (gstack `learnings.jsonl`) be represented, given that protocol 0.1 requires ≥1 evidence id? | open   | add an `imported:` evidence URI scheme in 0.2?                                          |
+| Q7  | Lesson injection budget: how many lessons fit before they hurt? (Codex caps its skill list at ~2% of context)                            | open   |                                                                                         |
+| Q8  | Does recording add noticeable latency to Claude sessions?                                                                                | partly | ~150 ms per hook process measured; the real run wasn't visibly slowed                   |
