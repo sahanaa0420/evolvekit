@@ -1,0 +1,7 @@
+# Synthetic, non-functional credentials used to test the redactor.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "redaction test vectors"
+paths = ['''packages/trajectory/src/redact\.test\.ts''']

@@ -1,0 +1,19 @@
+import { defineConfig } from "vitest/config";
+import { fileURLToPath } from "node:url";
+
+const p = (s: string) => fileURLToPath(new URL(s, import.meta.url));
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      "@evolvekit/protocol": p("./packages/protocol/src/index.ts"),
+      "@evolvekit/trajectory": p("./packages/trajectory/src/index.ts"),
+      "@evolvekit/store": p("./packages/store/src/index.ts"),
+      "@evolvekit/observer": p("./packages/observer/src/index.ts"),
+      "@evolvekit/adapter-claude": p("./packages/adapters/claude/src/index.ts"),
+      "@evolvekit/reflex": p("./packages/reflex/src/index.ts"),
+      "@evolvekit/cli": p("./packages/cli/src/index.ts"),
+    },
+  },
+  test: { include: ["packages/**/*.test.ts", "tests/**/*.test.ts"], pool: "forks" },
+});
