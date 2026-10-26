@@ -90,6 +90,23 @@ export function intentOf(u: Pick<ToolUse, "family" | "toolName">): string {
   return u.family;
 }
 
+const tokens = (s: string) => new Set(s.split(/\s+/).filter(Boolean));
+
+/** Jaccard similarity of whitespace tokens. */
+export function similarity(a: string, b: string): number {
+  const A = tokens(a);
+  const B = tokens(b);
+  const inter = [...A].filter((t) => B.has(t)).length;
+  return inter / (A.size + B.size - inter || 1);
+}
+
+/** A success "fixes" a failure if it has the same intent and either swaps the package manager or is a close variant. */
+export function isFixFor(f: ToolUse, s: ToolUse): boolean {
+  if (intentOf(s) !== intentOf(f)) return false;
+  if (intentOf(f).startsWith("Bash:pm ") && f.family !== s.family) return true; // npm install → pnpm install
+  return similarity(f.action, s.action) >= 0.5;
+}
+
 /** Joins tool.result events to their tool.call by toolCallId within each session. */
 export function toolUses(events: TrajectoryEvent[]): ToolUse[] {
   const calls = new Map<string, TrajectoryEvent>();
@@ -164,13 +181,7 @@ export function failureThenSuccess(events: TrajectoryEvent[], now: Date, window 
     if (f.ok) return;
     const fix = uses
       .slice(i + 1)
-      .find(
-        (s) =>
-          s.ok &&
-          s.result.sessionId === f.result.sessionId &&
-          intentOf(s) === intentOf(f) &&
-          s.index - f.index <= window,
-      );
+      .find((s) => s.ok && s.result.sessionId === f.result.sessionId && isFixFor(f, s) && s.index - f.index <= window);
     if (!fix || fix.action === f.action) return; // identical retry = flaky, not a lesson
     const key = `${f.family}|${errorSignature(f.error)}|${fix.action}`;
     if (seen.has(key)) return;
@@ -194,8 +205,8 @@ export function failureThenSuccess(events: TrajectoryEvent[], now: Date, window 
   return out;
 }
 
-const CORRECTION =
-  /^(no\b|nope\b|don'?t\b|do not\b|stop\b|wrong\b|that'?s (not|wrong)|actually\b|never\b|always\b|please (use|don'?t)|instead\b)|\binstead of\b|\bnot .{1,40}, (use|try)\b|\byou should(n'?t| not)? (have )?use/i;
+export const CORRECTION_FOR_TEST =
+  /^(no\b(?![,.!]?\s*(problem|worries|thanks|rush|need)\b)|nope\b|don'?t\b|do not\b|stop\b|wrong\b|that'?s (not|wrong)|actually\b(?![,]?\s+(also|one more|could|can|please add))|never\b|always\b|please (use|don'?t)|instead\b)|\binstead of\b|\bnot .{1,40}, (use|try)\b|\byou should(n'?t| not)? (have )?use/i;
 
 /** H2: user prompts that correct the agent after it has acted. */
 export function userCorrections(events: TrajectoryEvent[], now: Date): Lesson[] {
@@ -207,7 +218,7 @@ export function userCorrections(events: TrajectoryEvent[], now: Date): Lesson[] 
     if (e.type === "agent.stop") lastStop = e;
     if (e.type !== "user.prompt" || !actedIn.has(e.sessionId)) continue;
     const text = String((e.data as { text?: string }).text ?? "").trim();
-    if (!CORRECTION.test(text)) continue;
+    if (!CORRECTION_FOR_TEST.test(text)) continue;
     const norm = text.toLowerCase().replace(/\s+/g, " ");
     out.push(
       lesson(
@@ -231,7 +242,7 @@ export function userCorrections(events: TrajectoryEvent[], now: Date): Lesson[] 
 export function repeatedFailures(events: TrajectoryEvent[], now: Date, min = 2): Lesson[] {
   const groups = new Map<string, ToolUse[]>();
   for (const u of toolUses(events)) {
-    if (u.ok) continue;
+    if (u.ok || !errorSignature(u.error)) continue;
     const key = `${u.family}|${errorSignature(u.error)}`;
     groups.set(key, [...(groups.get(key) ?? []), u]);
   }
