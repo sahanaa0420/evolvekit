@@ -48,3 +48,25 @@ describe("observer", () => {
     t.cleanup();
   });
 });
+
+describe("observer privacy (review findings)", () => {
+  it("omits output of shell commands that read sensitive files, using the call input as context", () => {
+    const t = tmp();
+    initAgentLearn(t.dir);
+    const s = Store.open(t.dir);
+    const o = new Observer(s);
+    const host = { name: "claude-code" };
+    const res = o.observe({
+      host,
+      hostSessionId: "h",
+      hostEvent: "PostToolUse",
+      type: "tool.result",
+      data: { toolName: "Bash", toolCallId: "1", ok: true, output: { stdout: "DB_PASS=letmein-now" } },
+      filterContext: { input: { command: "cat .env" } },
+    });
+    expect(JSON.stringify(res)).not.toContain("letmein");
+    expect(JSON.stringify(res)).not.toContain("filterContext");
+    s.close();
+    t.cleanup();
+  });
+});

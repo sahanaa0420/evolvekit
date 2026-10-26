@@ -26,7 +26,8 @@ export class Observer {
     private readonly store: Store,
     opts: ObserverOptions = {},
   ) {
-    this.redactor = opts.redactor ?? new Redactor({ root: store.root });
+    this.redactor =
+      opts.redactor ?? new Redactor({ root: store.root, maxFieldChars: store.manifest.privacy.maxFieldBytes });
     this.now = opts.now ?? (() => new Date());
   }
 
@@ -35,13 +36,18 @@ export class Observer {
     let data: Record<string, unknown> = raw.data;
 
     if (raw.type === "tool.call" || raw.type === "tool.result") {
-      const ignored = pathsIn(data).filter((p) => this.redactor.isIgnoredPath(p));
+      const ignored = [...pathsIn(data), ...pathsIn(raw.filterContext?.input ?? {})].filter((p) =>
+        this.redactor.isIgnoredPath(p),
+      );
+      const cmd = ((data["input"] ?? raw.filterContext?.input) as { command?: unknown } | undefined)?.command;
+      if (typeof cmd === "string" && this.redactor.commandTouchesIgnored(cmd)) ignored.push("<shell command>");
       if (ignored.length > 0) {
         report.set("agentlearnignore", ignored.length);
         data = {
           ...data,
           input: data["input"] === undefined ? undefined : { ignoredPaths: ignored },
           output: data["output"] === undefined ? undefined : "[omitted: .agentlearnignore]",
+          error: data["error"] === undefined ? undefined : "[omitted: .agentlearnignore]",
         };
       }
     }

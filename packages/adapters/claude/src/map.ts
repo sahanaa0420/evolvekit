@@ -71,6 +71,7 @@ export function mapClaudeHook(p: ClaudeHookPayload, hostVersion?: string): RawOb
         ...base,
         type: "tool.result",
         data: { toolName: p.tool_name ?? "unknown", toolCallId: p.tool_use_id, ok, output: p.tool_response, ...dur },
+        filterContext: { input: p.tool_input },
       };
     }
     case "PostToolUseFailure": {
@@ -86,6 +87,7 @@ export function mapClaudeHook(p: ClaudeHookPayload, hostVersion?: string): RawOb
           ...(code !== undefined ? { exitCode: code } : {}),
           ...dur,
         },
+        filterContext: { input: p.tool_input },
       };
     }
     case "Stop":
