@@ -78,6 +78,16 @@ Corollaries:
 
 ## Privacy & safety
 
-- Redaction runs before anything touches disk. Rules: private keys, Anthropic/OpenAI/GitHub/AWS/Slack/Google keys, JWTs, bearer tokens, URL credentials, and `*SECRET|TOKEN|PASSWORD|API_KEY…=value` assignments. Plus an 8 kB per-field cap.
-- `.agentlearnignore` plus the built-ins `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `.agentlearn/`. File contents from these paths are replaced with `[omitted: .agentlearnignore]`. Built-ins also apply outside the project root.
+- **Redaction runs before anything touches disk.** It covers:
+  - value patterns: private keys; Anthropic, OpenAI, GitHub, AWS, Slack, Google, Stripe, npm, GitLab and Hugging Face tokens; JWTs; Bearer and Basic auth; URL credentials;
+  - `NAME=value` and JSON `"name": "value"` assignments for secret-like names;
+  - any object key named password/secret/api_key/token…;
+  - plus a per-field cap (`manifest.privacy.maxFieldBytes`, default 8000).
+- **Reasoning-like keys** (`thinking`, `reasoning`, `chain_of_thought`, `redacted_thinking`, …) are dropped wherever they appear in a payload.
+- **Sensitive paths:**
+  - `.agentlearnignore` plus built-ins: `.env*`, keys/certs, `id_*` SSH keys, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.aws/`, `.ssh/`, `.gnupg/`, docker/kube configs, `.agentlearn/`.
+  - If a tool's file path *or a shell command* references such a path, input/output/error are replaced with an omission marker.
+  - For results, the adapter passes the call input as a non-persisted `filterContext`.
+  - Built-ins also apply outside the project root.
+- Files are created owner-only (`0700` dirs, `0600` JSONL).
 - Redaction is best-effort pattern matching. Treat trajectories as sensitive regardless (hence private by default).

@@ -33,4 +33,5 @@ Environment audit, verified interop research, protocol 0.1, ADRs, monorepo, CI.
 - Claude reuse: write promoted skills to `.claude/skills/`, plus a `SessionStart` hook that injects the top-k lessons (stdout → context)
 - Codex adapter (`evolve attach codex`, `.codex/hooks.json`, `.agents/skills`), built against a live payload probe
 - `evolve import gstack` (learnings.jsonl), `evolve export --otel`
+- `evolve share`: export lessons honouring `privacy` (private never leaves the machine), with a final redaction pass
 - MCP server exposing lessons and skills
