@@ -34,8 +34,9 @@ export function initAgentLearn(root: string, projectName = basename(resolve(root
   const dir = join(root, AGENTLEARN_DIR);
   const manifestPath = join(dir, LAYOUT.manifest);
   if (existsSync(manifestPath)) return { root, created: false };
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   for (const d of [LAYOUT.trajectories, LAYOUT.lessons, LAYOUT.skills, LAYOUT.logs, LAYOUT.backups]) {
-    mkdirSync(join(dir, d), { recursive: true });
+    mkdirSync(join(dir, d), { recursive: true, mode: 0o700 });
   }
   const manifest: Manifest = {
     schemaVersion: SCHEMA_VERSION,
@@ -48,7 +49,15 @@ export function initAgentLearn(root: string, projectName = basename(resolve(root
   // Trajectories are private by default; lessons/skills are shareable artifacts.
   writeFileSync(
     join(dir, ".gitignore"),
-    ["# EvolveKit: raw data stays local", "trajectories/", "index.sqlite*", "logs/", "backups/", ""].join("\n"),
+    [
+      "# EvolveKit: raw data stays local",
+      "trajectories/",
+      "index.sqlite*",
+      "logs/",
+      "backups/",
+      "attach-*.json",
+      "",
+    ].join("\n"),
   );
   return { root, created: true };
 }
@@ -89,10 +98,12 @@ export type NewEvent = Omit<EventT, "seq">;
 export class Store {
   readonly root: string;
   readonly dir: string;
+  readonly manifest: Manifest;
   private db: Database.Database;
 
-  private constructor(root: string) {
+  private constructor(root: string, manifest: Manifest) {
     this.root = root;
+    this.manifest = manifest;
     this.dir = join(root, AGENTLEARN_DIR);
     this.db = new Database(join(this.dir, LAYOUT.index));
     this.db.pragma("journal_mode = WAL");
@@ -104,8 +115,7 @@ export class Store {
   static open(root: string): Store {
     const m = join(root, AGENTLEARN_DIR, LAYOUT.manifest);
     if (!existsSync(m)) throw new Error(`No ${AGENTLEARN_DIR}/ at ${root}. Run \`evolve init\` first.`);
-    Manifest.parse(JSON.parse(readFileSync(m, "utf8")));
-    return new Store(root);
+    return new Store(root, Manifest.parse(JSON.parse(readFileSync(m, "utf8"))));
   }
 
   close(): void {
@@ -126,17 +136,20 @@ export class Store {
         .prepare("SELECT COALESCE(MAX(seq)+1,0) AS n FROM events WHERE session_id=?")
         .get(e.sessionId) as { n: number };
       const full = TrajectoryEvent.parse({ ...e, seq: row.n }) as EventT;
-      appendFileSync(this.trajectoryPath(full.sessionId), JSON.stringify(full) + "\n");
-      this.index(full, hostSessionId);
+      // Index first: if it fails nothing is written; if the append fails the transaction rolls back.
+      this.index(full, hostSessionId, "strict");
+      appendFileSync(this.trajectoryPath(full.sessionId), JSON.stringify(full) + "\n", { mode: 0o600 });
       return full;
     });
     return tx.immediate();
   }
 
-  private index(e: EventT, hostSessionId: string): void {
+  private index(e: EventT, hostSessionId: string, mode: "strict" | "rebuild"): void {
     const d = e.data as { toolName?: string; ok?: boolean };
-    this.db
-      .prepare("INSERT OR IGNORE INTO events(id,session_id,seq,ts,type,tool_name,ok,json) VALUES(?,?,?,?,?,?,?,?)")
+    const res = this.db
+      .prepare(
+        `INSERT ${mode === "rebuild" ? "OR IGNORE " : ""}INTO events(id,session_id,seq,ts,type,tool_name,ok,json) VALUES(?,?,?,?,?,?,?,?)`,
+      )
       .run(
         e.id,
         e.sessionId,
@@ -147,6 +160,7 @@ export class Store {
         d.ok === undefined ? null : d.ok ? 1 : 0,
         JSON.stringify(e),
       );
+    if (res.changes === 0) return; // duplicate during rebuild: don't double-count
     const failed = e.type === "tool.result" && d.ok === false ? 1 : 0;
     this.db
       .prepare(
@@ -215,12 +229,15 @@ export class Store {
 
   /** Drops and rebuilds the SQLite index from JSONL. JSONL is never modified. */
   rebuildIndex(): number {
-    const { events } = this.readJsonl();
-    this.db.transaction(() => {
-      this.db.exec("DELETE FROM events; DELETE FROM sessions;");
-      for (const e of events) this.index(e, (e.source as { hostSessionId: string }).hostSessionId);
-    })();
-    return events.length;
+    // Read inside an IMMEDIATE transaction so concurrent hook appends wait for us.
+    return this.db
+      .transaction(() => {
+        const { events } = this.readJsonl();
+        this.db.exec("DELETE FROM events; DELETE FROM sessions;");
+        for (const e of events) this.index(e, e.source.hostSessionId, "rebuild");
+        return events.length;
+      })
+      .immediate();
   }
 
   /** Insert or reinforce a lesson by fingerprint. Returns the stored lesson and whether it was new. */
