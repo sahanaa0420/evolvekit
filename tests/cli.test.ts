@@ -1,0 +1,76 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { ingest, run, tmp } from "./helpers.js";
+
+const cleanups: (() => void)[] = [];
+afterEach(() => cleanups.splice(0).forEach((c) => c()));
+const fresh = () => {
+  const t = tmp();
+  cleanups.push(t.cleanup);
+  return t.dir;
+};
+
+describe("evolve CLI", () => {
+  it("prints help and rejects unknown commands with exit 2", async () => {
+    expect((await run(fresh(), [])).out).toContain("Usage: evolve");
+    expect((await run(fresh(), ["frobnicate"])).code).toBe(2);
+  });
+  it("requires init before other commands", async () => {
+    const r = await run(fresh(), ["status"]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("evolve init");
+  });
+  it("init → status → trajectories → inspect", async () => {
+    const dir = fresh();
+    expect((await run(dir, ["init"])).out).toContain("Initialized");
+    expect((await run(dir, ["init"])).out).toContain("Already initialized");
+    await ingest(dir, "pnpm-failure");
+    const st = JSON.parse((await run(dir, ["status", "--json"])).out);
+    expect(st).toMatchObject({ sessions: 1, events: 10, lessons: 0 });
+    const tr = (await run(dir, ["trajectories"])).out;
+    expect(tr).toMatch(/ses_[0-9a-f]+ {2}claude-code .* events=10 failures=1/);
+    const ins = (await run(dir, ["inspect", "last"])).out;
+    expect(ins).toContain("tool.result    Bash FAILED exit=1");
+    const prefix = /ses_[0-9a-f]{6}/.exec(tr)![0];
+    expect((await run(dir, ["inspect", prefix])).code).toBe(0);
+    expect((await run(dir, ["inspect", "ses_zzz"])).code).toBe(2);
+  });
+  it("hook never fails the host and never writes to stdout", async () => {
+    const dir = fresh();
+    for (const stdin of [
+      "",
+      "not json",
+      "{}",
+      JSON.stringify({ hook_event_name: "Stop", session_id: "x", cwd: dir }),
+    ]) {
+      const r = await run(dir, ["hook", "claude"], stdin);
+      expect(r).toEqual({ code: 0, out: "", err: "" });
+    }
+    expect(existsSync(join(dir, ".agentlearn"))).toBe(false); // not initialised → records nothing
+  });
+  it("attach/detach claude round-trips and doctor reports it", async () => {
+    const dir = fresh();
+    await run(dir, ["init"]);
+    expect((await run(dir, ["attach", "claude"])).out).toContain("settings.local.json");
+    expect(JSON.parse((await run(dir, ["status", "--json"])).out).claude.attached).toBe(true);
+    const doc = JSON.parse((await run(dir, ["doctor", "--json"])).out);
+    expect(doc.checks.find((c: { name: string }) => c.name === "hook command paths exist").ok).toBe(false); // fake bin path in tests
+    await run(dir, ["detach", "claude"]);
+    expect(existsSync(join(dir, ".claude/settings.local.json"))).toBe(false);
+    expect((await run(dir, ["attach", "codex"])).code).toBe(2);
+  });
+  it("doctor passes on a healthy store and catches index drift; reindex fixes it", async () => {
+    const dir = fresh();
+    await run(dir, ["init"]);
+    await ingest(dir, "user-correction");
+    expect((await run(dir, ["doctor"])).code).toBe(0);
+    const { default: Database } = await import("better-sqlite3");
+    const db = new Database(join(dir, ".agentlearn/index.sqlite"));
+    db.exec("DELETE FROM events WHERE seq > 3");
+    db.close();
+    expect((await run(dir, ["doctor"])).code).toBe(1);
+    expect((await run(dir, ["reindex"])).out).toContain("12 events");
+    expect((await run(dir, ["doctor"])).code).toBe(0);
+  });
+});
