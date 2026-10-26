@@ -69,3 +69,37 @@ describe("redaction", () => {
     expect(pathsIn({ file_path: "/a", nested: { path: "/b" }, command: "ls" })).toEqual(["/a", "/b"]);
   });
 });
+
+describe("redaction hardening (review findings)", () => {
+  it("redacts JSON-style secrets and secret-named keys", () => {
+    const m = new Map<string, number>();
+    expect(r.redactString('{"password": "hunter2hunter2"}', m)).not.toContain("hunter2");
+    expect(r.redactValue({ api_key: "abc", nested: { client_secret: "xyz" } })).toEqual({
+      api_key: "[REDACTED:secret-key]",
+      nested: { client_secret: "[REDACTED:secret-key]" },
+    });
+  });
+  it.each([
+    ["stripe-key", "sk_live_abcdefghijklmnop1234"],
+    ["npm-token", "npm_abcdefghijklmnopqrstuvwxyz0123456789"],
+    ["gitlab-token", "glpat-abcdefghijklmnopqrst"],
+    ["huggingface-token", "hf_abcdefghijklmnopqrstuvwxyzABCDEF"],
+    ["basic-auth", "Authorization: Basic dXNlcjpwYXNzd29yZA=="],
+  ])("redacts %s", (rule, input) => {
+    expect(red(input).rules).toContain(rule);
+  });
+  it("drops reasoning-like keys anywhere in a payload", () => {
+    const m = new Map<string, number>();
+    const out = r.redactValue({ content: [{ type: "thinking", thinking: "secret plan" }, { text: "hi" }] }, m);
+    expect(JSON.stringify(out)).not.toContain("secret plan");
+    expect(m.get("reasoning-dropped")).toBe(1);
+  });
+  it("detects shell commands touching sensitive files and tolerates odd paths", () => {
+    expect(r.commandTouchesIgnored("cat .env")).toBe(true);
+    expect(r.commandTouchesIgnored("cat ~/.aws/credentials")).toBe(true);
+    expect(r.commandTouchesIgnored("grep -r TODO src")).toBe(false);
+    expect(r.isIgnoredPath("./.npmrc")).toBe(true);
+    expect(r.isIgnoredPath("../x/.netrc")).toBe(true);
+    expect(() => r.isIgnoredPath("")).not.toThrow();
+  });
+});

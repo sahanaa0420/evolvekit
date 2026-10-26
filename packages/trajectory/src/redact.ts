@@ -1,6 +1,6 @@
 import ignore, { type Ignore } from "ignore";
 import { readFileSync, existsSync } from "node:fs";
-import { basename, join, isAbsolute, relative } from "node:path";
+import { basename, join, isAbsolute, normalize, relative } from "node:path";
 import { IGNORE_FILE } from "@evolvekit/protocol";
 
 export interface SecretRule {
@@ -18,17 +18,52 @@ export const DEFAULT_RULES: SecretRule[] = [
   { name: "github-token", pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})/g },
   { name: "aws-access-key", pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
   { name: "slack-token", pattern: /\bxox[abpors]-[A-Za-z0-9-]{10,}/g },
+  { name: "stripe-key", pattern: /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/g },
+  { name: "npm-token", pattern: /\bnpm_[A-Za-z0-9]{36}\b/g },
+  { name: "gitlab-token", pattern: /\bglpat-[A-Za-z0-9_-]{20,}/g },
+  { name: "huggingface-token", pattern: /\bhf_[A-Za-z0-9]{30,}/g },
   { name: "google-api-key", pattern: /\bAIza[0-9A-Za-z_-]{35}\b/g },
   { name: "jwt", pattern: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g },
   { name: "bearer", pattern: /\b(Bearer\s+)([A-Za-z0-9._~+/=-]{16,})/gi, group: 2 },
+  { name: "basic-auth", pattern: /\b(Basic\s+)([A-Za-z0-9+/]{12,}={0,2})/g, group: 2 },
   { name: "url-credentials", pattern: /\b([a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)([^\s@/]+)(@)/gi, group: 2 },
   {
     name: "secret-assignment",
     pattern:
-      /\b([A-Z0-9_]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY|ACCESS_KEY)[A-Z0-9_]*\s*[=:]\s*["']?)(?!\[REDACTED)([^\s"']{6,})/gi,
+      /\b([A-Z0-9_-]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY|ACCESS_KEY|CLIENT_SECRET)[A-Z0-9_-]*["']?\s*[=:]\s*["']?)(?!\[REDACTED)([^\s"',}]{6,})/gi,
     group: 2,
   },
 ];
+
+/** Always excluded, inside or outside the project. */
+export const SENSITIVE_PATHS = [
+  ".env",
+  ".env.*",
+  "*.pem",
+  "*.key",
+  "*.p12",
+  "*.pfx",
+  "id_rsa*",
+  "id_ed25519*",
+  "id_ecdsa*",
+  ".npmrc",
+  ".pypirc",
+  ".netrc",
+  ".git-credentials",
+  ".aws/",
+  ".ssh/",
+  ".gnupg/",
+  ".docker/config.json",
+  ".kube/config",
+  ".agentlearn/",
+];
+
+/** Keys whose values are always secret, regardless of format. */
+const SECRET_KEY =
+  /^(password|passwd|secret|client_secret|api_?key|access_?token|refresh_?token|auth_?token|private_?key|token)$/i;
+
+/** Keys that could carry model reasoning; dropped wherever they appear. */
+const REASONING_KEY = /^(thinking|reasoning|reasoning_content|chain_of_thought|redacted_thinking)$/i;
 
 export interface RedactionReport {
   rule: string;
@@ -57,7 +92,7 @@ export class Redactor {
     this.root = opts.root;
     this.ig = ignore();
     // Always-ignored sensitive files.
-    this.ig.add([".env", ".env.*", "*.pem", "*.key", "id_rsa*", ".agentlearn/"]);
+    this.ig.add(SENSITIVE_PATHS);
     if (opts.root) {
       const f = join(opts.root, IGNORE_FILE);
       if (existsSync(f)) this.ig.add(readFileSync(f, "utf8"));
@@ -67,13 +102,30 @@ export class Redactor {
 
   /** True if the path is excluded by `.agentlearnignore` (or defaults). */
   isIgnoredPath(p: string): boolean {
-    let rel = p;
+    try {
+      return this.isIgnoredPathUnsafe(p);
+    } catch {
+      return false; // `ignore` throws on unusual inputs; never drop the event
+    }
+  }
+
+  /** True if a shell command mentions an ignored path (e.g. `cat .env`). */
+  commandTouchesIgnored(cmd: string): boolean {
+    return cmd
+      .split(/[\s;|&<>()'"`=]+/)
+      .filter((t) => t && !t.startsWith("-"))
+      .some((t) => this.isIgnoredPath(t) || /(^|\/)\.(aws|ssh|gnupg)\//.test(t));
+  }
+
+  private isIgnoredPathUnsafe(p: string): boolean {
+    p = p.replace(/^~\//, "/~/");
+    let rel = normalize(p).replace(/^\.\//, "");
     if (isAbsolute(p)) {
       rel = this.root ? relative(this.root, p) : p.replace(/^\/+/, "");
       // Outside the project: still protect well-known sensitive files by name.
       if (!this.root || rel.startsWith("..")) return this.ig.ignores(basename(p));
     }
-    if (!rel || rel === ".") return false;
+    if (!rel || rel === "." || rel.startsWith("..")) return this.ig.ignores(basename(p));
     return this.ig.ignores(rel);
   }
 
@@ -101,7 +153,18 @@ export class Redactor {
       if (Array.isArray(x)) return x.map(walk);
       if (x && typeof x === "object") {
         const o: Record<string, unknown> = {};
-        for (const [k, val] of Object.entries(x)) o[k] = walk(val);
+        for (const [k, val] of Object.entries(x)) {
+          if (REASONING_KEY.test(k)) {
+            report.set("reasoning-dropped", (report.get("reasoning-dropped") ?? 0) + 1);
+            continue;
+          }
+          if (SECRET_KEY.test(k) && typeof val === "string" && val.length > 0 && !val.startsWith("[REDACTED")) {
+            report.set("secret-key", (report.get("secret-key") ?? 0) + 1);
+            o[k] = "[REDACTED:secret-key]";
+            continue;
+          }
+          o[k] = walk(val);
+        }
         return o;
       }
       return x;

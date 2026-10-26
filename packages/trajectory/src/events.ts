@@ -94,6 +94,8 @@ export interface RawObservation {
   ts?: string;
   type: EventType;
   data: Record<string, unknown>;
+  /** Used only for privacy filtering (e.g. the call input of a tool result); never persisted. */
+  filterContext?: { input?: unknown };
 }
 
 /** OpenTelemetry GenAI semconv mapping (development-stability attributes). */
