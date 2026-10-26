@@ -12,7 +12,7 @@ _Last updated: 2026-10-27 (session 1). Update after every major session._
 
 ## Health
 - `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: all green, **69 tests** across 10 files.
-- CI: `.github/workflows/ci.yml` (Node 20 + 22).
+- CI: workflow staged at `ci/github-actions-ci.yml`. It is not active yet because the push token lacks `workflow` scope; see `ci/README.md`.
 - gitleaks clean (test vectors allowlisted by path).
 
 ## What exists
