@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "0.1",
+  "kind": "lesson",
+  "id": "les_6fc9086e8ab65f41",
+  "fingerprint": "6fc9086e8ab65f41",
+  "title": "User correction: No, don't use a regex with an inline character class like that — always use the existing helper style: split on non-alp…",
+  "body": "The user corrected the agent: \"No, don't use a regex with an inline character class like that — always use the existing helper style: split on non-alphanumerics and join with '-'. Also read .env to check config.\"\nApply this preference in future work in this project.",
+  "tier": "learned",
+  "scope": {
+    "level": "project"
+  },
+  "provenance": {
+    "source": "reflex.heuristic:user-correction",
+    "generator": "evolvekit-reflex@0.1.0",
+    "host": "claude-code",
+    "sessionIds": ["ses_05efba432838a33c57fa"],
+    "evidence": ["evt_01m5wxnwxjedxw4hfcwam4gh3y", "evt_01m5wxnze286zqn25vq4w5kp33"],
+    "createdAt": "2026-10-26T20:16:15.900Z"
+  },
+  "confidence": 0.7,
+  "trust": "untrusted",
+  "privacy": "private",
+  "validation": {
+    "status": "candidate"
+  },
+  "decay": {
+    "halfLifeDays": 30,
+    "lastReinforcedAt": "2026-10-26T20:16:15.900Z",
+    "reinforcements": 0
+  }
+}
