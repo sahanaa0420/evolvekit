@@ -1,0 +1,284 @@
+import Database from "better-sqlite3";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { AGENTLEARN_DIR, Lesson, Manifest, SCHEMA_VERSION, type Lesson as LessonT } from "@evolvekit/protocol";
+import { TrajectoryEvent, type TrajectoryEvent as EventT } from "@evolvekit/trajectory";
+
+export const LAYOUT = {
+  manifest: "manifest.json",
+  trajectories: "trajectories",
+  lessons: "lessons",
+  skills: "skills",
+  index: "index.sqlite",
+  logs: "logs",
+  backups: "backups",
+} as const;
+
+/** Walks up from `start` to find a directory containing `.agentlearn/manifest.json`. */
+export function findRoot(start: string): string | undefined {
+  let dir = resolve(start);
+  for (;;) {
+    if (existsSync(join(dir, AGENTLEARN_DIR, LAYOUT.manifest))) return dir;
+    const up = dirname(dir);
+    if (up === dir) return undefined;
+    dir = up;
+  }
+}
+
+export interface InitResult {
+  root: string;
+  created: boolean;
+}
+
+export function initAgentLearn(root: string, projectName = basename(resolve(root))): InitResult {
+  const dir = join(root, AGENTLEARN_DIR);
+  const manifestPath = join(dir, LAYOUT.manifest);
+  if (existsSync(manifestPath)) return { root, created: false };
+  for (const d of [LAYOUT.trajectories, LAYOUT.lessons, LAYOUT.skills, LAYOUT.logs, LAYOUT.backups]) {
+    mkdirSync(join(dir, d), { recursive: true });
+  }
+  const manifest: Manifest = {
+    schemaVersion: SCHEMA_VERSION,
+    kind: "agentlearn-manifest",
+    createdAt: new Date().toISOString(),
+    project: { name: projectName },
+    privacy: { recordReasoning: false, maxFieldBytes: 8000 },
+  };
+  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+  // Trajectories are private by default; lessons/skills are shareable artifacts.
+  writeFileSync(
+    join(dir, ".gitignore"),
+    ["# EvolveKit: raw data stays local", "trajectories/", "index.sqlite*", "logs/", "backups/", ""].join("\n"),
+  );
+  return { root, created: true };
+}
+
+export interface SessionRow {
+  id: string;
+  host: string;
+  host_session_id: string;
+  started_at: string;
+  last_ts: string;
+  ended_at: string | null;
+  cwd: string | null;
+  event_count: number;
+  failures: number;
+}
+
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY, host TEXT NOT NULL, host_session_id TEXT NOT NULL,
+  started_at TEXT NOT NULL, last_ts TEXT NOT NULL, ended_at TEXT, cwd TEXT,
+  event_count INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS events (
+  id TEXT PRIMARY KEY, session_id TEXT NOT NULL, seq INTEGER NOT NULL, ts TEXT NOT NULL,
+  type TEXT NOT NULL, tool_name TEXT, ok INTEGER, json TEXT NOT NULL,
+  UNIQUE(session_id, seq)
+);
+CREATE INDEX IF NOT EXISTS events_session ON events(session_id, seq);
+CREATE TABLE IF NOT EXISTS lessons (
+  id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL UNIQUE, status TEXT NOT NULL,
+  confidence REAL NOT NULL, json TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+`;
+
+export type NewEvent = Omit<EventT, "seq">;
+
+export class Store {
+  readonly root: string;
+  readonly dir: string;
+  private db: Database.Database;
+
+  private constructor(root: string) {
+    this.root = root;
+    this.dir = join(root, AGENTLEARN_DIR);
+    this.db = new Database(join(this.dir, LAYOUT.index));
+    this.db.pragma("journal_mode = WAL");
+    this.db.pragma("busy_timeout = 5000");
+    this.db.exec(SCHEMA_SQL);
+    this.db.prepare("INSERT OR IGNORE INTO meta(k,v) VALUES('schemaVersion',?)").run(SCHEMA_VERSION);
+  }
+
+  static open(root: string): Store {
+    const m = join(root, AGENTLEARN_DIR, LAYOUT.manifest);
+    if (!existsSync(m)) throw new Error(`No ${AGENTLEARN_DIR}/ at ${root}. Run \`evolve init\` first.`);
+    Manifest.parse(JSON.parse(readFileSync(m, "utf8")));
+    return new Store(root);
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  trajectoryPath(sessionId: string): string {
+    return join(this.dir, LAYOUT.trajectories, `${sessionId}.jsonl`);
+  }
+
+  /**
+   * Assigns the next seq atomically, validates, appends to JSONL (source of truth)
+   * and updates the index. Safe for concurrent hook processes.
+   */
+  append(e: NewEvent, hostSessionId: string): EventT {
+    const tx = this.db.transaction((): EventT => {
+      const row = this.db
+        .prepare("SELECT COALESCE(MAX(seq)+1,0) AS n FROM events WHERE session_id=?")
+        .get(e.sessionId) as { n: number };
+      const full = TrajectoryEvent.parse({ ...e, seq: row.n }) as EventT;
+      appendFileSync(this.trajectoryPath(full.sessionId), JSON.stringify(full) + "\n");
+      this.index(full, hostSessionId);
+      return full;
+    });
+    return tx.immediate();
+  }
+
+  private index(e: EventT, hostSessionId: string): void {
+    const d = e.data as { toolName?: string; ok?: boolean };
+    this.db
+      .prepare("INSERT OR IGNORE INTO events(id,session_id,seq,ts,type,tool_name,ok,json) VALUES(?,?,?,?,?,?,?,?)")
+      .run(
+        e.id,
+        e.sessionId,
+        e.seq,
+        e.ts,
+        e.type,
+        d.toolName ?? null,
+        d.ok === undefined ? null : d.ok ? 1 : 0,
+        JSON.stringify(e),
+      );
+    const failed = e.type === "tool.result" && d.ok === false ? 1 : 0;
+    this.db
+      .prepare(
+        `INSERT INTO sessions(id,host,host_session_id,started_at,last_ts,cwd,event_count,failures)
+         VALUES(@id,@host,@hsid,@ts,@ts,@cwd,1,@failed)
+         ON CONFLICT(id) DO UPDATE SET last_ts=MAX(last_ts,@ts), event_count=event_count+1, failures=failures+@failed`,
+      )
+      .run({ id: e.sessionId, host: e.host.name, hsid: hostSessionId, ts: e.ts, cwd: e.cwd ?? null, failed });
+    if (e.type === "session.end") this.db.prepare("UPDATE sessions SET ended_at=? WHERE id=?").run(e.ts, e.sessionId);
+  }
+
+  sessions(limit = 50): SessionRow[] {
+    return this.db.prepare("SELECT * FROM sessions ORDER BY last_ts DESC LIMIT ?").all(limit) as SessionRow[];
+  }
+
+  /** Resolve "last", a full id, or a unique id prefix. */
+  resolveSession(ref: string): string | undefined {
+    if (ref === "last") return this.sessions(1)[0]?.id;
+    const rows = this.db.prepare("SELECT id FROM sessions WHERE id LIKE ?").all(`${ref}%`) as { id: string }[];
+    return rows.length === 1 ? rows[0]!.id : undefined;
+  }
+
+  events(sessionId: string): EventT[] {
+    const rows = this.db.prepare("SELECT json FROM events WHERE session_id=? ORDER BY seq").all(sessionId) as {
+      json: string;
+    }[];
+    return rows.map((r) => JSON.parse(r.json) as EventT);
+  }
+
+  allEvents(): EventT[] {
+    const rows = this.db.prepare("SELECT json FROM events ORDER BY ts, session_id, seq").all() as { json: string }[];
+    return rows.map((r) => JSON.parse(r.json) as EventT);
+  }
+
+  counts(): { sessions: number; events: number; lessons: number } {
+    const one = (sql: string) => (this.db.prepare(sql).get() as { n: number }).n;
+    return {
+      sessions: one("SELECT COUNT(*) n FROM sessions"),
+      events: one("SELECT COUNT(*) n FROM events"),
+      lessons: one("SELECT COUNT(*) n FROM lessons"),
+    };
+  }
+
+  /** Reads every JSONL file and validates each line. Used by doctor/rebuild. */
+  readJsonl(): { events: EventT[]; invalid: { file: string; line: number; error: string }[] } {
+    const dir = join(this.dir, LAYOUT.trajectories);
+    const events: EventT[] = [];
+    const invalid: { file: string; line: number; error: string }[] = [];
+    if (!existsSync(dir)) return { events, invalid };
+    for (const f of readdirSync(dir)
+      .filter((x) => x.endsWith(".jsonl"))
+      .sort()) {
+      readFileSync(join(dir, f), "utf8")
+        .split("\n")
+        .forEach((line, i) => {
+          if (!line.trim()) return;
+          try {
+            events.push(TrajectoryEvent.parse(JSON.parse(line)) as EventT);
+          } catch (err) {
+            invalid.push({ file: f, line: i + 1, error: String(err).slice(0, 200) });
+          }
+        });
+    }
+    return { events, invalid };
+  }
+
+  /** Drops and rebuilds the SQLite index from JSONL. JSONL is never modified. */
+  rebuildIndex(): number {
+    const { events } = this.readJsonl();
+    this.db.transaction(() => {
+      this.db.exec("DELETE FROM events; DELETE FROM sessions;");
+      for (const e of events) this.index(e, (e.source as { hostSessionId: string }).hostSessionId);
+    })();
+    return events.length;
+  }
+
+  /** Insert or reinforce a lesson by fingerprint. Returns the stored lesson and whether it was new. */
+  upsertLesson(l: LessonT): { lesson: LessonT; created: boolean } {
+    const parsed = Lesson.parse(l);
+    const existing = this.db.prepare("SELECT json FROM lessons WHERE fingerprint=?").get(parsed.fingerprint) as
+      { json: string } | undefined;
+    let out: LessonT = parsed;
+    let created = true;
+    if (existing) {
+      created = false;
+      const prev = Lesson.parse(JSON.parse(existing.json));
+      const evidence = [...new Set([...prev.provenance.evidence, ...parsed.provenance.evidence])];
+      const sessionIds = [...new Set([...prev.provenance.sessionIds, ...parsed.provenance.sessionIds])];
+      const grew = evidence.length > prev.provenance.evidence.length;
+      out = {
+        ...prev,
+        provenance: { ...prev.provenance, evidence, sessionIds },
+        confidence: grew ? Math.min(0.95, prev.confidence + 0.1) : prev.confidence,
+        decay: grew
+          ? {
+              ...prev.decay,
+              lastReinforcedAt: parsed.decay.lastReinforcedAt,
+              reinforcements: prev.decay.reinforcements + 1,
+            }
+          : prev.decay,
+      };
+    }
+    this.db
+      .prepare(
+        `INSERT INTO lessons(id,fingerprint,status,confidence,json,updated_at) VALUES(?,?,?,?,?,?)
+         ON CONFLICT(fingerprint) DO UPDATE SET status=excluded.status, confidence=excluded.confidence, json=excluded.json, updated_at=excluded.updated_at`,
+      )
+      .run(
+        out.id,
+        out.fingerprint,
+        out.validation.status,
+        out.confidence,
+        JSON.stringify(out),
+        new Date().toISOString(),
+      );
+    // Portable, git-friendly artifact: one file per lesson (atomic write).
+    const file = join(this.dir, LAYOUT.lessons, `${out.id}.json`);
+    writeFileSync(file + ".tmp", JSON.stringify(out, null, 2) + "\n");
+    renameSync(file + ".tmp", file);
+    return { lesson: out, created };
+  }
+
+  lessons(): LessonT[] {
+    const rows = this.db.prepare("SELECT json FROM lessons ORDER BY confidence DESC, id").all() as { json: string }[];
+    return rows.map((r) => JSON.parse(r.json) as LessonT);
+  }
+
+  log(kind: string, message: string): void {
+    try {
+      appendFileSync(join(this.dir, LAYOUT.logs, `${kind}.log`), `${new Date().toISOString()} ${message}\n`);
+    } catch {
+      /* logging must never throw */
+    }
+  }
+}
