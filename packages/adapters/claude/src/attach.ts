@@ -1,4 +1,13 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { AGENTLEARN_DIR } from "@evolvekit/protocol";
 
@@ -24,7 +33,7 @@ interface HookCmd {
 }
 interface HookGroup {
   matcher?: string;
-  hooks: HookCmd[];
+  hooks?: HookCmd[];
 }
 type Settings = { hooks?: Record<string, HookGroup[]> } & Record<string, unknown>;
 
@@ -43,6 +52,11 @@ export const settingsPathFor = (root: string) => join(root, ".claude", "settings
 
 const isOurs = (h: HookCmd) => typeof h.command === "string" && h.command.includes(MARKER);
 
+function writeAtomic(path: string, s: Settings): void {
+  writeFileSync(path + ".evolvekit.tmp", JSON.stringify(s, null, 2) + "\n");
+  renameSync(path + ".evolvekit.tmp", path);
+}
+
 function read(path: string): Settings {
   return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as Settings) : {};
 }
@@ -57,9 +71,13 @@ export function withoutOurHooks(s: Settings): Settings {
   if (!s.hooks) return s;
   const hooks: Record<string, HookGroup[]> = {};
   for (const [ev, groups] of Object.entries(s.hooks)) {
-    const kept = groups
-      .map((g) => ({ ...g, hooks: g.hooks.filter((h) => !isOurs(h)) }))
-      .filter((g) => g.hooks.length > 0);
+    // Drop only groups that become empty because we removed our hooks; leave user groups as they were.
+    const kept = groups.flatMap((g) => {
+      const hs = g.hooks ?? [];
+      if (!hs.some(isOurs)) return [g];
+      const left = hs.filter((h) => !isOurs(h));
+      return left.length ? [{ ...g, hooks: left }] : [];
+    });
     if (kept.length) hooks[ev] = kept;
   }
   const { hooks: _drop, ...rest } = s;
@@ -91,7 +109,7 @@ export function attachClaude(root: string, command: string): AttachState {
     copyFileSync(path, backup);
   }
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify(withOurHooks(read(path), command), null, 2) + "\n");
+  writeAtomic(path, withOurHooks(read(path), command));
   const state: AttachState = {
     settingsPath: path,
     createdFile: prior ? prior.createdFile : !existed,
@@ -116,7 +134,7 @@ export function detachClaude(root: string): { removedFile: boolean; wasAttached:
       removedFile = true;
       if (state.createdDir && readdirSync(dirname(path)).length === 0) rmSync(dirname(path), { recursive: true });
     } else {
-      writeFileSync(path, JSON.stringify(next, null, 2) + "\n");
+      writeAtomic(path, next);
     }
   }
   if (state) rmSync(sp);
@@ -126,7 +144,7 @@ export function detachClaude(root: string): { removedFile: boolean; wasAttached:
 export function claudeAttachStatus(root: string): { attached: boolean; hookCount: number } {
   const s = read(settingsPathFor(root));
   const n = Object.values(s.hooks ?? {})
-    .flatMap((g) => g.flatMap((x) => x.hooks))
+    .flatMap((g) => g.flatMap((x) => x.hooks ?? []))
     .filter(isOurs).length;
   return { attached: n > 0, hookCount: n };
 }

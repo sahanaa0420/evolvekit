@@ -88,3 +88,17 @@ describe("claude adapter contract", () => {
     t.cleanup();
   });
 });
+
+describe("attach robustness (review findings)", () => {
+  it("tolerates malformed user hook groups and keeps them untouched", () => {
+    const t = tmp();
+    initAgentLearn(t.dir);
+    mkdirSync(join(t.dir, ".claude"));
+    const user = { hooks: { Stop: [{ matcher: "" }, { hooks: [] }] } };
+    writeFileSync(settingsPathFor(t.dir), JSON.stringify(user));
+    attachClaude(t.dir, hookCommand("/n", "/b"));
+    detachClaude(t.dir);
+    expect(JSON.parse(readFileSync(settingsPathFor(t.dir), "utf8"))).toEqual(user);
+    t.cleanup();
+  });
+});
