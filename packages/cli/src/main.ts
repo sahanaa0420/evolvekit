@@ -1,0 +1,355 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import {
+  AGENTLEARN_DIR,
+  Manifest,
+  SCHEMA_VERSION,
+  decayedConfidence,
+  isCompatibleSchemaVersion,
+} from "@evolvekit/protocol";
+import type { TrajectoryEvent } from "@evolvekit/trajectory";
+import { Store, findRoot, initAgentLearn } from "@evolvekit/store";
+import { Observer } from "@evolvekit/observer";
+import {
+  attachClaude,
+  claudeAttachStatus,
+  detachClaude,
+  hookCommand,
+  isClaudeHookPayload,
+  mapClaudeHook,
+} from "@evolvekit/adapter-claude";
+import { MockProvider, reflect, refineWithModel } from "@evolvekit/reflex";
+
+export const VERSION = "0.1.0";
+
+export interface IO {
+  out: (s: string) => void;
+  err: (s: string) => void;
+  cwd: string;
+  stdin?: () => Promise<string>;
+  /** Absolute path of the CLI entrypoint used when installing hooks. */
+  binPath?: string;
+}
+
+const HELP = `evolve ${VERSION} — EvolveKit: portable, local-first agent learning
+
+Usage: evolve <command> [options]
+
+  init                     create .agentlearn/ in the current project
+  status                   counts, attachment state
+  trajectories [--limit N] list recorded sessions
+  inspect <session|last>   show a session timeline (--json for raw events)
+  doctor                   check installation and data integrity
+  attach claude            install project-local Claude Code hooks (reversible)
+  detach claude            remove EvolveKit hooks, restore prior state
+  reflect [--provider mock] derive candidate lessons from trajectories
+  lessons [--json]         list lessons
+  reindex                  rebuild SQLite index from JSONL
+  hook claude              (internal) read one hook payload from stdin
+`;
+
+function requireRoot(io: IO): string {
+  const r = findRoot(io.cwd);
+  if (!r) throw new UsageError(`No ${AGENTLEARN_DIR}/ found from ${io.cwd}. Run \`evolve init\`.`);
+  return r;
+}
+
+class UsageError extends Error {}
+
+function summarize(e: TrajectoryEvent): string {
+  const d = e.data as Record<string, unknown>;
+  const one = (s: unknown, n = 90) => {
+    const t = (typeof s === "string" ? s : (JSON.stringify(s) ?? "")).replace(/\s+/g, " ");
+    return t.length > n ? t.slice(0, n - 1) + "…" : t;
+  };
+  switch (e.type) {
+    case "user.prompt":
+      return one(d["text"]);
+    case "tool.call": {
+      const input = d["input"] as Record<string, unknown> | undefined;
+      return `${String(d["toolName"])} ${one(input?.["command"] ?? input?.["file_path"] ?? input?.["pattern"] ?? input ?? "", 80)}`;
+    }
+    case "tool.result":
+      return `${String(d["toolName"])} ${d["ok"] ? "ok" : "FAILED"}${d["exitCode"] !== undefined ? ` exit=${String(d["exitCode"])}` : ""}${d["ok"] ? "" : " " + one(d["error"], 70)}`;
+    case "agent.stop":
+    case "subagent.stop":
+      return one(d["lastMessage"] ?? "");
+    case "session.start":
+    case "session.end":
+      return String(d["reason"] ?? "");
+    default:
+      return one(d["message"] ?? d["raw"] ?? "");
+  }
+}
+
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const c of process.stdin) chunks.push(c as Buffer);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/** Hook entrypoint. Must never print to stdout (Claude may inject it into context) and never fail the host. */
+async function hookClaude(io: IO): Promise<number> {
+  let root: string | undefined;
+  try {
+    const raw = await (io.stdin ?? readStdin)();
+    const payload: unknown = JSON.parse(raw);
+    if (!isClaudeHookPayload(payload)) return 0;
+    root = findRoot(payload.cwd ?? io.cwd);
+    if (!root) return 0;
+    const obs = mapClaudeHook(payload);
+    if (!obs) return 0;
+    const store = Store.open(root);
+    try {
+      new Observer(store).observe(obs);
+    } finally {
+      store.close();
+    }
+  } catch (err) {
+    if (root) {
+      try {
+        const s = Store.open(root);
+        s.log("hook-errors", String(err));
+        s.close();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  return 0;
+}
+
+export async function main(argv: string[], io: IO): Promise<number> {
+  const [cmd, ...rest] = argv;
+  const { values, positionals } = parseArgs({
+    args: rest,
+    allowPositionals: true,
+    strict: false,
+    options: {
+      json: { type: "boolean" },
+      limit: { type: "string" },
+      provider: { type: "string" },
+      name: { type: "string" },
+    },
+  });
+  const json = values.json === true;
+  try {
+    switch (cmd) {
+      case undefined:
+      case "help":
+      case "--help":
+      case "-h":
+        io.out(HELP);
+        return 0;
+      case "--version":
+      case "version":
+        io.out(VERSION);
+        return 0;
+      case "init": {
+        const r = initAgentLearn(io.cwd, typeof values.name === "string" ? values.name : undefined);
+        io.out(
+          r.created
+            ? `Initialized ${join(r.root, AGENTLEARN_DIR)} (schema ${SCHEMA_VERSION})`
+            : `Already initialized: ${join(r.root, AGENTLEARN_DIR)}`,
+        );
+        return 0;
+      }
+      case "status": {
+        const root = requireRoot(io);
+        const s = Store.open(root);
+        const c = s.counts();
+        const a = claudeAttachStatus(root);
+        s.close();
+        if (json) io.out(JSON.stringify({ root, schemaVersion: SCHEMA_VERSION, ...c, claude: a }));
+        else
+          io.out(
+            [
+              `root:        ${root}`,
+              `schema:      ${SCHEMA_VERSION}`,
+              `sessions:    ${c.sessions}`,
+              `events:      ${c.events}`,
+              `lessons:     ${c.lessons}`,
+              `claude:      ${a.attached ? `attached (${a.hookCount} hooks)` : "not attached"}`,
+            ].join("\n"),
+          );
+        return 0;
+      }
+      case "trajectories": {
+        const s = Store.open(requireRoot(io));
+        const rows = s.sessions(Number(values.limit ?? 20));
+        s.close();
+        if (json) {
+          io.out(JSON.stringify(rows));
+          return 0;
+        }
+        if (!rows.length) io.out("No trajectories recorded yet.");
+        for (const r of rows)
+          io.out(
+            `${r.id}  ${r.host}  ${r.started_at}  events=${r.event_count} failures=${r.failures}${r.ended_at ? "" : "  (open)"}`,
+          );
+        return 0;
+      }
+      case "inspect": {
+        const s = Store.open(requireRoot(io));
+        const ref = positionals[0] ?? "last";
+        const id = s.resolveSession(ref);
+        if (!id) {
+          s.close();
+          throw new UsageError(`No unique session matches "${ref}".`);
+        }
+        const evs = s.events(id);
+        s.close();
+        if (json) {
+          io.out(evs.map((e) => JSON.stringify(e)).join("\n"));
+          return 0;
+        }
+        io.out(`session ${id}  host=${evs[0]?.host.name ?? "?"}  events=${evs.length}`);
+        for (const e of evs) {
+          const red = e.redactions.length
+            ? `  [redacted: ${e.redactions.map((r) => `${r.rule}×${r.count}`).join(",")}]`
+            : "";
+          io.out(`${String(e.seq).padStart(4)}  ${e.ts.slice(11, 23)}  ${e.type.padEnd(14)} ${summarize(e)}${red}`);
+        }
+        return 0;
+      }
+      case "doctor":
+        return doctor(io, json);
+      case "attach":
+      case "detach": {
+        if (positionals[0] !== "claude") throw new UsageError(`Only "claude" is supported: evolve ${cmd} claude`);
+        const root = requireRoot(io);
+        if (cmd === "detach") {
+          const r = detachClaude(root);
+          io.out(
+            r.wasAttached
+              ? `Detached Claude Code hooks${r.removedFile ? " (removed settings.local.json we created)" : ""}.`
+              : "Nothing to detach (hooks removed if any were found).",
+          );
+          return 0;
+        }
+        const bin = io.binPath ?? fileURLToPath(new URL("./bin.js", import.meta.url));
+        const st = attachClaude(root, hookCommand(process.execPath, bin));
+        io.out(`Attached Claude Code hooks → ${st.settingsPath}\nUndo with: evolve detach claude`);
+        return 0;
+      }
+      case "hook":
+        if (positionals[0] !== "claude") return 0;
+        return hookClaude(io);
+      case "reflect": {
+        const s = Store.open(requireRoot(io));
+        try {
+          const r = reflect(s.allEvents());
+          let lessons = r.lessons;
+          if (values.provider === "mock") lessons = await refineWithModel(lessons, new MockProvider());
+          else if (values.provider !== undefined)
+            throw new UsageError(`Unknown provider "${String(values.provider)}" (available: mock)`);
+          let created = 0;
+          for (const l of lessons) if (s.upsertLesson(l).created) created++;
+          if (json) io.out(JSON.stringify({ ...r.byHeuristic, created, total: lessons.length }));
+          else
+            io.out(
+              `Reflected over ${s.counts().events} events: ${lessons.length} candidate lesson(s), ${created} new.\n` +
+                Object.entries(r.byHeuristic)
+                  .map(([k, v]) => `  ${k}: ${v}`)
+                  .join("\n"),
+            );
+          return 0;
+        } finally {
+          s.close();
+        }
+      }
+      case "lessons": {
+        const s = Store.open(requireRoot(io));
+        const ls = s.lessons();
+        s.close();
+        if (json) {
+          io.out(JSON.stringify(ls, null, 2));
+          return 0;
+        }
+        if (!ls.length) io.out("No lessons yet. Run `evolve reflect`.");
+        for (const l of ls)
+          io.out(
+            `${l.id}  [${l.validation.status}] conf=${l.confidence.toFixed(2)} (eff ${decayedConfidence(l).toFixed(2)})  ${l.title}\n    source=${l.provenance.source} scope=${l.scope.level} evidence=${l.provenance.evidence.join(",")}`,
+          );
+        return 0;
+      }
+      case "reindex": {
+        const s = Store.open(requireRoot(io));
+        const n = s.rebuildIndex();
+        s.close();
+        io.out(`Rebuilt index from JSONL: ${n} events.`);
+        return 0;
+      }
+      default:
+        throw new UsageError(`Unknown command "${cmd}".\n\n${HELP}`);
+    }
+  } catch (err) {
+    io.err(
+      err instanceof UsageError
+        ? err.message
+        : `error: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`,
+    );
+    return err instanceof UsageError ? 2 : 1;
+  }
+}
+
+function doctor(io: IO, json: boolean): number {
+  const checks: { name: string; ok: boolean; detail: string; required: boolean }[] = [];
+  const add = (name: string, ok: boolean, detail: string, required = true) =>
+    checks.push({ name, ok, detail, required });
+  const [maj = 0, min = 0] = process.versions.node.split(".").map(Number);
+  add("node>=20.10", maj > 20 || (maj === 20 && min >= 10), process.versions.node);
+  const root = findRoot(io.cwd);
+  add(".agentlearn found", !!root, root ?? `none above ${io.cwd}`);
+  if (root) {
+    try {
+      const m = Manifest.parse(JSON.parse(readFileSync(join(root, AGENTLEARN_DIR, "manifest.json"), "utf8")));
+      add("manifest valid", isCompatibleSchemaVersion(m.schemaVersion), `schemaVersion ${m.schemaVersion}`);
+      const s = Store.open(root);
+      const { events, invalid } = s.readJsonl();
+      const c = s.counts();
+      add(
+        "jsonl valid",
+        invalid.length === 0,
+        invalid.length
+          ? `${invalid.length} invalid line(s), first: ${invalid[0]!.file}:${invalid[0]!.line}`
+          : `${events.length} events`,
+      );
+      add(
+        "index in sync",
+        c.events === events.length,
+        `index=${c.events} jsonl=${events.length}${c.events !== events.length ? " (run evolve reindex)" : ""}`,
+      );
+      s.close();
+      const a = claudeAttachStatus(root);
+      add("claude hooks", a.attached, a.attached ? `${a.hookCount} hooks` : "not attached (optional)", false);
+      if (a.attached) {
+        const st = JSON.parse(readFileSync(join(root, AGENTLEARN_DIR, "attach-claude.json"), "utf8")) as {
+          command: string;
+        };
+        const paths = [...st.command.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
+        add(
+          "hook command paths exist",
+          paths.every((p) => existsSync(p)),
+          paths.join(" "),
+        );
+      }
+    } catch (err) {
+      add("store opens", false, String(err).slice(0, 200));
+    }
+  }
+  const claude = spawnSync("claude", ["--version"], { encoding: "utf8", timeout: 15_000 });
+  add("claude CLI", claude.status === 0, claude.status === 0 ? claude.stdout.trim() : "not found (optional)", false);
+  const ok = checks.every((c) => c.ok || !c.required);
+  if (json) io.out(JSON.stringify({ ok, checks }));
+  else {
+    for (const c of checks) io.out(`${c.ok ? "✓" : c.required ? "✗" : "-"} ${c.name.padEnd(26)} ${c.detail}`);
+    io.out(ok ? "\nAll required checks passed." : "\nSome required checks failed.");
+  }
+  return ok ? 0 : 1;
+}
+
+export const resolveCwd = (p?: string) => resolve(p ?? process.cwd());
