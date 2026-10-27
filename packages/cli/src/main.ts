@@ -70,6 +70,7 @@ Usage: evolve <command> [options]
   share <id|skill> --privacy private|team|public
   export [--audience self|team|public] [--out F]   write a .agentlearn bundle
   import <bundle> [--from NAME] [--dry-run]        import as untrusted candidates
+  ui [--port 8770] [--project DIR]...   local web dashboard on 127.0.0.1 (auto-detects .agentlearn from here)
   reindex                  rebuild SQLite index from JSONL
   hook claude|codex        (internal) read one hook payload from stdin
 `;
@@ -185,6 +186,8 @@ export async function main(argv: string[], io: IO): Promise<number> {
       "dry-run": { type: "boolean" },
       "include-candidates": { type: "boolean" },
       verify: { type: "boolean" },
+      port: { type: "string" },
+      project: { type: "string", multiple: true },
     },
   });
   const json = values.json === true;
@@ -359,6 +362,40 @@ export async function main(argv: string[], io: IO): Promise<number> {
         const n = s.rebuildIndex();
         s.close();
         io.out(`Rebuilt index from JSONL: ${n} events.`);
+        return 0;
+      }
+      case "ui": {
+        const portArg = typeof values.port === "string" ? Number(values.port) : 8770;
+        if (!Number.isInteger(portArg) || portArg < 0 || portArg > 65535)
+          throw new UsageError("--port must be 0-65535.");
+        const projects = Array.isArray(values.project)
+          ? values.project.filter((x): x is string => typeof x === "string")
+          : [];
+        const { startUi } = await import("@evolvekit/ui");
+        let ui;
+        try {
+          ui = await startUi({
+            cliPath: io.binPath ?? fileURLToPath(new URL("./bin.js", import.meta.url)),
+            port: portArg,
+            projects: projects.map((p) => resolve(io.cwd, p)),
+            cwd: io.cwd,
+          });
+        } catch (e) {
+          const code = (e as NodeJS.ErrnoException).code;
+          throw new UsageError(
+            code === "EADDRINUSE"
+              ? `Port ${portArg} is in use. Try: evolve ui --port ${portArg + 1}`
+              : `Could not start the UI: ${(e as Error).message}`,
+          );
+        }
+        io.out(`EvolveKit UI → ${ui.url}  (local only, 127.0.0.1; Ctrl-C to stop)`);
+        for (const p of ui.projects.list())
+          io.out(`  project: ${p.root}${p.initialized ? "" : "  (not set up yet — onboarding in the UI)"}`);
+        await new Promise<void>((done) => {
+          process.once("SIGINT", done);
+          process.once("SIGTERM", done);
+        });
+        await ui.close();
         return 0;
       }
       default: {

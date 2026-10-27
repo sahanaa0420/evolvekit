@@ -30,7 +30,8 @@
     "@evolvekit/promote": "workspace:*",
     "@evolvekit/reuse": "workspace:*",
     "@evolvekit/portability": "workspace:*",
-    "@evolvekit/providers": "workspace:*"
+    "@evolvekit/providers": "workspace:*",
+    "@evolvekit/ui": "workspace:*"
   },
   "bin": {
     "evolve": "./dist/bin.js"

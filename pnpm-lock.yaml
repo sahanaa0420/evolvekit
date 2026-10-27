@@ -111,6 +111,9 @@ importers:
       '@evolvekit/trajectory':
         specifier: workspace:*
         version: link:../trajectory
+      '@evolvekit/ui':
+        specifier: workspace:*
+        version: link:../ui
 
   packages/evaluate:
     dependencies:
@@ -243,6 +246,30 @@ importers:
       zod:
         specifier: ^3.25.0
         version: 3.25.76
+
+  packages/ui:
+    dependencies:
+      '@evolvekit/adapter-claude':
+        specifier: workspace:*
+        version: link:../adapters/claude
+      '@evolvekit/adapter-codex':
+        specifier: workspace:*
+        version: link:../adapters/codex
+      '@evolvekit/evaluate':
+        specifier: workspace:*
+        version: link:../evaluate
+      '@evolvekit/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@evolvekit/reuse':
+        specifier: workspace:*
+        version: link:../reuse
+      '@evolvekit/store':
+        specifier: workspace:*
+        version: link:../store
+      '@evolvekit/trajectory':
+        specifier: workspace:*
+        version: link:../trajectory
 
 packages:
 
