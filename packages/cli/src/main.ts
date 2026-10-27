@@ -21,6 +21,14 @@ import {
   isClaudeHookPayload,
   mapClaudeHook,
 } from "@evolvekit/adapter-claude";
+import {
+  attachCodex,
+  codexAttachStatus,
+  detachCodex,
+  hookCommand as codexHookCommand,
+  isCodexHookPayload,
+  mapCodexHook,
+} from "@evolvekit/adapter-codex";
 import { MockProvider, reflect, refineWithModel } from "@evolvekit/reflex";
 
 export const VERSION = "0.1.0";
@@ -43,12 +51,12 @@ Usage: evolve <command> [options]
   trajectories [--limit N] list recorded sessions
   inspect <session|last>   show a session timeline (--json for raw events)
   doctor                   check installation and data integrity
-  attach claude            install project-local Claude Code hooks (reversible)
-  detach claude            remove EvolveKit hooks, restore prior state
+  attach claude|codex      install project-local host hooks (reversible)
+  detach claude|codex      remove EvolveKit hooks, restore prior state
   reflect [--provider mock] derive candidate lessons from trajectories
   lessons [--json]         list lessons
   reindex                  rebuild SQLite index from JSONL
-  hook claude              (internal) read one hook payload from stdin
+  hook claude|codex        (internal) read one hook payload from stdin
 `;
 
 function requireRoot(io: IO): string {
@@ -91,16 +99,20 @@ async function readStdin(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-/** Hook entrypoint. Must never print to stdout (Claude may inject it into context) and never fail the host. */
-async function hookClaude(io: IO): Promise<number> {
+/** Hook entrypoint. Must never print to stdout (the host may inject it into context) and never fail the host. */
+async function hookHost(
+  io: IO,
+  isPayload: (x: unknown) => x is { cwd?: string },
+  map: (p: never) => ReturnType<typeof mapClaudeHook>,
+): Promise<number> {
   let root: string | undefined;
   try {
     const raw = await (io.stdin ?? readStdin)();
     const payload: unknown = JSON.parse(raw);
-    if (!isClaudeHookPayload(payload)) return 0;
+    if (!isPayload(payload)) return 0;
     root = findRoot(payload.cwd ?? io.cwd);
     if (!root) return 0;
-    const obs = mapClaudeHook(payload);
+    const obs = map(payload as never);
     if (!obs) return 0;
     const store = Store.open(root);
     try {
@@ -162,8 +174,9 @@ export async function main(argv: string[], io: IO): Promise<number> {
         const s = Store.open(root);
         const c = s.counts();
         const a = claudeAttachStatus(root);
+        const cx = codexAttachStatus(root);
         s.close();
-        if (json) io.out(JSON.stringify({ root, schemaVersion: SCHEMA_VERSION, ...c, claude: a }));
+        if (json) io.out(JSON.stringify({ root, schemaVersion: SCHEMA_VERSION, ...c, claude: a, codex: cx }));
         else
           io.out(
             [
@@ -173,6 +186,7 @@ export async function main(argv: string[], io: IO): Promise<number> {
               `events:      ${c.events}`,
               `lessons:     ${c.lessons}`,
               `claude:      ${a.attached ? `attached (${a.hookCount} hooks)` : "not attached"}`,
+              `codex:       ${cx.attached ? `attached (${cx.hookCount} hooks)` : "not attached"}`,
             ].join("\n"),
           );
         return 0;
@@ -219,25 +233,35 @@ export async function main(argv: string[], io: IO): Promise<number> {
         return doctor(io, json);
       case "attach":
       case "detach": {
-        if (positionals[0] !== "claude") throw new UsageError(`Only "claude" is supported: evolve ${cmd} claude`);
+        const host = positionals[0];
+        if (host !== "claude" && host !== "codex")
+          throw new UsageError(`Supported hosts: claude, codex. Usage: evolve ${cmd} <claude|codex>`);
         const root = requireRoot(io);
         if (cmd === "detach") {
-          const r = detachClaude(root);
+          const r = host === "claude" ? detachClaude(root) : detachCodex(root);
           io.out(
             r.wasAttached
-              ? `Detached Claude Code hooks${r.removedFile ? " (removed settings.local.json we created)" : ""}.`
+              ? `Detached ${host} hooks${r.removedFile ? " (removed the config file we created)" : ""}.`
               : "Nothing to detach (hooks removed if any were found).",
           );
           return 0;
         }
         const bin = io.binPath ?? fileURLToPath(new URL("./bin.js", import.meta.url));
-        const st = attachClaude(root, hookCommand(process.execPath, bin));
-        io.out(`Attached Claude Code hooks → ${st.settingsPath}\nUndo with: evolve detach claude`);
+        if (host === "claude") {
+          const st = attachClaude(root, hookCommand(process.execPath, bin));
+          io.out(`Attached Claude Code hooks → ${st.settingsPath}\nUndo with: evolve detach claude`);
+        } else {
+          const st = attachCodex(root, codexHookCommand(process.execPath, bin));
+          io.out(
+            `Attached Codex hooks → ${st.settingsPath}\nCodex only runs project hooks you have trusted: review and trust them in Codex (/hooks).\nUndo with: evolve detach codex`,
+          );
+        }
         return 0;
       }
       case "hook":
-        if (positionals[0] !== "claude") return 0;
-        return hookClaude(io);
+        if (positionals[0] === "claude") return hookHost(io, isClaudeHookPayload, mapClaudeHook);
+        if (positionals[0] === "codex") return hookHost(io, isCodexHookPayload, mapCodexHook);
+        return 0;
       case "reflect": {
         const s = Store.open(requireRoot(io));
         try {

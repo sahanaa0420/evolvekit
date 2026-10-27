@@ -23,7 +23,8 @@
     "@evolvekit/store": "workspace:*",
     "@evolvekit/observer": "workspace:*",
     "@evolvekit/adapter-claude": "workspace:*",
-    "@evolvekit/reflex": "workspace:*"
+    "@evolvekit/reflex": "workspace:*",
+    "@evolvekit/adapter-codex": "workspace:*"
   },
   "bin": {
     "evolve": "./dist/bin.js"

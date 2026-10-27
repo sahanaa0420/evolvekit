@@ -55,11 +55,29 @@ importers:
         specifier: workspace:*
         version: link:../../trajectory
 
+  packages/adapters/codex:
+    dependencies:
+      '@evolvekit/observer':
+        specifier: workspace:*
+        version: link:../../observer
+      '@evolvekit/protocol':
+        specifier: workspace:*
+        version: link:../../protocol
+      '@evolvekit/store':
+        specifier: workspace:*
+        version: link:../../store
+      '@evolvekit/trajectory':
+        specifier: workspace:*
+        version: link:../../trajectory
+
   packages/cli:
     dependencies:
       '@evolvekit/adapter-claude':
         specifier: workspace:*
         version: link:../adapters/claude
+      '@evolvekit/adapter-codex':
+        specifier: workspace:*
+        version: link:../adapters/codex
       '@evolvekit/observer':
         specifier: workspace:*
         version: link:../observer

@@ -26,6 +26,9 @@
       "path": "packages/skillforge"
     },
     {
+      "path": "packages/adapters/codex"
+    },
+    {
       "path": "packages/cli"
     }
   ]

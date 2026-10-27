@@ -33,6 +33,9 @@
       ],
       "@evolvekit/skillforge": [
         "./packages/skillforge/src/index.ts"
+      ],
+      "@evolvekit/adapter-codex": [
+        "./packages/adapters/codex/src/index.ts"
       ]
     }
   },
