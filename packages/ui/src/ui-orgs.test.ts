@@ -54,6 +54,19 @@ const create = async (body: Record<string, unknown> = {}) =>
   post(api("orgs"), { name: "Acme", goal: "ship", type: "engineering", ...body });
 
 describe("orgs API", () => {
+  it("isolation: advertised, defaults to auto, validated, editable", async () => {
+    const t = await j(await get(api("org-templates")));
+    expect(t.isolationModes).toEqual(["none", "auto", "bwrap"]);
+    expect(typeof t.bwrap.available).toBe("boolean");
+    const c = await j(await create({ templates: ["backend-engineer"] }));
+    expect(c.detail.org.sandbox.isolation).toBe("auto");
+    expect((await create({ name: "Bad", isolation: "docker" })).status).toBe(400);
+    const u = await post(api("orgs/acme/settings"), { isolation: "none" });
+    expect(u.status).toBe(200);
+    expect((await j(await get(api("orgs/acme")))).org.sandbox.isolation).toBe("none");
+    expect((await post(api("orgs/acme/settings"), { isolation: "nope" })).status).toBe(400);
+  });
+
   it("templates + empty list, then create → detail → list", async () => {
     const t = await j(await get(api("org-templates")));
     expect(t.templates.length).toBeGreaterThanOrEqual(25);

@@ -287,7 +287,7 @@ async function vOrgs(rest){
 }
 
 /* ── wizard ── */
-const wiz={step:0,name:"",goal:"",type:"engineering",repos:".",paths:"",tools:"",connectors:"",network:"",orgUsd:"1",agentUsd:"0.25",maxTurns:"20",sandbox:"auto",templates:null,tpl:null};
+const wiz={step:0,name:"",goal:"",type:"engineering",repos:".",paths:"",tools:"",connectors:"",network:"",orgUsd:"1",agentUsd:"0.25",maxTurns:"20",sandbox:"auto",isolation:"auto",templates:null,tpl:null};
 async function orgWizard(){
   if(!wiz.tpl)wiz.tpl=await api(`${base()}/org-templates`);
   if(!wiz.templates)wiz.templates=new Set(wiz.tpl.defaults[wiz.type]);
@@ -321,8 +321,9 @@ function stepScope(){
     field("Connectors (MCP servers)",bound("connectors",{rows:2,placeholder:"github"}),"Policy-enforced; the server itself must be configured in the project's .mcp.json."),
     field("Network allowlist (hosts)",bound("network",{rows:2,placeholder:"registry.npmjs.org"}),"Empty = no network access for any role.")),
    h("div",{class:"grid g4",style:"margin-top:8px"},field("Org budget (USD)",bound("orgUsd",{type:"number",step:"0.05",min:"0.01"})),field("Per-agent budget (USD)",bound("agentUsd",{type:"number",step:"0.05",min:"0.01"})),field("Max turns per agent",bound("maxTurns",{type:"number",min:"1",max:"500"})),
-    field("Sandbox",(()=>{const s=h("select",null,wiz.tpl.sandboxModes.map(m=>h("option",{value:m,selected:m===wiz.sandbox,disabled:m==="container"&&!dk.available},m+(m==="container"&&!dk.available?" (docker not available)":""))));s.addEventListener("change",()=>{wiz.sandbox=s.value});return s})())),
-   h("div",{class:"note"},"Budgets are hard limits: each agent starts with a spend cap taken from the org budget, and the org kill switch stops everything. ",TYPE_INFO[wiz.type]," ",dk.available?"Docker is available.":"Container mode needs docker, which is not available on this machine: "+dk.detail))
+    field("Sandbox",(()=>{const s=h("select",null,wiz.tpl.sandboxModes.map(m=>h("option",{value:m,selected:m===wiz.sandbox,disabled:m==="container"},m+(m==="container"?" (not implemented — use isolation)":""))));s.addEventListener("change",()=>{wiz.sandbox=s.value});return s})()),
+    field("Isolation",(()=>{const bw=wiz.tpl.bwrap;const s=h("select",{id:"wiz-isolation"},wiz.tpl.isolationModes.map(m=>h("option",{value:m,selected:m===wiz.isolation,disabled:m==="bwrap"&&!bw.available},m+(m==="bwrap"&&!bw.available?" (unavailable here)":m==="auto"?" (bwrap when available)":""))));s.addEventListener("change",()=>{wiz.isolation=s.value});return s})(),"bwrap = private filesystem, no network except an allowlisting proxy, kernel-enforced. none = policy checks only.")),
+   h("div",{class:"note"},"Budgets are hard limits: each agent starts with a spend cap taken from the org budget, and the org kill switch stops everything. ",TYPE_INFO[wiz.type]," ",wiz.tpl.bwrap.available?"Kernel isolation (bubblewrap) is available on this machine.":"Kernel isolation (bubblewrap) is not available here: "+wiz.tpl.bwrap.detail+". Agents would run with policy checks only."))
 }
 function polSummary(p){const a=p.tools.allow;return[`tools: ${a.includes("*")?"all":a.join(", ")||"none"}`,`write: ${p.files.write.allow.join(", ")||"nowhere"}`,`shell: ${p.shell.allow.length} allowed pattern(s)`,`network: ${p.network.allow.join(", ")||"none"}`,`needs approval: ${p.approval.join(", ")||"nothing"}`]}
 function stepRoles(draw){
@@ -331,10 +332,10 @@ function stepRoles(draw){
    h("div",{class:"grid g2"},list.map(t=>{const ck=h("input",{type:"checkbox","data-tpl":t.id});ck.checked=wiz.templates.has(t.id);ck.addEventListener("change",()=>{ck.checked?wiz.templates.add(t.id):wiz.templates.delete(t.id)});
      return h("label",{class:"ck card",style:"margin:0;font-weight:400;cursor:pointer"},ck,h("div",null,h("div",null,h("b",null,t.title)," ",h("span",{class:"badge b-info"},t.archetype)),h("div",{class:"mut"},oneLine(t.description,150)),h("div",{class:"mono mut",style:"margin-top:4px"},polSummary(t.policy).join(" · "))))})))
 }
-function wizBody(){return{name:wiz.name.trim(),goal:wiz.goal.trim(),type:wiz.type,templates:[...wiz.templates],sandbox:wiz.sandbox,
+function wizBody(){return{name:wiz.name.trim(),goal:wiz.goal.trim(),type:wiz.type,templates:[...wiz.templates],sandbox:wiz.sandbox,isolation:wiz.isolation,
   scope:{repos:lines(wiz.repos).length?lines(wiz.repos):["."],paths:lines(wiz.paths),tools:csv(wiz.tools),connectors:csv(wiz.connectors),network:csv(wiz.network)},
   budget:{orgUsd:Number(wiz.orgUsd),agentUsd:Number(wiz.agentUsd),maxTurns:Number(wiz.maxTurns)}}}
-function stepReview(){const b=wizBody();return h("div",null,h("dl",{class:"kv"},h("dt",null,"Name"),h("dd",null,b.name),h("dt",null,"Goal"),h("dd",null,b.goal),h("dt",null,"Type"),h("dd",null,b.type),h("dt",null,"Roles"),h("dd",null,b.templates.join(", ")),h("dt",null,"Budget"),h("dd",null,`$${b.budget.orgUsd} org · $${b.budget.agentUsd} per agent · ${b.budget.maxTurns} turns`),h("dt",null,"Sandbox"),h("dd",null,b.sandbox),h("dt",null,"Network"),h("dd",null,b.scope.network.join(", ")||"none"),h("dt",null,"Modify paths"),h("dd",null,b.scope.paths.join(", ")||"(roles decide)")),
+function stepReview(){const b=wizBody();return h("div",null,h("dl",{class:"kv"},h("dt",null,"Name"),h("dd",null,b.name),h("dt",null,"Goal"),h("dd",null,b.goal),h("dt",null,"Type"),h("dd",null,b.type),h("dt",null,"Roles"),h("dd",null,b.templates.join(", ")),h("dt",null,"Budget"),h("dd",null,`$${b.budget.orgUsd} org · $${b.budget.agentUsd} per agent · ${b.budget.maxTurns} turns`),h("dt",null,"Sandbox"),h("dd",null,b.sandbox+" · isolation "+b.isolation),h("dt",null,"Network"),h("dd",null,b.scope.network.join(", ")||"none"),h("dt",null,"Modify paths"),h("dd",null,b.scope.paths.join(", ")||"(roles decide)")),
   h("div",{class:"note ok"},"Creating writes .agentlearn/orgs/<id>/org.yaml in your project. No agent starts, and nothing is spent."))}
 async function wizCreate(){try{const r=await api(`${base()}/orgs`,{body:wizBody()});wiz.step=0;wiz.name="";wiz.goal="";wiz.templates=null;toast(`Org “${r.org}” created`,"ok");location.hash="#/orgs/"+r.org}catch(e){toast(e.message,"bad")}}
 
@@ -373,7 +374,7 @@ function startAgentDialog(id,d){
   const cap=h("input",{type:"number",step:"0.01",min:"0.01",value:String(d.startCapUsd)});const ck=h("input",{type:"checkbox"});
   const real=()=>Math.round(Math.min(Number(cap.value)||0,d.startCapUsd)*1e4)/1e4;
   modal("Start an agent",h("div",null,field("Role",role),field("Task",task),field("Spend cap for this agent (USD)",cap,`At most $${d.startCapUsd.toFixed(4)} (the per-agent limit, or what is left of the org budget).`),
-    h("div",{class:"note warn"},`This starts a real ${d.org.model} agent through your Claude CLI. It can spend up to the cap; the real cost is booked afterwards. The sandbox is a ${d.org.type==="engineering"?"git worktree":"copy / empty dir"} and every tool call is checked against the role's policy.`),
+    h("div",{class:"note warn"},`This starts a real ${d.org.model} agent through your Claude CLI. It can spend up to the cap; the real cost is booked afterwards. The sandbox is a ${d.org.type==="engineering"?(d.org.sandbox.isolation==="none"?"git worktree":"standalone git clone"):"copy / empty dir"}${d.org.sandbox.isolation==="none"?"":" inside a kernel sandbox (private filesystem, network only through an allowlisting proxy)"} and every tool call is checked against the role's policy.`),
     h("label",{class:"ck"},ck,"I approve spending up to this cap.")),
    close=>[h("button",{onclick:close},"Cancel"),h("button",{class:"pri",id:"btn-start-go",onclick:async()=>{if(!ck.checked){toast("Tick the cost confirmation first.","warn");return}if(!task.value.trim()){toast("Describe the task.","warn");return}
      try{await orgAction(id,"start",{role:role.value,task:task.value.trim(),maxBudgetUsd:real(),confirmCost:true,confirmedCapUsd:real()});close()}catch{}}},"Start agent")])}
@@ -394,7 +395,7 @@ function liveBody(id,d){
 }
 function agentsCard(id,d){
   return h("div",{class:"card",id:"agents-card"},h("h2",null,"Agents"),d.agents.length?d.agents.slice().reverse().map(a=>h("details",{class:"ev",style:"border-bottom:1px solid var(--line);padding:8px 0",open:a.status==="running"||a.status==="starting"},
-    h("summary",null,h("b",null,a.id)," ",h("span",{class:"badge "+(AGENT_CLS[a.status]||"")},a.status)," ",h("span",{class:"mut"},`${a.role} · ${a.costUsd!=null?money(a.costUsd):"cap "+money(a.reservedUsd)}${a.turns!=null?" · "+a.turns+" turns":""}`)),
+    h("summary",null,h("b",null,a.id)," ",h("span",{class:"badge "+(AGENT_CLS[a.status]||"")},a.status)," ",h("span",{class:"mut"},`${a.role} · ${a.costUsd!=null?money(a.costUsd)+(a.costKind&&a.costKind!=="actual"?" ("+a.costKind+")":""):(a.liveUsd!=null?"≈"+money(a.liveUsd)+" live of cap ":"cap ")+money(a.reservedUsd)}${a.isolation?" · bwrap":""}${a.turns!=null?" · "+a.turns+" turns":""}`)),
     h("div",{class:"mut",style:"margin:4px 0"},"Task: "+a.task),a.sandbox.branch&&h("div",{class:"mono mut"},`${a.sandbox.mode}: branch ${a.sandbox.branch}`),
     a.error&&h("div",{class:"note bad"},a.error),a.summary&&h("pre",null,a.summary),
     a.feed.length>0&&h("div",{class:"mono mut"},a.feed.map(f=>h("div",null,(f.kind==="tool"?"⚙ ":"💬 ")+oneLine(f.text,160))))))
@@ -475,11 +476,11 @@ function rolesTab(id,d0,tpl,body){
 }
 function settingsTab(id,d,body){
   const o=d.org,f={name:h("input",{value:o.name}),goal:h("textarea",{rows:3,value:o.goal}),model:h("input",{value:o.model}),orgUsd:h("input",{type:"number",step:"0.05",value:String(o.budget.orgUsd)}),agentUsd:h("input",{type:"number",step:"0.05",value:String(o.budget.agentUsd)}),maxTurns:h("input",{type:"number",value:String(o.budget.maxTurns)}),
-   paths:h("textarea",{rows:2,value:o.scope.paths.join("\n")}),tools:h("textarea",{rows:2,value:o.scope.tools.join("\n")}),connectors:h("textarea",{rows:2,value:o.scope.connectors.join("\n")}),network:h("textarea",{rows:2,value:o.scope.network.join("\n")}),repos:h("textarea",{rows:2,value:o.scope.repos.join("\n")})};
-  body.append(h("div",{class:"card"},h("h2",null,"Org settings"),h("div",{class:"grid g2"},field("Name",f.name),field("Model alias",f.model),field("Goal",f.goal),h("div",null),
+   paths:h("textarea",{rows:2,value:o.scope.paths.join("\n")}),tools:h("textarea",{rows:2,value:o.scope.tools.join("\n")}),connectors:h("textarea",{rows:2,value:o.scope.connectors.join("\n")}),network:h("textarea",{rows:2,value:o.scope.network.join("\n")}),isolation:h("select",{id:"settings-isolation"},["auto","bwrap","none"].map(m=>h("option",{value:m,selected:m===o.sandbox.isolation},m))),repos:h("textarea",{rows:2,value:o.scope.repos.join("\n")})};
+  body.append(h("div",{class:"card"},h("h2",null,"Org settings"),h("div",{class:"grid g2"},field("Name",f.name),field("Model alias",f.model),field("Goal",f.goal),field("Isolation",f.isolation,"bwrap = kernel sandbox (private fs, proxied network). none = policy checks only."),
     field("Org budget (USD)",f.orgUsd),field("Per-agent budget (USD)",f.agentUsd),field("Max turns",f.maxTurns),h("div",null),
     field("Repositories",f.repos),field("Modify paths (globs)",f.paths),field("Tools (org-wide limit)",f.tools),field("Connectors",f.connectors),field("Network allowlist",f.network)),
-   h("div",{class:"row",style:"margin-top:12px"},h("button",{class:"pri",id:"settings-save",onclick:async()=>{try{await api(`${orgBase(id)}/settings`,{body:{name:f.name.value.trim(),goal:f.goal.value.trim(),model:f.model.value.trim(),budget:{orgUsd:Number(f.orgUsd.value),agentUsd:Number(f.agentUsd.value),maxTurns:Number(f.maxTurns.value)},scope:{repos:lines(f.repos.value),paths:lines(f.paths.value),tools:csv(f.tools.value),connectors:csv(f.connectors.value),network:csv(f.network.value)}}});toast("Saved","ok");route(true)}catch(e){toast(e.message,"bad")}}},"Save settings"),h("span",{class:"mut"},"The source of truth is .agentlearn/orgs/"+id+"/org.yaml; this form writes the same file."))));
+   h("div",{class:"row",style:"margin-top:12px"},h("button",{class:"pri",id:"settings-save",onclick:async()=>{try{await api(`${orgBase(id)}/settings`,{body:{name:f.name.value.trim(),goal:f.goal.value.trim(),model:f.model.value.trim(),isolation:f.isolation.value,budget:{orgUsd:Number(f.orgUsd.value),agentUsd:Number(f.agentUsd.value),maxTurns:Number(f.maxTurns.value)},scope:{repos:lines(f.repos.value),paths:lines(f.paths.value),tools:csv(f.tools.value),connectors:csv(f.connectors.value),network:csv(f.network.value)}}});toast("Saved","ok");route(true)}catch(e){toast(e.message,"bad")}}},"Save settings"),h("span",{class:"mut"},"The source of truth is .agentlearn/orgs/"+id+"/org.yaml; this form writes the same file."))));
 }
 
 async function boot(){const want=new URLSearchParams(location.search).get("project");await loadProjects();
