@@ -1,0 +1,17 @@
+const { chromium } = require("playwright");
+const OUT = "/workspace/humus-gent/docs/evidence/orgs";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+  const errs = []; p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
+  for (const [id, name, open] of [["slug-fixers", "12-live-after-run-pending-approval", true], ["kill-demo", "09-kill-result", true]]) {
+    await p.goto("http://127.0.0.1:8771/#/orgs/" + id, { waitUntil: "networkidle" }); await sleep(1500);
+    if (open) await p.click("details summary").catch(() => {});
+    await sleep(500); await p.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
+  }
+  await p.goto("http://127.0.0.1:8771/#/orgs", { waitUntil: "networkidle" }); await sleep(800);
+  await p.screenshot({ path: `${OUT}/13-orgs-list.png`, fullPage: true });
+  await p.goto("http://127.0.0.1:8771/#/audit", { waitUntil: "networkidle" }); await sleep(800);
+  await p.screenshot({ path: `${OUT}/14-ui-audit-log.png`, fullPage: true });
+  console.log("errors", errs); await b.close();
+})();

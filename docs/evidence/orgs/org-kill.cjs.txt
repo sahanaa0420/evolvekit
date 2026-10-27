@@ -1,0 +1,49 @@
+// Drives the real EvolveKit UI (http://127.0.0.1:8771) in a real browser: creates orgs, starts real agents, kills one.
+const { chromium } = require("playwright");
+const fs = require("fs");
+const OUT = "/workspace/humus-gent/docs/evidence/orgs";
+const BASE = "http://127.0.0.1:8771/";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  const b = await chromium.launch();
+  const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+  const errs = [];
+  p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
+  p.on("pageerror", (e) => errs.push("pageerror " + e.message));
+  const shot = async (name) => { await sleep(600); await p.screenshot({ path: `${OUT}/${name}.png`, fullPage: true }); console.log("shot", name); };
+  const pid = async () => p.evaluate(() => state.pid);
+  const detail = (id) => p.evaluate(async (id) => api(`${base()}/orgs/${id}`), id);
+  const waitAgent = async (id, agent, pred, ms = 240000) => {
+    const t0 = Date.now();
+    for (;;) {
+      const d = await detail(id);
+      const a = d.agents.find((x) => x.id === agent);
+      if (a && pred(a)) return d;
+      if (Date.now() - t0 > ms) throw new Error("timeout waiting for " + agent + " " + JSON.stringify(a));
+      await sleep(1500);
+    }
+  };
+  await p.goto(BASE, { waitUntil: "networkidle" });
+  
+  // ── a real kill-switch demo in a second org (so the main org's approval stays pending) ──
+  await p.evaluate(async () => api(`${base()}/orgs`, { body: { name: "Kill Demo", goal: "demonstrate the kill switch", type: "engineering", templates: ["backend-engineer"], budget: { orgUsd: 0.3, agentUsd: 0.1 } } }));
+  await p.goto(BASE + "#/orgs/kill-demo", { waitUntil: "networkidle" });
+  await p.click("#btn-start");
+  await p.fill(".modal textarea", "Create 30 files named note-1.txt .. note-30.txt, one Write call each, and after each file run `node --test` as a separate command. Do not stop early.");
+  await p.fill(".modal input[type=number]", "0.1");
+  await p.check(".modal input[type=checkbox]");
+  await p.click("#btn-start-go");
+  await waitAgent("kill-demo", "backend-engineer-1", (a) => a.status === "running" && a.feed.length >= 1, 120000);
+  await sleep(6000);
+  await p.click("#btn-kill");
+  await p.check(".modal input[type=checkbox]");
+  await shot("08-kill-dialog");
+  await p.click('.modal button:has-text("Kill all agents")');
+  const killed = await waitAgent("kill-demo", "backend-engineer-1", (a) => a.status === "killed", 60000);
+  await sleep(3500);
+  await shot("09-kill-result");
+  fs.writeFileSync(`${OUT}/kill-demo-detail.json`, JSON.stringify({ agents: killed.agents.map(({ feed, ...a }) => a), summary: killed.summary, spend: killed.spend, audit: killed.audit }, null, 2));
+
+  console.log("errors", errs);
+  await b.close();
+})().catch((e) => { console.error("FAILED", e); process.exit(1); });

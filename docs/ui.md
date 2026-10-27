@@ -52,6 +52,10 @@ Options: `--port N` (default 8770; `--port 0` picks a free one), `--project DIR`
 
 Screenshots (real, headless Chrome against real demo data): [`evidence/ui/`](evidence/ui/).
 
+### Orgs
+
+The **Orgs** view creates and runs policy-enforced agent teams (wizard, permissions grid, live view with approval queue and kill switch). It has its own guide: [`docs/orgs.md`](orgs.md) and ADR-0011. API: `GET /api/p/:id/org-templates|orgs|orgs/:org|orgs/:org/audit`, `POST /api/p/:id/orgs|orgs/:org/settings|orgs/:org/roles|orgs/:org/roles/remove|orgs/:org/actions/:name` (the last one runs the CLI as a job).
+
 ## Actions and their guard rails
 
 Every button runs the same `evolve` CLI (the server spawns it with a fixed argv; there is no shell string), shows live output in the jobs drawer, and is appended to the audit log.

@@ -1,0 +1,29 @@
+# branch created by the agent (worktree sandbox)
+083b81a fix: slugify joins words with dashes
+92e1fb8 init
+
+diff --git a/src/slug.js b/src/slug.js
+index c845d29..ef90d88 100644
+--- a/src/slug.js
++++ b/src/slug.js
+@@ -2,6 +2,6 @@
+ export function slugify(title) {
+   return title
+     .toLowerCase()
+-    .replace(/[^a-z0-9]+/g, "_")
+-    .replace(/^_+|_+$/g, "");
++    .replace(/[^a-z0-9]+/g, "-")
++    .replace(/^-+|-+$/g, "");
+ }
+# remotes (none, so the push could not have run; it was held for approval anyway):
+# master untouched:
+92e1fb8 init
+
+# pending approvals:
+apr_c9d4c24348  pending   push     backend-engineer-1  Bash: git push origin HEAD
+
+# org learn (honest result):
+org learning: 1 session(s), 14 event(s) → 0 lesson(s) (0 new)
+
+# kill-demo spend (agent killed before a result arrived -> cap booked as upper bound):
+{"ts":"2026-10-27T12:54:15.536Z","agent":"backend-engineer-1","usd":0.1,"kind":"upper-bound"}

@@ -1,6 +1,6 @@
 # PROJECT_STATE
 
-_Last updated: 2026-10-27 (session 3: local UI). Update after every major session._
+_Last updated: 2026-10-27 (session 4: Orgs). Update after every major session._
 
 ## Status
 
@@ -12,10 +12,11 @@ _Last updated: 2026-10-27 (session 3: local UI). Update after every major sessio
 - **Real end-to-end demo: done**, with honest results in `docs/evidence/e2e/README.md` (1 promote, 3 holds).
 
 - **Local UI: done** (`evolve ui`, `packages/ui`, ADR-0010, `docs/ui.md`): trajectories + timeline, lessons with evidence links, skills by lifecycle, A/B + gate decision, audit log, actions (init/attach/detach, reflect, forge, eval with cost confirm, promote, install/uninstall, export), typed-name review/trust, project picker + first-run onboarding. Real screenshots in `docs/evidence/ui/`.
+- **Orgs: done** (ADR-0011, `docs/orgs.md`, packages `policy` + `org`, `evolve org …`, UI **Orgs** tab): `org.yaml` (zod, v1), 25 role templates as IAM-style policies (default deny), a policy engine with a parsed-shell evaluator (167 tests incl. bypass attempts), enforcement in a per-agent PreToolUse hook (`evolve org guard`, fails closed, every decision audited), typed-name approval queue, per-type sandboxes (worktree / copy / empty; container refused without docker), budgets + kill switch, org-scoped learning that never leaks across orgs, UI wizard + permissions grid + live view. Real run and screenshots in `docs/evidence/orgs/` (one real haiku agent, $0.0031: 1 real deny, 1 real needs-approval left **pending**).
 
 ## Health
 
-- `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: see the final numbers in the session report (last full run: all green, 189 passed + 1 skipped across 21 files).
+- `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: see the final numbers in the session report (last full run: all green, 405 passed + 1 skipped across 27 files).
 - gitleaks clean (full history + docs/evidence).
 - CI workflow still staged at `ci/github-actions-ci.yml`: **owner action** to move it into `.github/workflows/` (push token lacks `workflow` scope).
 
@@ -44,6 +45,16 @@ _Last updated: 2026-10-27 (session 3: local UI). Update after every major sessio
 6. `gate` holds are not written to the promotion log (only state changes).
 
 - UI: install is clone-based only (`pnpm link --global` in `packages/cli`, verified); no npm publish, so no registry `npx`. The cost estimate is rough ($0.011/run haiku, $0.06 otherwise). No browser-automation test of the page itself (API + static checks only); screenshots are the visual check. The review/trust form has been exercised only through API tests, never submitted on demo data.
+
+### Orgs: known limitations
+
+- Policy guards Claude Code's tools. Code a role is allowed to run (`npm test`) runs as your OS user; only a container bounds it. **Container mode is not implemented** (this box has no docker); `sandbox.mode: container` is refused with a clear error.
+- Network allowlist = checks on web tools / shell network commands, not a firewall.
+- A killed/timed-out/crashed agent has unknown cost; its cap is booked as an upper bound. Org budget is a start-time reservation, no mid-run metering.
+- Only Claude Code is supported as the org agent host (no Codex enforcement yet). Hooks are the enforcement point: if the host skipped them the policy would not apply (the runner pre-flights the guard and adds `--tools` as a second layer).
+- Role templates are starting points, not a security audit. The 25 roles are derived from `/workspace/agent-org`.
+- Org learning is deterministic over an org's own sessions; the demo run produced 0 lessons (one short session). The org approval grant flow was exercised in tests, never decided by a human on demo data.
+- The UI page is exercised by a Playwright driver (`docs/evidence/orgs/*.cjs.txt`), not by an automated test in CI.
 
 ## Environment notes
 
