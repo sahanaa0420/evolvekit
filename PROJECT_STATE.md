@@ -13,7 +13,7 @@ _Last updated: 2026-10-27 (session 2). Update after every major session._
 
 ## Health
 
-- `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: see the final numbers in the session report (last full run: all green; 168 passed, 1 skipped at the time of writing).
+- `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: see the final numbers in the session report (last full run: all green, 171 passed + 1 skipped across 20 files).
 - gitleaks clean (full history + docs/evidence).
 - CI workflow still staged at `ci/github-actions-ci.yml`: **owner action** to move it into `.github/workflows/` (push token lacks `workflow` scope).
 
