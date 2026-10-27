@@ -84,6 +84,12 @@ importers:
       '@evolvekit/observer':
         specifier: workspace:*
         version: link:../observer
+      '@evolvekit/org':
+        specifier: workspace:*
+        version: link:../org
+      '@evolvekit/policy':
+        specifier: workspace:*
+        version: link:../policy
       '@evolvekit/portability':
         specifier: workspace:*
         version: link:../portability

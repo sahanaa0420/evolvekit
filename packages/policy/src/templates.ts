@@ -27,7 +27,7 @@ export interface RoleTemplate {
   types: OrgType[];
 }
 
-const READ_TOOLS = ["Read", "Grep", "Glob"];
+const READ_TOOLS = ["Read", "Grep", "Glob", "Skill", "TodoWrite"];
 const EDIT_TOOLS = [...READ_TOOLS, "Edit", "MultiEdit", "Write"];
 const CODE_INTERPRETERS_INLINE = [
   "node -e*",

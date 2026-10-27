@@ -86,6 +86,8 @@ export const Org = z.object({
   /** Model alias passed to the host (cheap by default). */
   model: z.string().max(60).default("haiku"),
   sandbox: z.object({ mode: z.enum(SANDBOX_MODES).default("auto") }).default({}),
+  /** `waitSeconds` > 0 makes an agent's action wait (blocked) for a human decision instead of failing at once. */
+  approvals: z.object({ waitSeconds: z.number().int().min(0).max(900).default(0) }).default({}),
   roles: z
     .array(Role)
     .min(1)
