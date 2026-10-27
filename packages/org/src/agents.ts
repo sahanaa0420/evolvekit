@@ -11,6 +11,8 @@ export interface AgentRecord {
   task: string;
   status: AgentStatus;
   model: string;
+  /** Agent host (absent = claude). */
+  host?: "claude" | "codex";
   startedAt: string;
   endedAt?: string;
   /** Worker (supervisor) pid and the host agent pid. */
@@ -22,6 +24,8 @@ export interface AgentRecord {
   /** Live cost estimate from the host's token usage (see meter.ts), updated while the agent runs. */
   liveUsd?: number;
   liveMessages?: number;
+  /** Token usage reported by hosts that report tokens, not dollars (Codex). */
+  tokens?: { input: number; cachedInput: number; output: number };
   /** How `costUsd` was obtained. */
   costKind?: "actual" | "estimated" | "upper-bound";
   /** Per-agent spend cap reserved from the org budget at start. */

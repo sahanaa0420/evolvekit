@@ -85,6 +85,8 @@ export const Org = z.object({
   type: OrgType,
   scope: Scope,
   budget: Budget,
+  /** Agent host. `codex` is experimental: see docs/orgs.md (Codex host) for what is and is not enforced. */
+  host: z.enum(["claude", "codex"]).default("claude"),
   /** Model alias passed to the host (cheap by default). */
   model: z.string().max(60).default("haiku"),
   sandbox: z

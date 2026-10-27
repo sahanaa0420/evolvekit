@@ -101,6 +101,13 @@ export type IsolationKind = "none" | "bwrap";
 export function resolveIsolation(org: Org): IsolationKind {
   const want = org.sandbox.isolation;
   if (want === "none") return "none";
+  if (org.host === "codex") {
+    if (want === "bwrap")
+      throw new OrgError(
+        'sandbox.isolation "bwrap" is not supported with host "codex": the Codex host was only verified against a mock model, outside the sandbox. Use isolation "none" (Codex\'s own workspace-write sandbox applies).',
+      );
+    return "none";
+  }
   const st = bwrapStatus();
   if (st.available) return "bwrap";
   if (want === "auto") return "none";

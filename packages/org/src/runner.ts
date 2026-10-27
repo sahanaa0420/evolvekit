@@ -34,6 +34,7 @@ import {
   startProxy,
 } from "./isolation.js";
 import { Meter } from "./meter.js";
+import { prepareCodexHome, superviseCodex } from "./codex-host.js";
 
 export interface CliRef {
   node: string;
@@ -158,6 +159,10 @@ export interface StartOptions {
   timeoutMs?: number;
   /** Start from this git ref instead of HEAD (task handoff). */
   base?: string;
+  /** Override the Codex executable (tests; org host "codex"). */
+  codexCommand?: string;
+  /** Extra TOML appended to the per-agent Codex config (tests point it at a mock provider). */
+  codexConfig?: string;
 }
 
 /** Verifies the very hook command the host will run: a malformed deploy must fail closed, not open. */
@@ -213,7 +218,8 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
     isolated: isolation === "bwrap",
     ...(o.base ? { base: o.base } : {}),
   });
-  const model = o.model ?? org.model;
+  const codex = org.host === "codex";
+  const model = o.model ?? (codex ? "codex-default" : org.model);
   const rec: AgentRecord = {
     id,
     org: orgId,
@@ -221,6 +227,7 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
     task,
     status: "starting",
     model,
+    ...(codex ? { host: "codex" as const } : {}),
     startedAt: now(),
     sandbox: { mode: sandbox.mode, dir: sandbox.dir, ...(sandbox.branch ? { branch: sandbox.branch } : {}) },
     reservedUsd: cap,
@@ -237,8 +244,11 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
   saveAgent(root, rec);
   try {
     const env = agentEnv(process.env, { org: orgId, role: role.id, agent: id, root, sandbox: sandbox.dir });
-    const settings = settingsPath(root, orgId, id);
-    writeAtomic(settings, JSON.stringify(buildSettings(o.cli, org, isolation === "bwrap"), null, 2) + "\n");
+    if (codex) prepareCodexHome(root, orgId, role.id, id, sandbox.dir, o.cli, o.codexConfig);
+    else {
+      const settings = settingsPath(root, orgId, id);
+      writeAtomic(settings, JSON.stringify(buildSettings(o.cli, org, isolation === "bwrap"), null, 2) + "\n");
+    }
     // Isolated agents are pre-flighted by the supervisor, against the live guard socket, inside the sandbox.
     if (isolation !== "bwrap") {
       const pf = preflight(o.cli, env, sandbox.dir);
@@ -253,6 +263,7 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
     return superviseAgent(root, orgId, id, {
       cli: o.cli,
       ...(o.claudeCommand ? { claudeCommand: o.claudeCommand } : {}),
+      ...(o.codexCommand ? { codexCommand: o.codexCommand } : {}),
       ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}),
     });
   const child = spawn(o.cli.node, [o.cli.bin, "org", "_worker", orgId, id], {
@@ -262,6 +273,7 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
     env: {
       ...process.env,
       ...(o.claudeCommand ? { EVOLVEKIT_CLAUDE: o.claudeCommand } : {}),
+      ...(o.codexCommand ? { EVOLVEKIT_CODEX: o.codexCommand } : {}),
       ...(o.timeoutMs ? { EVOLVEKIT_AGENT_TIMEOUT_MS: String(o.timeoutMs) } : {}),
     },
   });
@@ -284,13 +296,19 @@ export async function superviseAgent(
   root: string,
   orgId: string,
   agentId: string,
-  opts: { claudeCommand?: string; timeoutMs?: number; cli?: CliRef } = {},
+  opts: { claudeCommand?: string; codexCommand?: string; timeoutMs?: number; cli?: CliRef } = {},
 ): Promise<AgentRecord> {
   const org = loadOrg(root, orgId);
   const rec = getAgent(root, orgId, agentId);
   if (!rec) throw new OrgError(`No agent ${agentId}`);
   const role = org.roles.find((r) => r.id === rec.role);
   if (!role) throw new OrgError(`No role ${rec.role}`);
+  if (rec.host === "codex")
+    return superviseCodex(root, orgId, agentId, {
+      ...(opts.codexCommand ? { codexCommand: opts.codexCommand } : {}),
+      ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
+      env: agentEnv(process.env, { org: orgId, role: role.id, agent: agentId, root, sandbox: rec.sandbox.dir }),
+    }) as Promise<AgentRecord>;
   const p = paths(root, orgId);
   ensureDir(p.runs);
   const runLog = join(p.runs, `${agentId}.jsonl`);
@@ -629,7 +647,7 @@ export function killOrg(root: string, orgId: string, by = "cli"): KillReport {
   for (const a of listAgents(root, orgId)) {
     if (!ACTIVE.includes(a.status)) continue;
     updateAgent(root, orgId, a.id, { status: "killed", endedAt: now(), error: `killed by ${by}` });
-    if (ours(a.agentPid, ["claude"]))
+    if (ours(a.agentPid, ["claude", "codex"]))
       try {
         process.kill(-(a.agentPid as number), "SIGTERM");
       } catch {
@@ -647,7 +665,7 @@ export function killOrg(root: string, orgId: string, by = "cli"): KillReport {
   if (killed.length)
     setTimeout(() => {
       for (const a of listAgents(root, orgId))
-        if (killed.includes(a.id) && ours(a.agentPid, ["claude"]))
+        if (killed.includes(a.id) && ours(a.agentPid, ["claude", "codex"]))
           try {
             process.kill(-(a.agentPid as number), "SIGKILL");
           } catch {

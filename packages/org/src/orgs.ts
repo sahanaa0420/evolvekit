@@ -34,6 +34,7 @@ export interface CreateOrgInput {
   scope?: OrgInput["scope"];
   budget?: OrgInput["budget"];
   model?: string;
+  host?: "claude" | "codex";
   sandbox?: OrgInput["sandbox"];
   /** Role template ids, or `{template, id}` to instantiate under another role id. Defaults per org type. */
   templates?: (string | { template: string; id?: string })[];
@@ -68,6 +69,7 @@ export function buildOrg(i: CreateOrgInput): Org {
     ...(i.scope ? { scope: i.scope } : {}),
     ...(i.budget ? { budget: i.budget } : {}),
     ...(i.model ? { model: i.model } : {}),
+    ...(i.host ? { host: i.host } : {}),
     ...(i.sandbox ? { sandbox: i.sandbox } : {}),
     roles,
   });
@@ -136,7 +138,7 @@ export function removeRole(root: string, orgId: string, roleId: string): Org {
   return next;
 }
 
-export type OrgPatch = Partial<Pick<Org, "name" | "goal" | "model" | "scope" | "budget" | "sandbox">>;
+export type OrgPatch = Partial<Pick<Org, "name" | "goal" | "model" | "host" | "scope" | "budget" | "sandbox">>;
 
 export function updateOrg(root: string, orgId: string, patch: OrgPatch): Org {
   const org = loadOrg(root, orgId);
@@ -188,7 +190,12 @@ export function validateOrg(root: string, id: string): Validation {
     );
   if (org.sandbox.isolation === "bwrap" && !bwrapStatus().available)
     errors.push(`sandbox.isolation is bwrap but it is unavailable here: ${bwrapStatus().detail}`);
-  if (org.sandbox.isolation === "none")
+  if (org.host === "codex") {
+    w(
+      "host codex is experimental: hooks are a guardrail, not a boundary; no kernel isolation; no live USD metering (the agent's cap is booked as an upper bound); hosted tools such as web search bypass hooks; not run against a real model here",
+    );
+    if (org.sandbox.isolation === "bwrap") errors.push("sandbox.isolation bwrap is not supported with host codex");
+  } else if (org.sandbox.isolation === "none")
     w(
       "sandbox.isolation is none: agents run as your OS user in a plain directory sandbox (policy only, no containment)",
     );

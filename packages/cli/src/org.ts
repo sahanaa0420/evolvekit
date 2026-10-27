@@ -58,7 +58,7 @@ export interface OrgCtx {
 const USAGE = `Usage: evolve org <command>
   templates [--type T]                     list role templates (25 from agent-org plus marketing roles)
   create <name> --type engineering|marketing|testing|custom [--goal TEXT] [--id ID] [--roles a,b,c]
-         [--budget-org USD] [--budget-agent USD] [--network host,host] [--sandbox auto|worktree|copy|empty] [--isolation auto|bwrap|none]
+         [--budget-org USD] [--budget-agent USD] [--network host,host] [--sandbox auto|worktree|copy|empty] [--isolation auto|bwrap|none] [--host claude|codex]
   list | show <id> | validate <id> | agents <id> | audit <id> [--effect deny|needs-approval|allow] [--limit N]
   start <id> --role ROLE --task TEXT [--wait] [--model M] [--max-budget-usd N]
   stop <id>                                no new agents; running agents finish
@@ -175,6 +175,8 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
       const sandbox = str(values["sandbox"]);
       const isolation = str(values["isolation"]) ?? "auto";
       if (!["auto", "bwrap", "none"].includes(isolation)) throw new OrgError("--isolation must be auto, bwrap or none");
+      const host = str(values["host"]) ?? "claude";
+      if (host !== "claude" && host !== "codex") throw new OrgError("--host must be claude or codex");
       const roles = list(values["roles"]);
       const org = createOrg(root, {
         name,
@@ -184,7 +186,8 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
         ...(roles ? { templates: roles } : {}),
         ...(bo || ba ? { budget: { ...(bo ? { orgUsd: bo } : {}), ...(ba ? { agentUsd: ba } : {}) } } : {}),
         ...(net ? { scope: { network: net } } : {}),
-        sandbox: { mode: (sandbox ?? "auto") as "auto", isolation: isolation as "auto" },
+        sandbox: { mode: (sandbox ?? "auto") as "auto", isolation: (host === "codex" ? "none" : isolation) as "auto" },
+        host,
         ...(str(values["model"]) ? { model: str(values["model"])! } : {}),
       });
       out(
@@ -211,7 +214,7 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
         return 0;
       }
       out(
-        `${org.name} (${org.id})  type=${org.type}  state=${s.state}  model=${org.model}  sandbox=${org.sandbox.mode}  isolation=${org.sandbox.isolation}`,
+        `${org.name} (${org.id})  type=${org.type}  state=${s.state}  host=${org.host}  model=${org.model}  sandbox=${org.sandbox.mode}  isolation=${org.sandbox.isolation}`,
       );
       out(`goal: ${org.goal}`);
       out(
