@@ -7,6 +7,7 @@ import {
   deleteOrg,
   dockerStatus,
   bwrapStatus,
+  isolationSelfTest,
   collectBranch,
   guardDecision,
   killOrg,
@@ -68,7 +69,7 @@ const USAGE = `Usage: evolve org <command>
   learn <id> [--role R]                    reflect and forge from this org's sessions only
   clean <id> [--agent A]                   remove sandboxes (branches are kept) | delete <id> removes the org
   collect <id> --agent A                   bring an isolated agent's git branch home (a fetch; review before merging)
-  doctor                                   bubblewrap / docker / claude availability for sandboxes`;
+  doctor [--probe]                         bubblewrap / docker / claude availability; --probe attacks a throwaway sandbox`;
 
 const money = (n: number) => `$${n.toFixed(4)}`;
 
@@ -120,6 +121,12 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
       return rec.status === "failed" ? 1 : 0;
     }
     case "doctor": {
+      if (values["probe"] === true) {
+        const rs = await isolationSelfTest();
+        if (json) out(JSON.stringify(rs));
+        else for (const r of rs) out(`${r.ok ? "PASS" : "FAIL"}  ${r.name}\n      ${r.detail}`);
+        return rs.every((r) => r.ok) ? 0 : 1;
+      }
       const d = dockerStatus();
       const bw = bwrapStatus(true);
       const claude = (await import("node:child_process")).spawnSync("claude", ["--version"], {

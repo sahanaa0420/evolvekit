@@ -13,6 +13,7 @@ import {
   createRuntime,
   createSandbox,
   isPrivateAddress,
+  isolationSelfTest,
   readAudit,
   resolveIsolation,
   saveAgent,
@@ -210,6 +211,7 @@ d("bubblewrap isolation (real kernel namespaces)", () => {
           ipLiteral: await via("93.184.216.34:443"),
           apiHost: await via("api.anthropic.com:443", "ping"),
         }));
+        process.exit(0);
       })();
     `,
       "proxy",
@@ -354,5 +356,13 @@ d("bubblewrap isolation (real kernel namespaces)", () => {
     });
     expect(resolveIsolation(o)).toBe("bwrap");
     expect(resolveIsolation({ ...o, sandbox: { ...o.sandbox, isolation: "none" } })).toBe("none");
+  });
+});
+
+d("isolation self-test (the same battery `evolve org doctor --probe` runs)", () => {
+  it("passes every check on this machine", async () => {
+    const rs = await isolationSelfTest({ internet: false });
+    expect(rs.length).toBeGreaterThanOrEqual(7);
+    for (const r of rs) expect(r.ok, `${r.name}: ${r.detail}`).toBe(true);
   });
 });

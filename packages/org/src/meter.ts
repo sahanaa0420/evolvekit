@@ -3,11 +3,12 @@
  * so mid-run we compute one from per-message token usage and the published list prices (checked on
  * 2026-10-27 against https://platform.claude.com/docs/en/about-claude/pricing).
  *
- * Accuracy, measured on two real haiku runs: input-side tokens (input, cache read, cache write) are exact per
+ * Accuracy, measured on four real haiku runs that ended with a result (estimate vs the host's final cost, with the
+ * safety margin below): +6%, +3%, -3.2% and -0.4%. Input-side tokens (input, cache read, cache write) are exact per
  * message; output tokens in mid-stream usage are not final (they are the count when the message started), so
- * output is estimated from the visible content length. The estimate was 4-6% below the host's final cost
- * before the safety margin below and 3-6% above it with it. It is an estimate: the final result always wins
- * when it arrives, and it is labelled `estimated` when it has to stand in for a missing result.
+ * output is estimated from the visible content length. It is an estimate and can run a few percent either way:
+ * the host's own `--max-budget-usd` still applies as the exact, turn-granular limit, the final result always wins
+ * when it arrives, and a cost that has to stand in for a missing result is labelled `estimated`.
  */
 
 /** USD per million tokens. */

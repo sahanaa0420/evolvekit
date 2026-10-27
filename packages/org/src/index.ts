@@ -8,6 +8,7 @@ export * from "./orgs.js";
 export * from "./guard.js";
 export * from "./sandbox.js";
 export * from "./isolation.js";
+export * from "./isolation-check.js";
 export * from "./meter.js";
 export * from "./learn.js";
 export * from "./runner.js";
