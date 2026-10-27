@@ -8,8 +8,8 @@
  * A dependent task starts from the branch its predecessor committed (the handoff) and receives its summary.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, unlinkSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { z } from "zod";
 import type { Org } from "@evolvekit/policy";
 import { getAgent, type AgentRecord } from "./agents.js";
@@ -17,6 +17,7 @@ import { appendJsonl, now, OrgError, paths, readJson, readJsonl, writeAtomic } f
 import { loadOrg } from "./orgs.js";
 import { redactText } from "./redact.js";
 import { collectBranch } from "./sandbox.js";
+import { buildBwrapArgs, createRuntime, runInBwrapAsync } from "./isolation.js";
 import { isKilled, isStopped } from "./agents.js";
 import { startAgent, type CliRef } from "./runner.js";
 
@@ -54,7 +55,7 @@ export interface Board {
 
 export interface BoardEvent {
   ts: string;
-  kind: "plan" | "created" | "assigned" | "started" | "handoff" | "done" | "failed" | "blocked" | "halted";
+  kind: "plan" | "created" | "assigned" | "ran" | "committed" | "handoff" | "done" | "failed" | "blocked" | "halted";
   task?: string;
   by: string;
   detail: string;
@@ -420,7 +421,7 @@ async function runTask(
     });
     patchTask(root, orgId, t.id, { agent: rec.id });
     log(root, orgId, {
-      kind: "started",
+      kind: "ran",
       task: t.id,
       by: "orchestrator",
       agent: rec.id,
@@ -429,6 +430,16 @@ async function runTask(
     });
     let branch: string | undefined;
     if (rec.status === "done") {
+      const c = await commitLeftovers(rec, t);
+      if (c)
+        log(root, orgId, {
+          kind: "committed",
+          task: t.id,
+          by: "orchestrator",
+          agent: rec.id,
+          role: t.role,
+          detail: c,
+        });
       try {
         const c = collectBranch(root, org, rec.id);
         const baseHead = runGit(resolve(root, org.scope.repos[0] ?? "."), ["rev-parse", base ?? "HEAD"]);
@@ -470,4 +481,62 @@ async function runTask(
 function runGit(repo: string, args: string[]): string {
   const r = spawnSync("git", args, { cwd: repo, encoding: "utf8", timeout: 30_000 });
   return r.status === 0 ? r.stdout.trim() : "";
+}
+
+const SAVE_SCRIPT =
+  'if [ -z "$(git status --porcelain)" ]; then echo clean; exit 0; fi; git add -A && git -c commit.gpgsign=false commit -q -m "$EVK_MSG" && echo committed';
+
+/**
+ * A role without a shell (a documentation writer, say) cannot commit, which would strand its work in the sandbox.
+ * The orchestrator saves leftovers as a commit, run INSIDE the agent's own bwrap view when the sandbox is isolated:
+ * the sandbox's .git (config, hooks) is agent-controlled and must never run on the host. Returns a log line or "".
+ */
+async function commitLeftovers(rec: AgentRecord, t: Task): Promise<string> {
+  const env = {
+    EVK_MSG: `${t.id}: ${t.title} (saved by the orchestrator; ${rec.role} has no shell to commit)`,
+    GIT_AUTHOR_NAME: "EvolveKit orchestrator",
+    GIT_AUTHOR_EMAIL: "agent@evolvekit.invalid",
+    GIT_COMMITTER_NAME: "EvolveKit orchestrator",
+    GIT_COMMITTER_EMAIL: "agent@evolvekit.invalid",
+  };
+  let out: string;
+  if (rec.isolation) {
+    const rt = createRuntime();
+    try {
+      // The plan binds the runtime's socket and settings files; for a plain git command they are empty placeholders.
+      for (const f of [rt.guardSock, rt.proxySock, join(rt.dir, "settings.json")]) writeFileSync(f, "");
+      const plan = buildBwrapArgs({
+        rt,
+        sandbox: rec.sandbox.dir,
+        settingsFile: join(rt.dir, "settings.json"),
+        command: "sh",
+        commandArgs: ["-c", SAVE_SCRIPT],
+        env,
+        network: "none",
+      });
+      const r = await runInBwrapAsync(plan, { timeoutMs: 60_000 });
+      if (r.status !== 0) return `could not save leftovers: ${r.stderr.trim().slice(0, 160)}`;
+      out = r.stdout.trim();
+    } finally {
+      rt.cleanup();
+    }
+  } else {
+    const r = spawnSync("sh", ["-c", SAVE_SCRIPT], {
+      cwd: rec.sandbox.dir,
+      encoding: "utf8",
+      timeout: 60_000,
+      env: {
+        ...process.env,
+        ...env,
+        GIT_CONFIG_COUNT: "2",
+        GIT_CONFIG_KEY_0: "core.hooksPath",
+        GIT_CONFIG_VALUE_0: "/dev/null",
+        GIT_CONFIG_KEY_1: "core.fsmonitor",
+        GIT_CONFIG_VALUE_1: "false",
+      },
+    });
+    if (r.status !== 0) return `could not save leftovers: ${(r.stderr ?? "").trim().slice(0, 160)}`;
+    out = (r.stdout ?? "").trim();
+  }
+  return out === "committed" ? `saved ${rec.role}'s uncommitted work as a commit (it has no shell to commit with)` : "";
 }

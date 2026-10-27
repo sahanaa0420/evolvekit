@@ -1,6 +1,6 @@
 # PROJECT_STATE
 
-_Last updated: 2026-10-27 (session 4: Orgs). Update after every major session._
+_Last updated: 2026-10-27 (session 5: Orgs v2). Update after every major session._
 
 ## Status
 
@@ -13,6 +13,7 @@ _Last updated: 2026-10-27 (session 4: Orgs). Update after every major session._
 
 - **Local UI: done** (`evolve ui`, `packages/ui`, ADR-0010, `docs/ui.md`): trajectories + timeline, lessons with evidence links, skills by lifecycle, A/B + gate decision, audit log, actions (init/attach/detach, reflect, forge, eval with cost confirm, promote, install/uninstall, export), typed-name review/trust, project picker + first-run onboarding. Real screenshots in `docs/evidence/ui/`.
 - **Orgs: done** (ADR-0011, `docs/orgs.md`, packages `policy` + `org`, `evolve org …`, UI **Orgs** tab): `org.yaml` (zod, v1), 25 role templates as IAM-style policies (default deny), a policy engine with a parsed-shell evaluator (167 tests incl. bypass attempts), enforcement in a per-agent PreToolUse hook (`evolve org guard`, fails closed, every decision audited), typed-name approval queue, per-type sandboxes (worktree / copy / empty; container refused without docker), budgets + kill switch, org-scoped learning that never leaks across orgs, UI wizard + permissions grid + live view. Real run and screenshots in `docs/evidence/orgs/` (one real haiku agent, $0.0031: 1 real deny, 1 real needs-approval left **pending**).
+- **Orgs v2: done** (ADR-0012, `docs/orgs.md`, evidence `docs/evidence/orgs-v2/`): bubblewrap isolation (`evolve org doctor --probe` 8/8; real network namespace + allowlisted proxy; container mode still refused, no docker/podman), live budget metering that stops agents mid-run (calibration ±6%), Playwright e2e of the Orgs UI (`pnpm test:e2e`), experimental Codex host (real codex binary + mock model only), task board (`evolve org board`; real demo with 3 haiku agents + lead, $0.0083, all actual).
 
 ## Health
 
@@ -48,13 +49,14 @@ _Last updated: 2026-10-27 (session 4: Orgs). Update after every major session._
 
 ### Orgs: known limitations
 
-- Policy guards Claude Code's tools. Code a role is allowed to run (`npm test`) runs as your OS user; only a container bounds it. **Container mode is not implemented** (this box has no docker); `sandbox.mode: container` is refused with a clear error.
-- Network allowlist = checks on web tools / shell network commands, not a firewall.
-- A killed/timed-out/crashed agent has unknown cost; its cap is booked as an upper bound. Org budget is a start-time reservation, no mid-run metering.
-- Only Claude Code is supported as the org agent host (no Codex enforcement yet). Hooks are the enforcement point: if the host skipped them the policy would not apply (the runner pre-flights the guard and adds `--tools` as a second layer).
-- Role templates are starting points, not a security audit. The 25 roles are derived from `/workspace/agent-org`.
-- Org learning is deterministic over an org's own sessions; the demo run produced 0 lessons (one short session). The org approval grant flow was exercised in tests, never decided by a human on demo data.
-- The UI page is exercised by a Playwright driver (`docs/evidence/orgs/*.cjs.txt`), not by an automated test in CI.
+- Isolation is bubblewrap process isolation, not a VM: no seccomp, no cgroup limits, no uid separation; the API credential is visible to the host agent inside; nested userns possible; partial /etc; a kernel/bwrap bug breaks it. Needs a host where bwrap + user namespaces work (else `auto` → none, visibly). **Container mode (docker/podman) is not implemented**: they cannot be installed here; `sandbox.mode: container` is refused.
+- Collected branches from agents are untrusted code. Review before merging.
+- Metering is an estimate (±6% measured on 4 runs). Parallel agents can overshoot the org budget by what they spend between two usage events. An agent killed before any usage is seen is booked at its cap (`upper-bound`).
+- **Codex host is experimental**: verified with the real binary but a mock model only (no OpenAI credentials here); `apply_patch` enforcement untested (upstream issue #27833); hosted tools (web search) bypass hooks; no bwrap; tokens not dollars; hook trust bypass flag is used.
+- **Task board**: planning quality is not evaluated; handoff = git branch + report; parallel branches are not merged; the board cannot give a role more authority than its policy. Demo scale: 3 tiny tasks.
+- Role templates are starting points, not a security audit. Org learning is deterministic over an org's own sessions; the demo produced 0 lessons.
+- The `slug-fixers` pending push approval (`apr_c9d4c24348`) is deliberately left for the owner to decide; the e2e test approves only throwaway data.
+- `pnpm test:e2e` needs Playwright's Chromium (`npx playwright install chromium`); it is not wired into CI.
 
 ## Environment notes
 

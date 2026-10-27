@@ -1,0 +1,13 @@
+
+ RUN  v3.2.7 /workspace/humus-gent
+
+ ✓ packages/org/src/codex-host.test.ts > codex host (real codex binary, mock model) > blocks a secret read through Codex's own PreToolUse hook and audits it 1593ms
+ ✓ packages/org/src/codex-host.test.ts > codex host (real codex binary, mock model) > queues a push for human approval instead of running it 1570ms
+ ✓ packages/org/src/codex-host.test.ts > codex host (real codex binary, mock model) > lets an allowed command run, reports tokens, and books the cap as an upper bound 1896ms
+ ✓ packages/org/src/codex-host.test.ts > codex host (real codex binary, mock model) > refuses bwrap isolation for the codex host 39ms
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  22:48:49
+   Duration  5.91s (transform 338ms, setup 0ms, collect 503ms, tests 5.10s, environment 0ms, prepare 66ms)
+

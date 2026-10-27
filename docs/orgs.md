@@ -65,16 +65,61 @@ roles:
 | marketing   | empty working dir, **no shell/file tools**     | connectors only              |
 | custom      | choose one of the above                        |                              |
 
-Container mode needs `docker`. If it is not installed, `evolve org doctor` says so and starting with `sandbox.mode: container` fails with that message. It is not emulated.
+Container mode needs `docker`/`podman`, which cannot be installed on this box (no root, no user-namespace-capable runtime package). `sandbox.mode: container` is refused with a pointer to the bubblewrap isolation below. It is not emulated.
+
+## Isolation (bubblewrap, real kernel namespaces)
+
+`isolation: auto|bwrap|none` (org settings, `--isolation`, wizard). `auto` uses bubblewrap when `evolve org doctor` finds it working, else none (and says so on every agent card). Check it yourself: `evolve org doctor --probe` runs an 8-check attack battery against a real sandbox (output of a real run: `docs/evidence/orgs-v2/isolation-probe.txt`, 8/8 PASS).
+
+What is **enforced by the kernel** for a Claude agent started with `bwrap`:
+
+- A private filesystem view: read-only `/usr` and a partial `/etc`, tmpfs `/tmp` and `$HOME`, `--remount-ro /`. The project, `.env`, the org dir (policy, audit, approvals) and the other sandboxes do not exist inside. Only the agent's sandbox dir is writable.
+- New user, pid, ipc, uts, cgroup (if allowed) and **network** namespaces, `--cap-drop ALL`, `--die-with-parent`, `--new-session`, `--clearenv` plus an env allowlist.
+- No route out: the only network is loopback. A bridge on `127.0.0.1:3128` forwards to a unix socket served by the host: an HTTPS `CONNECT` proxy that allows port 443 only, applies the org's `net:connect` policy, always allows `api.anthropic.com` (the agent host needs it), refuses loopback/link-local/metadata addresses, and audits each attempt as tool `Network`. Real run: agents that tried `npm` against `registry.npmjs.org` were denied by the proxy (`docs/evidence/orgs-v2/board/run2.audit.jsonl`).
+- The PreToolUse guard and the recorder run in the sandbox but ask the **host-side** guard server over a unix socket; if it does not answer the hook fails closed.
+- Engineering orgs use a standalone `git clone` sandbox (origin removed) under isolation. `collectBranch` fetches the agent's branch back into the project repo as `evolvekit/org/<id>/<agent>`. Treat that branch as untrusted code (its `.git/config` and hooks were agent-controlled; EvolveKit never runs host git inside a clone, see "Board" for the commit helper).
+
+What is **not** enforced: no seccomp filter, no cgroup memory/CPU limits, no separate uid, the API credential is visible to the agent host process inside, a nested user namespace is possible, `/etc` is a partial view, and a kernel or bubblewrap bug would break all of it. It is process isolation, not a VM.
+
+## Live budget metering
+
+The host reports an exact cost only in its final result. `Meter` (`packages/org/src/meter.ts`) reads the stream-json while the agent runs, dedupes by message id, prices tokens from the published list rates (checked 2026-10-27) with a 1.1 safety margin, and the runner stops the agent when **its own cap** or the **org total** is crossed. The final result always wins when it arrives. Spend rows carry a kind: `actual` (host result), `estimated` (meter, no result), `upper-bound` (nothing known; the cap is booked).
+
+Measured calibration on four real haiku runs, estimate vs the host's final cost: +6%, +3%, -3.2%, -0.4% (so a few percent either way, not exact). A real mid-run stop: `docs/evidence/orgs-v2/metering/meter2.*` (cap $0.0015, stopped at an estimated $0.0015 after 2 messages, status `budget`). The host's own `--max-budget-usd` remains the second, turn-granular limit.
+
+## Codex as the agent host (experimental)
+
+`host: codex` in an org (or `evolve org create --host codex`) runs `codex exec --json` instead of `claude`. Enforcement goes through Codex's own hooks, written into a per-agent `CODEX_HOME/hooks.json` (PreToolUse: the guard first, then the recorder; plus record-only PostToolUse, SessionStart, UserPromptSubmit, Stop). Codex runs with `approval_policy="never"`, `sandbox_mode="workspace-write"`, `network_access=false` and `--dangerously-bypass-hook-trust` (justified because we write the hook sources ourselves into a home the agent cannot reach).
+
+Verified with the **real codex 0.164.0 binary** driven by a mock Responses server (`packages/org/src/codex-host.test.ts`, 4 tests, output in `docs/evidence/orgs-v2/codex-host-test.txt`): a secret read is denied by the hook and audited, a `git push` is queued as a pending approval instead of running, an allowed command runs under Codex's own sandbox, bwrap is refused for codex.
+
+Honest gaps: **no real-model run** (no OpenAI credentials on this box); `apply_patch` enforcement was not exercised (and upstream issue #27833 reports a deny that may not be enforced); hosted tools such as web search bypass hooks; no bwrap layer, so no kernel isolation beyond Codex's own sandbox; no live USD metering (Codex reports tokens, not dollars: tokens are stored on the agent, and the cap is booked as an `upper-bound` if any turn started); no `SessionEnd` hook. Codex's own docs call hooks "a useful guardrail, not a complete enforcement boundary". Treat this host as weaker than the Claude one.
+
+## Task board (lead assigns, roles execute, handoffs logged)
+
+```bash
+evolve org board <id> plan "goal…" [--lead orchestrator] [--model haiku]   # the lead proposes tasks (JSON)
+evolve org board <id> plan --file plan.json                                 # or bring your own plan
+evolve org board <id> run  [--concurrency 2] [--model haiku]                # run in dependency order
+evolve org board <id> [log|clear]
+```
+
+The lead (default role `orchestrator`, else a lead/manager/architect role, else the first role) answers with JSON `{tasks:[{title, role, instructions, dependsOn}]}`. **Code validates it**: roles must exist, dependencies must point at earlier tasks (so it is acyclic), at most 8 tasks. A task runs when its dependencies are done; a failed or blocked dependency blocks the task. A dependent starts from its first dependency's collected **branch** and its prompt quotes the predecessors' reports as data, not instructions. Each task is an ordinary org agent: its own role policy, cap, sandbox and isolation. **The board grants no extra authority**, and STOP/KILL halt it. Everything goes to `board.jsonl` (plan, created, assigned, ran, committed, handoff, done, failed, blocked, halted).
+
+A role without a shell (e.g. documentation) cannot `git commit`, which would strand its edit. After such a task the orchestrator saves leftover changes as one commit **inside the agent's own bwrap view with no network** (host `git` is never run in an agent-controlled clone; for a non-isolated worktree it runs with hooks and fsmonitor off). It is logged as `committed` by `orchestrator`.
+
+In the UI the **Task board** card shows tasks, status, cost, handoffs and the log; _Plan with lead_ and _Run board_ show a cost cap and need a confirmation.
+
+Real demo (3 haiku agents + a lead on a tiny text library, bwrap isolation on, real costs, all `actual`): `docs/evidence/orgs-v2/board/` and the README next to it.
 
 ## Limits (read these)
 
-- Policy guards what Claude Code's tools do. If a role may run code (`npm test`, `node file.js`), that code runs with your OS user; only a container/VM bounds it. Templates therefore deny inline interpreters and network tools, and keep write paths narrow, but this is guard-railing, not isolation.
+- Without isolation (`isolation: none`, or the Codex host) policy only guards what the host's tools do. If a role may run code (`npm test`, `node file.js`), that code runs with your OS user. With bwrap that code runs inside the namespaces above; see what is not enforced there.
 - The hook is the enforcement point. The runner pre-flights it and also passes `--tools` as an independent layer.
-- Budgets: each agent runs with the host's `--max-budget-usd` = min(per-agent cap, remaining org budget); the org budget is a start-time reservation, there is no mid-run metering across agents. The host reports cost only in its final result, so an agent that is killed, times out or crashes has an unknown cost: its cap is booked as an **upper bound** (`kind: "upper-bound"` in `spend.jsonl`), never as zero. Killing can therefore over-state spend, but it cannot hide it.
+- Budgets: see _Live budget metering_. The meter is an estimate (a few percent either way); an agent that is killed, times out or crashes before any usage is seen is booked at its cap as `upper-bound`, never as zero. Org-wide, the runner stops agents when the running total crosses the org budget, but agents started in parallel can overshoot by what they spend between two usage events.
 - Org learning is deterministic reflect/forge over the org's own sessions. On the demo run (1 session, 14 events) it produced 0 lessons; do not expect lessons from a single short run.
-- Container mode is not implemented (and this box has no docker). Nothing pretends otherwise.
-- Network allowlists are policy checks on the web tools (`WebFetch`, `WebSearch`, `mcp__*`) and on shell network commands; they do not firewall a process that a role is allowed to execute.
+- Container mode is not implemented (no docker/podman here); bubblewrap is the real mechanism. Nothing pretends otherwise.
+- Network: under bwrap it is enforced (no route, allowlisted CONNECT proxy, port 443 only, no TLS inspection, so the proxy sees hostnames, not content). Without it, allowlists are policy checks on web tools and shell network commands.
 
 ## In the UI (`evolve ui` → **Orgs**)
 
@@ -85,5 +130,7 @@ Container mode needs `docker`. If it is not installed, `evolve org doctor` says 
 - Same security as the rest of the UI: loopback only, Host/Origin checks, per-process token on every POST, CSP, textContent-only rendering, secrets redacted. Process-starting actions run the CLI with an argv array (no shell). UI changes are logged to `.agentlearn/logs/ui.log`.
 
 ## Evidence
+
+`docs/evidence/orgs-v2/` (isolation probe, metering, Codex host test, Playwright e2e screenshots, board demo): see its README.
 
 `docs/evidence/orgs/`: screenshots of a real browser session (`01`–`14`), the audit and spend files of a real run (`slug-fixers.*`), `git-and-approvals.txt`, and the Playwright drivers that produced them (`*.cjs.txt`). See `docs/evidence/orgs/README.md` for what happened, with costs.

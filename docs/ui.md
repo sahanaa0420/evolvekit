@@ -54,7 +54,7 @@ Screenshots (real, headless Chrome against real demo data): [`evidence/ui/`](evi
 
 ### Orgs
 
-The **Orgs** view creates and runs policy-enforced agent teams (wizard, permissions grid, live view with approval queue and kill switch). It has its own guide: [`docs/orgs.md`](orgs.md) and ADR-0011. API: `GET /api/p/:id/org-templates|orgs|orgs/:org|orgs/:org/audit`, `POST /api/p/:id/orgs|orgs/:org/settings|orgs/:org/roles|orgs/:org/roles/remove|orgs/:org/actions/:name` (the last one runs the CLI as a job).
+The **Orgs** view creates and runs policy-enforced agent teams (wizard, permissions grid, live view with approval queue and kill switch). It has its own guide: [`docs/orgs.md`](orgs.md) and ADR-0011. API: `GET /api/p/:id/org-templates|orgs|orgs/:org|orgs/:org/audit`, `POST /api/p/:id/orgs|orgs/:org/settings|orgs/:org/roles|orgs/:org/roles/remove|orgs/:org/actions/:name` (the last one runs the CLI as a job). Orgs v2 adds an isolation selector (wizard/settings), isolation and live spend on agent cards, and a **Task board** card (actions `board-plan`, `board-run`, `board-clear`; plan and run need a cost confirmation). A Playwright browser test covers the wizard and typed-name approval: `pnpm test:e2e`.
 
 ## Actions and their guard rails
 

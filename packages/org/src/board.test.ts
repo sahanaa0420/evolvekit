@@ -46,7 +46,8 @@ if (task.includes("Split the work")) {
   const id = /Task (t\\d+)/.exec(task)[1];
   const seen = readdirSync(".").filter((f) => f.endsWith(".txt")).join(",");
   const g = (...a) => execFileSync("git", a, { stdio: "ignore" });
-  if (!task.includes("review")) {
+  if (task.includes("NOCOMMIT")) writeFileSync(id + ".txt", "uncommitted " + id + "\\n");
+  else if (!task.includes("review")) {
     writeFileSync(id + ".txt", "work of " + id + "\\n");
     g("add", "-A"); g("-c", "user.email=a@b", "-c", "user.name=a", "commit", "-qm", id);
   }
@@ -147,6 +148,25 @@ describe("board orchestration", () => {
     // costs: lead + 3 tasks, all real "actual" rows from the host's result
     expect(spendOf(root, "b").actualUsd).toBeCloseTo(0.04, 6);
     expect(getAgent(root, "b", t1!.agent!)!.role).toBe("backend-engineer");
+  }, 60_000);
+
+  it("saves a shell-less role's uncommitted work as a commit so it can be handed on", async () => {
+    addTasks(
+      root,
+      "b",
+      {
+        tasks: [
+          { title: "docs", role: "backend-engineer", instructions: "NOCOMMIT write docs" },
+          { title: "next", role: "code-reviewer", instructions: "review docs", dependsOn: ["t1"] },
+        ],
+      },
+      "human",
+    );
+    await runBoard(root, "b", { ...host() });
+    const b = loadBoard(root, "b");
+    expect(b.tasks[0]!.branch).toMatch(/^evolvekit\/org\/b\//);
+    expect(b.tasks[1]!.summary).toMatch(/sees \[.*t1\.txt/);
+    expect(readBoardLog(root, "b").some((e) => e.kind === "committed" && e.task === "t1")).toBe(true);
   }, 60_000);
 
   it("a failed task blocks its dependents, not independent tasks", async () => {

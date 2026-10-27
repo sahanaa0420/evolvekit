@@ -42,6 +42,8 @@ A local dashboard (no CDN, binds 127.0.0.1, secrets redacted) for trajectories, 
 
 `evolve org create|start|kill|…` and the UI's **Orgs** tab run Claude agents under IAM-style role policies (default deny, shell parsed not regex-matched, enforced in a PreToolUse hook, every decision audited, risky actions queued for a typed-name human approval), in per-type sandboxes, with budgets, a kill switch and org-scoped learning that never leaks across orgs. Design and honest limits: [`docs/orgs.md`](docs/orgs.md), [ADR-0011](docs/adr/0011-orgs.md); real run and screenshots: [`docs/evidence/orgs/`](docs/evidence/orgs/README.md).
 
+Orgs v2 adds **bubblewrap isolation** (private fs, no-route network + allowlisted proxy, `evolve org doctor --probe`), **live budget metering** that stops agents mid-run, an **experimental Codex host**, and a **task board** where a lead plans and roles hand work on via branches ([ADR-0012](docs/adr/0012-org-isolation-metering-board.md), evidence in [`docs/evidence/orgs-v2/`](docs/evidence/orgs-v2/README.md)).
+
 ## What the real runs showed (honest summary)
 
 Four real evaluations on a fixture project (haiku, 6 trials/arm, ≈ $0.19 each): one **promote** (a learned preference that cannot be discovered from the repo: 0/18 → 17/18), three **holds** (a convention the agent discovers itself: 18/18 → 18/18; a harmful skill: no promotion; and an exploratory run under the stricter gate/v1). The correction text was written by the demo operator, not an organic user. Full account, disclosures and raw artifacts: [`docs/evidence/e2e/README.md`](docs/evidence/e2e/README.md).
