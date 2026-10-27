@@ -29,7 +29,10 @@ import {
   isCodexHookPayload,
   mapCodexHook,
 } from "@evolvekit/adapter-codex";
-import { MockProvider, reflect, refineWithModel } from "@evolvekit/reflex";
+import { reflect, refineWithModel, verifyCorrections } from "@evolvekit/reflex";
+import { createProvider } from "@evolvekit/providers";
+import { buildInjection, sessionStartOutput } from "@evolvekit/reuse";
+import { learnCommand } from "./commands.js";
 
 export const VERSION = "0.1.0";
 
@@ -53,8 +56,20 @@ Usage: evolve <command> [options]
   doctor                   check installation and data integrity
   attach claude|codex      install project-local host hooks (reversible)
   detach claude|codex      remove EvolveKit hooks, restore prior state
-  reflect [--provider mock] derive candidate lessons from trajectories
+  reflect [--provider mock|claude|openai] [--verify]
+                           derive candidate lessons from trajectories
   lessons [--json]         list lessons
+  forge [--provider P]     lessons → candidate skills (safety-linted)
+  skills [--json]          list skills with status/trust
+  eval <skill> --suite F   A/B evaluate a skill with the real Claude runner
+  promote <skill>          apply the latest evaluation verdict (candidate → validated)
+  review|trust <skill> --by NAME   human-only: validated → reviewed → trusted
+  demote <skill> | decay   demote a skill / demote decayed skills
+  history                  promotion audit log
+  reuse install|uninstall|inject on|off|status   reversible Claude skill reuse
+  share <id|skill> --privacy private|team|public
+  export [--audience self|team|public] [--out F]   write a .agentlearn bundle
+  import <bundle> [--from NAME] [--dry-run]        import as untrusted candidates
   reindex                  rebuild SQLite index from JSONL
   hook claude|codex        (internal) read one hook payload from stdin
 `;
@@ -99,11 +114,13 @@ async function readStdin(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-/** Hook entrypoint. Must never print to stdout (the host may inject it into context) and never fail the host. */
+/** Hook entrypoint. Prints nothing to stdout (the host may inject it into context) except the opt-in SessionStart injection; never fails the host. */
 async function hookHost(
   io: IO,
   isPayload: (x: unknown) => x is { cwd?: string },
   map: (p: never) => ReturnType<typeof mapClaudeHook>,
+  /** Claude only: on SessionStart, add validated learned guidance to the agent's context (opt-in, see `evolve reuse inject`). */
+  inject = false,
 ): Promise<number> {
   let root: string | undefined;
   try {
@@ -119,6 +136,10 @@ async function hookHost(
       new Observer(store).observe(obs);
     } finally {
       store.close();
+    }
+    if (inject && obs.hostEvent === "SessionStart") {
+      const text = buildInjection(root);
+      if (text) io.out(sessionStartOutput(text));
     }
   } catch (err) {
     if (root) {
@@ -145,6 +166,25 @@ export async function main(argv: string[], io: IO): Promise<number> {
       limit: { type: "string" },
       provider: { type: "string" },
       name: { type: "string" },
+      suite: { type: "string" },
+      trials: { type: "string" },
+      runner: { type: "string" },
+      model: { type: "string" },
+      concurrency: { type: "string" },
+      seed: { type: "string" },
+      "max-budget-usd": { type: "string" },
+      by: { type: "string" },
+      note: { type: "string" },
+      reason: { type: "string" },
+      out: { type: "string" },
+      audience: { type: "string" },
+      from: { type: "string" },
+      privacy: { type: "string" },
+      evaluation: { type: "string" },
+      "min-weight": { type: "string" },
+      "dry-run": { type: "boolean" },
+      "include-candidates": { type: "boolean" },
+      verify: { type: "boolean" },
     },
   });
   const json = values.json === true;
@@ -259,7 +299,7 @@ export async function main(argv: string[], io: IO): Promise<number> {
         return 0;
       }
       case "hook":
-        if (positionals[0] === "claude") return hookHost(io, isClaudeHookPayload, mapClaudeHook);
+        if (positionals[0] === "claude") return hookHost(io, isClaudeHookPayload, mapClaudeHook, true);
         if (positionals[0] === "codex") return hookHost(io, isCodexHookPayload, mapCodexHook);
         return 0;
       case "reflect": {
@@ -267,9 +307,23 @@ export async function main(argv: string[], io: IO): Promise<number> {
         try {
           const r = reflect(s.allEvents());
           let lessons = r.lessons;
-          if (values.provider === "mock") lessons = await refineWithModel(lessons, new MockProvider());
-          else if (values.provider !== undefined)
-            throw new UsageError(`Unknown provider "${String(values.provider)}" (available: mock)`);
+          const pname = typeof values.provider === "string" ? values.provider : undefined;
+          if (pname || values.verify === true) {
+            let provider;
+            try {
+              provider = createProvider(pname ?? "claude");
+            } catch (e) {
+              throw new UsageError(e instanceof Error ? e.message : String(e));
+            }
+            if (values.verify === true) {
+              const v = await verifyCorrections(lessons, provider);
+              lessons = v.kept;
+              io.out(
+                `Correction verification (${provider.name}): kept ${v.kept.length}, dropped ${v.dropped.length}${v.errors.length ? `, ${v.errors.length} provider error(s) (kept, fail-open)` : ""}`,
+              );
+            }
+            if (pname) lessons = await refineWithModel(lessons, provider);
+          }
           let created = 0;
           for (const l of lessons) if (s.upsertLesson(l).created) created++;
           if (json) io.out(JSON.stringify({ ...r.byHeuristic, created, total: lessons.length }));
@@ -307,8 +361,19 @@ export async function main(argv: string[], io: IO): Promise<number> {
         io.out(`Rebuilt index from JSONL: ${n} events.`);
         return 0;
       }
-      default:
+      default: {
+        const handled = await learnCommand({
+          cmd,
+          positionals,
+          values,
+          out: io.out,
+          err: io.err,
+          cwd: io.cwd,
+          root: () => requireRoot(io),
+        });
+        if (handled !== undefined) return handled;
         throw new UsageError(`Unknown command "${cmd}".\n\n${HELP}`);
+      }
     }
   } catch (err) {
     io.err(

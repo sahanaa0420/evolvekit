@@ -24,7 +24,13 @@
     "@evolvekit/observer": "workspace:*",
     "@evolvekit/adapter-claude": "workspace:*",
     "@evolvekit/reflex": "workspace:*",
-    "@evolvekit/adapter-codex": "workspace:*"
+    "@evolvekit/adapter-codex": "workspace:*",
+    "@evolvekit/skillforge": "workspace:*",
+    "@evolvekit/evaluate": "workspace:*",
+    "@evolvekit/promote": "workspace:*",
+    "@evolvekit/reuse": "workspace:*",
+    "@evolvekit/portability": "workspace:*",
+    "@evolvekit/providers": "workspace:*"
   },
   "bin": {
     "evolve": "./dist/bin.js"

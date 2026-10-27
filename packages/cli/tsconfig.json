@@ -28,6 +28,24 @@
     },
     {
       "path": "../adapters/codex"
+    },
+    {
+      "path": "../skillforge"
+    },
+    {
+      "path": "../evaluate"
+    },
+    {
+      "path": "../promote"
+    },
+    {
+      "path": "../reuse"
+    },
+    {
+      "path": "../portability"
+    },
+    {
+      "path": "../providers"
     }
   ]
 }

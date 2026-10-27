@@ -78,15 +78,33 @@ importers:
       '@evolvekit/adapter-codex':
         specifier: workspace:*
         version: link:../adapters/codex
+      '@evolvekit/evaluate':
+        specifier: workspace:*
+        version: link:../evaluate
       '@evolvekit/observer':
         specifier: workspace:*
         version: link:../observer
+      '@evolvekit/portability':
+        specifier: workspace:*
+        version: link:../portability
+      '@evolvekit/promote':
+        specifier: workspace:*
+        version: link:../promote
       '@evolvekit/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@evolvekit/providers':
+        specifier: workspace:*
+        version: link:../providers
       '@evolvekit/reflex':
         specifier: workspace:*
         version: link:../reflex
+      '@evolvekit/reuse':
+        specifier: workspace:*
+        version: link:../reuse
+      '@evolvekit/skillforge':
+        specifier: workspace:*
+        version: link:../skillforge
       '@evolvekit/store':
         specifier: workspace:*
         version: link:../store
