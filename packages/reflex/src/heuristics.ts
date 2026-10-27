@@ -1,7 +1,9 @@
 import { SCHEMA_VERSION, type Lesson } from "@evolvekit/protocol";
 import { fingerprint, type TrajectoryEvent } from "@evolvekit/trajectory";
+import { semanticFailureFor } from "./semantic.js";
 
-export const GENERATOR = "evolvekit-reflex@0.1.0";
+export const GENERATOR = "evolvekit-reflex@0.2.0";
+export const SEMANTIC_DISCOUNT = 0.6;
 
 interface ToolCallInput {
   command?: string;
@@ -14,6 +16,7 @@ interface ToolResultData {
   ok: boolean;
   error?: string;
   output?: unknown;
+  okSource?: "host" | "inferred";
 }
 
 /** A failed or successful tool use with its originating call joined in. */
@@ -27,6 +30,8 @@ export interface ToolUse {
   /** Coarse grouping key: "Bash:pnpm test", "Edit:src/a.ts". */
   family: string;
   error?: string;
+  /** True when `ok` was overridden from the output (exit status was hidden or unavailable). Lower confidence. */
+  semantic?: boolean;
   index: number;
 }
 
@@ -107,6 +112,13 @@ export function isFixFor(f: ToolUse, s: ToolUse): boolean {
   return similarity(f.action, s.action) >= 0.5;
 }
 
+/** File paths named in a Codex `apply_patch` body. */
+export function patchedFiles(patch: string | undefined): string[] {
+  return [...(patch ?? "").matchAll(/^\*\*\* (?:Update|Add|Delete) File: (.+)$/gm)].map((m) => m[1]!.trim());
+}
+
+export const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch"]);
+
 /** Joins tool.result events to their tool.call by toolCallId within each session. */
 export function toolUses(events: TrajectoryEvent[]): ToolUse[] {
   const calls = new Map<string, TrajectoryEvent>();
@@ -118,17 +130,34 @@ export function toolUses(events: TrajectoryEvent[]): ToolUse[] {
     const r = e.data as unknown as ToolResultData;
     const call = r.toolCallId ? calls.get(`${e.sessionId}:${r.toolCallId}`) : undefined;
     const input = (call?.data as { input?: ToolCallInput } | undefined)?.input ?? {};
-    const filePath = input.file_path ?? input.path;
-    const action = input.command ?? (filePath ? `${r.toolName} ${filePath}` : r.toolName);
-    const family = input.command ? `${r.toolName}:${commandFamily(input.command)}` : `${r.toolName}:${filePath ?? ""}`;
+    const patchFiles = r.toolName === "apply_patch" ? patchedFiles(input.command) : [];
+    const filePath = input.file_path ?? input.path ?? patchFiles[0];
+    const isPatch = r.toolName === "apply_patch";
+    const action = isPatch
+      ? `apply_patch ${patchFiles.join(" ")}`.trim()
+      : (input.command ?? (filePath ? `${r.toolName} ${filePath}` : r.toolName));
+    const family =
+      input.command && !isPatch ? `${r.toolName}:${commandFamily(input.command)}` : `${r.toolName}:${filePath ?? ""}`;
+    let ok = r.ok;
+    let error = r.error;
+    let semantic = false;
+    if (ok && r.toolName === "Bash") {
+      const f = semanticFailureFor(input.command, r.output, r.okSource === "inferred");
+      if (f) {
+        ok = false;
+        semantic = true;
+        error = f.excerpt;
+      }
+    }
     out.push({
       ...(call ? { call } : {}),
       result: e,
       toolName: r.toolName,
-      ok: r.ok,
+      ok,
       action,
       family,
-      ...(r.error ? { error: r.error } : {}),
+      ...(error ? { error } : {}),
+      ...(semantic ? { semantic } : {}),
       index,
     });
   });
@@ -138,7 +167,7 @@ export function toolUses(events: TrajectoryEvent[]): ToolUse[] {
 function lesson(
   heuristic: string,
   key: string,
-  parts: Pick<Lesson, "title" | "body" | "confidence" | "scope"> & { trigger?: string },
+  parts: Pick<Lesson, "title" | "body" | "confidence" | "scope"> & { trigger?: string; semantic?: boolean },
   evidence: TrajectoryEvent[],
   now: Date,
 ): Lesson {
@@ -155,14 +184,15 @@ function lesson(
     tier: "learned",
     scope: parts.scope,
     provenance: {
-      source: `reflex.heuristic:${heuristic}`,
+      source: `reflex.heuristic:${heuristic}${parts.semantic ? "+semantic" : ""}`,
       generator: GENERATOR,
       host: evidence[0]?.host.name,
       sessionIds: [...new Set(evidence.map((e) => e.sessionId))],
       evidence: [...new Set(evidence.map((e) => e.id))],
       createdAt: iso,
     },
-    confidence: Math.round(parts.confidence * 100) / 100,
+    // Failures inferred from output text (not an exit status) are weaker evidence.
+    confidence: Math.round(parts.confidence * (parts.semantic ? SEMANTIC_DISCOUNT : 1) * 100) / 100,
     trust: "untrusted",
     privacy: "private",
     validation: { status: "candidate" },
@@ -192,9 +222,10 @@ export function failureThenSuccess(events: TrajectoryEvent[], now: Date, window 
         key,
         {
           title: `\`${short(f.action, 60)}\` failed; \`${short(fix.action, 60)}\` worked`,
-          body: `In this project \`${f.action}\` failed with: ${short(errorSignature(f.error), 160)}\nThe working alternative was \`${fix.action}\`. Prefer it in similar situations.`,
+          body: `${f.semantic ? "(Failure inferred from the command output; the host gave no exit status.)\n" : ""}In this project \`${f.action}\` failed with: ${short(errorSignature(f.error), 160)}\nThe working alternative was \`${fix.action}\`. Prefer it in similar situations.`,
           trigger: f.family,
           confidence: 0.55,
+          semantic: !!(f.semantic || fix.semantic),
           scope: { level: "project", tools: [f.toolName] },
         },
         [f.call, f.result, fix.call, fix.result].filter((x): x is TrajectoryEvent => !!x),
@@ -259,7 +290,90 @@ export function repeatedFailures(events: TrajectoryEvent[], now: Date, min = 2):
           body: `\`${first.action}\` failed ${us.length} times with: ${short(errorSignature(first.error), 160)}\nCheck the cause before retrying the same action.`,
           trigger: first.family,
           confidence: Math.min(0.9, 0.3 + 0.15 * us.length),
+          semantic: us.every((u) => u.semantic),
           scope: { level: "project", tools: [first.toolName] },
+        },
+        us.flatMap((u) => [u.call, u.result]).filter((x): x is TrajectoryEvent => !!x),
+        now,
+      ),
+    );
+  }
+  return out;
+}
+
+const VERIFY_FAMILY = /\b(test|tests|build|lint|typecheck|tsc|pytest|vitest|jest|mocha|check|verify|make|cargo|go)\b/;
+
+/**
+ * H4 (Q4): a verification command (test/build/lint…) failed, files were edited, and the same
+ * command then passed. Records which files the fix touched. Identical command is expected here.
+ */
+export function fixProcedures(events: TrajectoryEvent[], now: Date, window = 25): Lesson[] {
+  const uses = toolUses(events);
+  const out: Lesson[] = [];
+  const seen = new Set<string>();
+  uses.forEach((f, i) => {
+    if (f.ok || f.toolName !== "Bash" || !VERIFY_FAMILY.test(f.family)) return;
+    const later = uses
+      .slice(i + 1)
+      .filter((u) => u.result.sessionId === f.result.sessionId && u.index - f.index <= window);
+    const passIdx = later.findIndex((u) => u.ok && u.toolName === "Bash" && intentOf(u) === intentOf(f));
+    if (passIdx < 0) return;
+    const between = later.slice(0, passIdx);
+    const edits = between.filter((u) => EDIT_TOOLS.has(u.toolName) && u.ok);
+    if (edits.length === 0) return;
+    const pass = later[passIdx]!;
+    const files = [...new Set(edits.map((u) => u.action.replace(/^\w+ /, "").split(" ")[0]!).filter(Boolean))].slice(
+      0,
+      5,
+    );
+    const key = `${intentOf(f)}|${errorSignature(f.error)}|${files.join(",")}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(
+      lesson(
+        "fix-procedure",
+        key,
+        {
+          title: `\`${short(f.action, 50)}\` failed (${short(errorSignature(f.error), 60)}); fixed by editing ${files.join(", ")}`,
+          body: `\`${f.action}\` failed with: ${short(errorSignature(f.error), 160)}\nThe agent then edited ${files.join(", ")} and \`${pass.action}\` passed. If this error recurs, start by inspecting those files.`,
+          trigger: f.family,
+          confidence: 0.45,
+          semantic: !!(f.semantic || pass.semantic),
+          scope: { level: "project", tools: ["Bash"], paths: files },
+        },
+        [f.call, f.result, ...edits.flatMap((u) => [u.call, u.result]), pass.call, pass.result].filter(
+          (x): x is TrajectoryEvent => !!x,
+        ),
+        now,
+      ),
+    );
+  });
+  return out;
+}
+
+/** H5: one file edited many times in a session: a hotspot worth planning before touching. */
+export function editChurn(events: TrajectoryEvent[], now: Date, min = 4): Lesson[] {
+  const byFile = new Map<string, ToolUse[]>();
+  for (const u of toolUses(events)) {
+    if (!u.ok || !EDIT_TOOLS.has(u.toolName)) continue;
+    const file = u.action.replace(/^\w+ /, "").split(" ")[0] ?? "";
+    if (!file) continue;
+    const key = `${u.result.sessionId}|${file}`;
+    byFile.set(key, [...(byFile.get(key) ?? []), u]);
+  }
+  const out: Lesson[] = [];
+  for (const [key, us] of byFile) {
+    if (us.length < min) continue;
+    const file = key.split("|")[1]!;
+    out.push(
+      lesson(
+        "edit-churn",
+        file,
+        {
+          title: `\`${short(file, 80)}\` needed ${us.length} edits in one session`,
+          body: `\`${file}\` was edited ${us.length} times in a single session. Read it fully and plan the change before editing, and run its tests after each change.`,
+          confidence: Math.min(0.5, 0.25 + 0.05 * us.length),
+          scope: { level: "project", paths: [file] },
         },
         us.flatMap((u) => [u.call, u.result]).filter((x): x is TrajectoryEvent => !!x),
         now,

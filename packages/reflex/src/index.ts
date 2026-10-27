@@ -1,9 +1,10 @@
 import type { Lesson } from "@evolvekit/protocol";
 import type { TrajectoryEvent } from "@evolvekit/trajectory";
-import { failureThenSuccess, repeatedFailures, userCorrections } from "./heuristics.js";
+import { editChurn, failureThenSuccess, fixProcedures, repeatedFailures, userCorrections } from "./heuristics.js";
 
 export * from "./heuristics.js";
 export * from "./provider.js";
+export * from "./semantic.js";
 
 export interface ReflectResult {
   lessons: Lesson[];
@@ -19,6 +20,8 @@ export function reflect(events: TrajectoryEvent[], now = new Date()): ReflectRes
     "failure-success": failureThenSuccess(ordered, now),
     "user-correction": userCorrections(ordered, now),
     "repeated-failure": repeatedFailures(ordered, now),
+    "fix-procedure": fixProcedures(ordered, now),
+    "edit-churn": editChurn(ordered, now),
   };
   return {
     lessons: Object.values(groups).flat(),

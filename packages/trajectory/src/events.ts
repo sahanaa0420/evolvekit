@@ -35,6 +35,8 @@ const ToolResultData = z.object({
   output: z.unknown().optional(),
   error: z.string().optional(),
   exitCode: z.number().int().optional(),
+  /** "host" = the host reported success/failure; "inferred" = the host gives no exit status (e.g. Codex Bash), so `ok` is a default. */
+  okSource: z.enum(["host", "inferred"]).optional(),
   durationMs: z.number().nonnegative().optional(),
 });
 const AgentStopData = z.object({ lastMessage: z.string().optional() });

@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import type { TrajectoryEvent } from "@evolvekit/trajectory";
+import { reflect, toolUses } from "./index.js";
+import { detectSemanticFailure, isCompoundCommand, outputText, semanticFailureFor } from "./semantic.js";
+
+let n = 0;
+const SES = "ses_" + "a".repeat(20);
+function ev(type: TrajectoryEvent["type"], data: Record<string, unknown>, sessionId = SES): TrajectoryEvent {
+  n++;
+  return {
+    schemaVersion: "0.1",
+    id: `evt_${String(n).padStart(26, "0")}`,
+    sessionId,
+    seq: n,
+    ts: new Date(1_700_000_000_000 + n * 1000).toISOString(),
+    host: { name: "claude-code" },
+    source: { hostSessionId: "h", hostEvent: "x" },
+    type,
+    data,
+    redactions: [],
+  };
+}
+/** call+result pair for a Bash command */
+function bash(command: string, ok: boolean, output: unknown, extra: Record<string, unknown> = {}): TrajectoryEvent[] {
+  const id = `t${n}`;
+  return [
+    ev("tool.call", { toolName: "Bash", toolCallId: id, input: { command } }),
+    ev("tool.result", {
+      toolName: "Bash",
+      toolCallId: id,
+      ok,
+      ...(ok ? { output } : { error: String(output) }),
+      ...extra,
+    }),
+  ];
+}
+function edit(file: string): TrajectoryEvent[] {
+  const id = `t${n}`;
+  return [
+    ev("tool.call", { toolName: "Edit", toolCallId: id, input: { file_path: file } }),
+    ev("tool.result", { toolName: "Edit", toolCallId: id, ok: true, output: { success: true } }),
+  ];
+}
+
+describe("semantic failure detection (Q3)", () => {
+  it("flattens string and object outputs", () => {
+    expect(outputText("x")).toBe("x");
+    expect(outputText({ stdout: "a", stderr: "b" })).toBe("a\nb");
+    expect(outputText(undefined)).toBe("");
+  });
+
+  it("recognises compound commands and ignores quoted pipes", () => {
+    expect(isCompoundCommand("npm test | tail -5")).toBe(true);
+    expect(isCompoundCommand("npm test || true")).toBe(true);
+    expect(isCompoundCommand("npm test; echo done")).toBe(true);
+    expect(isCompoundCommand("npm test")).toBe(false);
+    expect(isCompoundCommand("grep 'a|b' file")).toBe(false);
+    expect(isCompoundCommand("a && b")).toBe(false);
+  });
+
+  it.each([
+    ["# tests 3\n# pass 2\n# fail 1\n", "tap-fail"],
+    ["ℹ tests 3\nℹ pass 2\nℹ fail 1\n", "node-test-fail"],
+    ["Tests:       2 failed, 5 passed, 7 total", "jest-failed"],
+    ["======= 1 failed, 4 passed in 0.3s =======", "pytest-failed"],
+    ["npm ERR! code ELIFECYCLE", "npm-err"],
+    ["src/a.ts(1,1): error TS2322: Type", "ts-error"],
+    ["Traceback (most recent call last):\n  File", "py-traceback"],
+    ["bash: foo: command not found", "cmd-not-found"],
+    ["FAIL  github.com/x/y 0.1s", "go-fail-pkg"],
+  ])("detects %j", (text, marker) => {
+    expect(detectSemanticFailure(text)?.marker).toBe(marker);
+  });
+
+  it.each(["# fail 0\n", "ℹ fail 0\n", "Tests: 7 passed, 7 total", "=== 5 passed in 1s ===", "all good", ""])(
+    "does not flag healthy output %j",
+    (text) => {
+      expect(detectSemanticFailure(text)).toBeUndefined();
+    },
+  );
+
+  it("only applies when the exit status is untrustworthy", () => {
+    const out = "# fail 2";
+    expect(semanticFailureFor("npm test", out, false)).toBeUndefined();
+    expect(semanticFailureFor("npm test | tail -3", out, false)?.marker).toBe("tap-fail");
+    expect(semanticFailureFor("npm test", out, true)?.marker).toBe("tap-fail"); // Codex: no status at all
+  });
+
+  it("does not misread error text printed by read-only commands", () => {
+    const longLog = "Error: boom in some file\n".repeat(30);
+    expect(semanticFailureFor("cat app.log | head -50", longLog, false)).toBeUndefined();
+    expect(semanticFailureFor("grep -rn 'ERR!' src | head", "src/a.js:3: npm ERR! demo", false)).toBeUndefined();
+    // …but a real one-line failure of a read-only command is flagged on hosts with no exit status
+    expect(semanticFailureFor("cat nope.txt", "cat: nope.txt: No such file or directory", true)?.marker).toBe(
+      "no-such-file",
+    );
+  });
+
+  it("marks piped failures as failed ToolUses with semantic=true", () => {
+    const evs = bash("npm test 2>&1 | tail -5", true, { stdout: "# pass 1\n# fail 1\n" });
+    const [u] = toolUses(evs);
+    expect(u?.ok).toBe(false);
+    expect(u?.semantic).toBe(true);
+  });
+
+  it("does not override a host-reported success on a plain command", () => {
+    const [u] = toolUses(bash("npm test", true, { stdout: "# fail 1" }));
+    expect(u?.ok).toBe(true);
+  });
+
+  it("failure→success through a pipe yields a discounted lesson tagged +semantic", () => {
+    n = 0;
+    const evs = [
+      ...bash("npm install | tail -5", true, "npm ERR! code E404\n"),
+      ...bash("pnpm install | tail -5", true, "Done in 2s\n"),
+    ];
+    const lessons = reflect(evs).lessons.filter((l) =>
+      l.provenance.source.startsWith("reflex.heuristic:failure-success"),
+    );
+    expect(lessons).toHaveLength(1);
+    const l = lessons[0]!;
+    expect(l.provenance.source).toBe("reflex.heuristic:failure-success+semantic");
+    expect(l.confidence).toBeCloseTo(0.55 * 0.6, 2);
+    expect(l.body).toContain("inferred from the command output");
+  });
+
+  it("codex-style results (okSource=inferred) are scanned even without a pipe", () => {
+    n = 0;
+    const evs = [
+      ...bash("pnpm test", true, "ELIFECYCLE Test failed\n", { okSource: "inferred" }),
+      ...bash("pnpm test --run", true, "all passed\n", { okSource: "inferred" }),
+    ];
+    expect(reflect(evs).byHeuristic["failure-success"]).toBe(1);
+  });
+});
+
+describe("fix-procedure (Q4) and edit-churn heuristics", () => {
+  it("records which files were edited between a failing and passing identical test run", () => {
+    n = 0;
+    const evs = [
+      ...bash("npm test", false, "Exit code 1\nAssertionError: expected a to equal b\n"),
+      ...edit("/p/src/slug.js"),
+      ...bash("npm test", true, "ok"),
+    ];
+    const r = reflect(evs);
+    expect(r.byHeuristic["fix-procedure"]).toBe(1);
+    const l = r.lessons.find((x) => x.provenance.source.includes("fix-procedure"))!;
+    expect(l.scope.paths).toEqual(["/p/src/slug.js"]);
+    expect(l.provenance.evidence.length).toBeGreaterThanOrEqual(4);
+    // identical retry without an edit is flakiness, not a procedure
+    n = 0;
+    const flaky = [...bash("npm test", false, "Exit code 1\nboom"), ...bash("npm test", true, "ok")];
+    expect(reflect(flaky).byHeuristic["fix-procedure"]).toBe(0);
+  });
+
+  it("flags files edited ≥4 times in one session", () => {
+    n = 0;
+    const evs = [1, 2, 3, 4].flatMap(() => edit("/p/src/hot.ts"));
+    const r = reflect(evs);
+    expect(r.byHeuristic["edit-churn"]).toBe(1);
+    n = 0;
+    expect(reflect([1, 2, 3].flatMap(() => edit("/p/src/hot.ts"))).byHeuristic["edit-churn"]).toBe(0);
+  });
+
+  it("understands Codex apply_patch edits", () => {
+    n = 0;
+    const patch = "*** Begin Patch\n*** Update File: src/a.js\n@@\n-x\n+y\n*** End Patch\n";
+    const id = "p1";
+    const ap = () => [
+      ev("tool.call", { toolName: "apply_patch", toolCallId: id, input: { command: patch } }),
+      ev("tool.result", { toolName: "apply_patch", toolCallId: id, ok: true, output: "Success" }),
+    ];
+    const evs = [
+      ...bash("npm test", true, "# fail 1\n", { okSource: "inferred" }),
+      ...ap(),
+      ...bash("npm test", true, "# pass 1\n# fail 0\n", { okSource: "inferred" }),
+    ];
+    const l = reflect(evs).lessons.find((x) => x.provenance.source.includes("fix-procedure"));
+    expect(l?.scope.paths).toEqual(["src/a.js"]);
+    expect(l?.provenance.source).toContain("+semantic");
+  });
+});
