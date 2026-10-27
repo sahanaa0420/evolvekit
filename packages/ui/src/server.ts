@@ -4,8 +4,10 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AGENTLEARN_DIR } from "@evolvekit/protocol";
+import { OrgError, readAudit } from "@evolvekit/org";
 import * as data from "./data.js";
 import { ActionError, estimateEval, listSuites, planAction, safeFile } from "./actions.js";
+import * as orgs from "./orgs.js";
 import { JobRunner, type Job } from "./jobs.js";
 import { ProjectSet } from "./projects.js";
 import { redactDeep } from "./redact.js";
@@ -172,6 +174,47 @@ export function startUi(opts: UiOptions): Promise<RunningUi> {
         return json({ job }, 202);
       }
       if (!proj.initialized) throw new HttpError(409, "Project is not initialised.");
+      if (kind === "org-templates" && method === "GET") return json(orgs.templatesView());
+      if (kind === "orgs") {
+        const orgRoute = async (): Promise<unknown> => {
+          const orgId = seg[3];
+          if (method === "GET") {
+            if (!orgId) return orgs.orgList(root);
+            if (seg[4] === "audit")
+              return {
+                rows: readAudit(root, orgId, {
+                  limit: Math.max(1, Math.min(2000, Number(url.searchParams.get("limit") ?? 200) || 200)),
+                  ...(url.searchParams.get("effect") ? { effect: url.searchParams.get("effect")! } : {}),
+                }),
+              };
+            return orgs.orgDetail(
+              root,
+              orgId,
+              Math.max(1, Math.min(500, Number(url.searchParams.get("audit") ?? 80) || 80)),
+            );
+          }
+          const body = await readJson(req);
+          if (!orgId) return orgs.createOrgFromBody(root, body);
+          if (seg[4] === "settings") return orgs.updateOrgFromBody(root, orgId, body);
+          if (seg[4] === "roles" && seg[5] === "remove") return orgs.removeRoleFromBody(root, orgId, body);
+          if (seg[4] === "roles") return orgs.upsertRoleFromBody(root, orgId, body);
+          if (seg[4] === "actions" && seg[5]) {
+            const plan = orgs.planOrgAction(root, orgId, seg[5], body);
+            const job: Job = jobs.start(proj.id, `org.${seg[5]}`, root, plan.args);
+            return { job };
+          }
+          throw new HttpError(404, "Not found.");
+        };
+        try {
+          const out = await orgRoute();
+          if (method === "POST" && seg[4] === "actions") return json(out, 202);
+          return json(out, method === "POST" && !seg[3] ? 201 : 200);
+        } catch (e) {
+          if (e instanceof ActionError) throw new HttpError(e.status, e.message);
+          if (e instanceof OrgError) throw new HttpError(/No org|not found/i.test(e.message) ? 404 : 400, e.message);
+          throw e;
+        }
+      }
       if (method === "GET") {
         switch (kind) {
           case "sessions":

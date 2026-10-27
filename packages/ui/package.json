@@ -25,7 +25,9 @@
     "@evolvekit/trajectory": "workspace:*",
     "@evolvekit/reuse": "workspace:*",
     "@evolvekit/adapter-claude": "workspace:*",
-    "@evolvekit/adapter-codex": "workspace:*"
+    "@evolvekit/adapter-codex": "workspace:*",
+    "@evolvekit/org": "workspace:*",
+    "@evolvekit/policy": "workspace:*"
   },
   "description": "Local-only web dashboard for EvolveKit (127.0.0.1)."
 }

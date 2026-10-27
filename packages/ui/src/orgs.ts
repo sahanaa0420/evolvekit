@@ -1,0 +1,332 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { AGENTLEARN_DIR } from "@evolvekit/protocol";
+import {
+  DEFAULT_TEMPLATES,
+  OrgError,
+  assertHumanName,
+  createOrg,
+  dockerStatus,
+  isApprovalId,
+  listAgents,
+  listApprovals,
+  listOrgs,
+  loadOrg,
+  orgLearning,
+  paths,
+  readAudit,
+  removeRole,
+  spendOf,
+  summarizeOrg,
+  updateOrg,
+  upsertRole,
+  validateOrg,
+  type OrgPatch,
+} from "@evolvekit/org";
+import {
+  APPROVAL_CLASSES,
+  ORG_TYPES,
+  ROLE_TEMPLATES,
+  SANDBOX_MODES,
+  SLUG_RE,
+  archetypePolicy,
+  lintPolicy,
+  type OrgType,
+} from "@evolvekit/policy";
+import { ActionError } from "./actions.js";
+
+type Body = Record<string, unknown>;
+const s = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+
+/** Org errors are the user's input problems (bad name, invalid policy): report them as 400/422, never 500. */
+export function asActionError(e: unknown): never {
+  if (e instanceof ActionError) throw e;
+  if (e instanceof OrgError) throw new ActionError(e.message, /No org|does not exist/i.test(e.message) ? 404 : 400);
+  throw e;
+}
+
+/** Append-only record of every change made through the UI (best-effort, like ui.log for CLI jobs). */
+export function logUi(root: string, row: Record<string, unknown>): void {
+  try {
+    const d = join(root, AGENTLEARN_DIR, "logs");
+    mkdirSync(d, { recursive: true });
+    appendFileSync(join(d, "ui.log"), JSON.stringify({ ts: new Date().toISOString(), ...row }) + "\n");
+  } catch {
+    /* never break an action */
+  }
+}
+
+// ── reads ─────────────────────────────────────────────────────────────────────────────────────────────
+
+export function templatesView() {
+  return {
+    templates: ROLE_TEMPLATES.map((t) => ({
+      id: t.id,
+      title: t.title,
+      description: t.description,
+      archetype: t.archetype,
+      origin: t.origin,
+      types: t.types,
+      policy: archetypePolicy(t.archetype),
+    })),
+    defaults: DEFAULT_TEMPLATES,
+    orgTypes: ORG_TYPES,
+    sandboxModes: SANDBOX_MODES,
+    approvalClasses: APPROVAL_CLASSES,
+    docker: dockerStatus(),
+  };
+}
+
+export const orgList = (root: string) => ({ orgs: listOrgs(root) });
+
+/** Last events of an agent's run log, reduced to what a human wants to see (text and tool use). */
+function runFeed(
+  root: string,
+  org: string,
+  agent: string,
+  max = 12,
+): { ts: string; kind: "text" | "tool"; text: string }[] {
+  const f = join(paths(root, org).runs, `${agent}.jsonl`);
+  if (!existsSync(f)) return [];
+  const out: { ts: string; kind: "text" | "tool"; text: string }[] = [];
+  for (const line of readFileSync(f, "utf8").split("\n")) {
+    if (!line) continue;
+    try {
+      const j = JSON.parse(line) as { ts?: string; type?: string; message?: { content?: Record<string, unknown>[] } };
+      if (j.type !== "assistant") continue;
+      for (const b of j.message?.content ?? []) {
+        if (b["type"] === "text" && typeof b["text"] === "string")
+          out.push({ ts: j.ts ?? "", kind: "text", text: b["text"].slice(0, 400) });
+        if (b["type"] === "tool_use")
+          out.push({
+            ts: j.ts ?? "",
+            kind: "tool",
+            text: `${String(b["name"])} ${JSON.stringify(b["input"] ?? {}).slice(0, 200)}`,
+          });
+      }
+    } catch {
+      /* skip a damaged line */
+    }
+  }
+  return out.slice(-max);
+}
+
+/** Everything the live org view needs, in one poll. */
+export function orgDetail(root: string, id: string, auditLimit = 80) {
+  const org = loadOrg(root, id);
+  const agents = listAgents(root, id).map(({ task, summary, error, ...a }) => ({
+    ...a,
+    task: task.slice(0, 300),
+    summary: summary ?? "",
+    error: error ?? "",
+    feed: runFeed(root, id, a.id),
+  }));
+  const audit = readAudit(root, id, { limit: auditLimit });
+  const all = readAudit(root, id);
+  const tally = { allow: 0, deny: 0, "needs-approval": 0, granted: 0 } as Record<string, number>;
+  for (const r of all) tally[r.effect] = (tally[r.effect] ?? 0) + 1;
+  const spend = spendOf(root, id);
+  const lint = org.roles.flatMap((r) => lintPolicy(r.id, r.policy, org.type));
+  return {
+    org,
+    summary: summarizeOrg(root, id),
+    validation: validateOrg(root, id),
+    lint,
+    agents,
+    audit,
+    tally,
+    approvals: listApprovals(root, id),
+    spend,
+    learning: orgLearning(root, id),
+  };
+}
+
+// ── in-process mutations (zod-validated by the org package; the YAML is the only thing written) ──────────
+
+function obj(v: unknown, what: string): Body {
+  if (!v || typeof v !== "object" || Array.isArray(v)) throw new ActionError(`${what} must be an object.`);
+  return v as Body;
+}
+const list = (v: unknown, what: string): string[] | undefined => {
+  if (v === undefined) return undefined;
+  if (!Array.isArray(v) || v.some((x) => typeof x !== "string"))
+    throw new ActionError(`${what} must be a list of strings.`);
+  return v.map((x: string) => x.trim()).filter(Boolean);
+};
+
+/** Fields shared by create and settings update. Unknown keys are rejected rather than ignored. */
+function scopeOf(v: unknown): Body | undefined {
+  if (v === undefined) return undefined;
+  const b = obj(v, "scope");
+  const allowed = ["repos", "paths", "tools", "connectors", "network"];
+  for (const k of Object.keys(b)) if (!allowed.includes(k)) throw new ActionError(`Unknown scope field "${k}".`);
+  const out: Body = {};
+  for (const k of allowed) {
+    const l = list(b[k], `scope.${k}`);
+    if (l) out[k] = l;
+  }
+  return out;
+}
+function budgetOf(v: unknown): Body | undefined {
+  if (v === undefined) return undefined;
+  const b = obj(v, "budget");
+  const out: Body = {};
+  for (const k of ["orgUsd", "agentUsd", "maxTurns"]) {
+    if (b[k] === undefined) continue;
+    const n = Number(b[k]);
+    if (!Number.isFinite(n) || n <= 0) throw new ActionError(`budget.${k} must be a positive number.`);
+    out[k] = n;
+  }
+  return out;
+}
+
+export function createOrgFromBody(root: string, b: Body) {
+  try {
+    const type = s(b["type"]);
+    if (!type || !(ORG_TYPES as readonly string[]).includes(type))
+      throw new ActionError(`type must be one of ${ORG_TYPES.join(", ")}.`);
+    const name = (s(b["name"]) ?? "").trim();
+    const goal = (s(b["goal"]) ?? "").trim();
+    if (!name) throw new ActionError("Give the org a name.");
+    if (!goal) throw new ActionError("Describe the org's goal.");
+    const id = s(b["id"])?.trim();
+    if (id && !SLUG_RE.test(id)) throw new ActionError("Org id: lowercase letters, digits and dashes.");
+    const templates = list(b["templates"], "templates");
+    const sandbox = s(b["sandbox"]);
+    if (sandbox && !(SANDBOX_MODES as readonly string[]).includes(sandbox))
+      throw new ActionError("Unknown sandbox mode.");
+    const scope = scopeOf(b["scope"]);
+    const budget = budgetOf(b["budget"]);
+    const org = createOrg(root, {
+      ...(id ? { id } : {}),
+      name,
+      goal,
+      type: type as OrgType,
+      ...(templates ? { templates } : {}),
+      ...(scope ? { scope: scope as never } : {}),
+      ...(budget ? { budget: budget as never } : {}),
+      ...(sandbox ? { sandbox: { mode: sandbox as never } } : {}),
+      ...(s(b["model"]) ? { model: s(b["model"])! } : {}),
+    });
+    logUi(root, { action: "org.create", org: org.id, type: org.type, roles: org.roles.map((r) => r.id) });
+    return { org: org.id, detail: orgDetail(root, org.id) };
+  } catch (e) {
+    return asActionError(e);
+  }
+}
+
+export function updateOrgFromBody(root: string, id: string, b: Body) {
+  try {
+    const patch: OrgPatch = {};
+    if (b["name"] !== undefined) patch.name = String(b["name"]).trim();
+    if (b["goal"] !== undefined) patch.goal = String(b["goal"]).trim();
+    if (b["model"] !== undefined) patch.model = String(b["model"]).trim();
+    const scope = scopeOf(b["scope"]);
+    if (scope) patch.scope = { ...loadOrg(root, id).scope, ...scope } as never;
+    const budget = budgetOf(b["budget"]);
+    if (budget) patch.budget = { ...loadOrg(root, id).budget, ...budget } as never;
+    if (b["sandbox"] !== undefined) {
+      const m = s(b["sandbox"]);
+      if (!m || !(SANDBOX_MODES as readonly string[]).includes(m)) throw new ActionError("Unknown sandbox mode.");
+      patch.sandbox = { mode: m as never };
+    }
+    const org = updateOrg(root, id, patch);
+    logUi(root, { action: "org.update", org: id, fields: Object.keys(patch) });
+    return { org: org.id, detail: orgDetail(root, id) };
+  } catch (e) {
+    return asActionError(e);
+  }
+}
+
+export function upsertRoleFromBody(root: string, id: string, b: Body) {
+  try {
+    const role = obj(b["role"], "role");
+    const org = upsertRole(root, id, role);
+    const saved = org.roles.find((r) => r.id === role["id"]);
+    logUi(root, { action: "org.role.upsert", org: id, role: role["id"] });
+    return { warnings: saved ? lintPolicy(saved.id, saved.policy, org.type) : [], detail: orgDetail(root, id) };
+  } catch (e) {
+    return asActionError(e);
+  }
+}
+
+export function removeRoleFromBody(root: string, id: string, b: Body) {
+  try {
+    const role = s(b["id"]);
+    if (!role) throw new ActionError("Choose a role.");
+    removeRole(root, id, role);
+    logUi(root, { action: "org.role.remove", org: id, role });
+    return { detail: orgDetail(root, id) };
+  } catch (e) {
+    return asActionError(e);
+  }
+}
+
+// ── CLI-backed actions (processes, kill switch, human decisions) ─────────────────────────────────────
+
+/** Maps an org action to an `evolve org …` argv. The UI never starts a process any other way. */
+export function planOrgAction(root: string, id: string, name: string, b: Body): { args: string[] } {
+  try {
+    const org = loadOrg(root, id);
+    switch (name) {
+      case "start": {
+        const role = s(b["role"]);
+        if (!role || !org.roles.some((r) => r.id === role)) throw new ActionError("Choose one of the org's roles.");
+        const task = (s(b["task"]) ?? "").trim();
+        if (!task) throw new ActionError("Describe the task for the agent.");
+        if (task.length > 8000) throw new ActionError("Task is too long (max 8000 characters).");
+        const sp = spendOf(root, id);
+        const remaining = Math.max(0, org.budget.orgUsd - sp.actualUsd - sp.reservedUsd);
+        const cap = Math.min(Number(b["maxBudgetUsd"] ?? org.budget.agentUsd), org.budget.agentUsd, remaining);
+        if (!(cap > 0)) throw new ActionError("The org budget is exhausted.", 409);
+        const capped = Math.round(cap * 1e4) / 1e4;
+        if (b["confirmCost"] !== true || Number(b["confirmedCapUsd"]) !== capped)
+          throw new ActionError(
+            `This starts a real ${org.model} agent that can spend up to $${capped.toFixed(4)} (the cap is reserved from the org budget). Confirm to proceed.`,
+            428,
+          );
+        return { args: ["org", "start", id, "--role", role, "--task", task, "--max-budget-usd", String(capped)] };
+      }
+      case "stop":
+        return { args: ["org", "stop", id] };
+      case "resume":
+        return { args: ["org", "resume", id] };
+      case "kill":
+        if (b["confirm"] !== true)
+          throw new ActionError("Confirm the kill switch: every agent in this org stops now.", 428);
+        return { args: ["org", "kill", id] };
+      case "approve":
+      case "reject": {
+        const approval = s(b["approval"]) ?? "";
+        if (!isApprovalId(approval)) throw new ActionError("Bad approval id.");
+        const item = listApprovals(root, id).find((a) => a.id === approval);
+        if (!item) throw new ActionError("No such approval.", 404);
+        if (item.status !== "pending") throw new ActionError(`This approval is already ${item.status}.`, 409);
+        if (b["confirm"] !== true)
+          throw new ActionError("Tick the confirmation: this records you as the human decision-maker.", 428);
+        let by: string;
+        try {
+          by = assertHumanName(s(b["by"]));
+        } catch {
+          throw new ActionError(
+            "Type your own name (at least 2 characters). Approvals are human decisions and are never automatic.",
+            422,
+          );
+        }
+        const note = (s(b["note"]) ?? "").trim().slice(0, 500);
+        return { args: ["org", name, id, approval, "--by", by, ...(note ? ["--note", note] : [])] };
+      }
+      case "learn": {
+        const role = s(b["role"]);
+        if (role && !org.roles.some((r) => r.id === role)) throw new ActionError("Unknown role.");
+        return { args: ["org", "learn", id, ...(role ? ["--role", role] : [])] };
+      }
+      case "clean":
+        return { args: ["org", "clean", id] };
+      default:
+        throw new ActionError(`Unknown org action "${name}".`, 404);
+    }
+  } catch (e) {
+    return asActionError(e);
+  }
+}

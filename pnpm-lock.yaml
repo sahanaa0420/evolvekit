@@ -294,6 +294,12 @@ importers:
       '@evolvekit/evaluate':
         specifier: workspace:*
         version: link:../evaluate
+      '@evolvekit/org':
+        specifier: workspace:*
+        version: link:../org
+      '@evolvekit/policy':
+        specifier: workspace:*
+        version: link:../policy
       '@evolvekit/protocol':
         specifier: workspace:*
         version: link:../protocol

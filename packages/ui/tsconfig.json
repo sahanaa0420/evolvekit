@@ -28,6 +28,12 @@
     },
     {
       "path": "../../packages/adapters/codex"
+    },
+    {
+      "path": "../../packages/org"
+    },
+    {
+      "path": "../../packages/policy"
     }
   ]
 }

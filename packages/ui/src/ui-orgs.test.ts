@@ -1,0 +1,245 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test code reads loosely-typed JSON responses */
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { initAgentLearn } from "@evolvekit/store";
+import { guardDecision, listApprovals, loadOrg, paths } from "@evolvekit/org";
+import { startUi, type RunningUi } from "./index.js";
+
+const REAL_CLI = fileURLToPath(new URL("../../cli/dist/bin.js", import.meta.url));
+const tmp = (p: string) => realpathSync(mkdtempSync(join(tmpdir(), p)));
+
+let ui: RunningUi;
+let root: string;
+let pid: string;
+let base: string;
+
+beforeEach(async () => {
+  root = tmp("ui-org-");
+  initAgentLearn(root, "p");
+  const sh = (...a: string[]) => execFileSync("git", a, { cwd: root, encoding: "utf8" });
+  sh("init", "-q");
+  sh("config", "user.email", "t@t");
+  sh("config", "user.name", "t");
+  writeFileSync(join(root, ".gitignore"), ".agentlearn/\n");
+  writeFileSync(join(root, "README.md"), "# x\n");
+  sh("add", "-A");
+  sh("commit", "-qm", "init");
+  ui = await startUi({
+    cliPath: REAL_CLI,
+    port: 0,
+    projects: [root],
+    registryFile: join(tmp("evk-home-"), "projects.json"),
+  });
+  base = `http://127.0.0.1:${ui.port}`;
+  pid = ui.projects.list()[0]!.id;
+});
+afterEach(async () => {
+  await ui.close();
+});
+
+const get = (p: string) => fetch(base + p);
+const post = (p: string, body: unknown = {}, headers: Record<string, string> = {}) =>
+  fetch(base + p, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-evolvekit-token": ui.token, ...headers },
+    body: JSON.stringify(body),
+  });
+const j = async (r: Response) => (await r.json()) as any;
+const api = (p: string) => `/api/p/${pid}/${p}`;
+const create = async (body: Record<string, unknown> = {}) =>
+  post(api("orgs"), { name: "Acme", goal: "ship", type: "engineering", ...body });
+
+describe("orgs API", () => {
+  it("templates + empty list, then create → detail → list", async () => {
+    const t = await j(await get(api("org-templates")));
+    expect(t.templates.length).toBeGreaterThanOrEqual(25);
+    expect(t.defaults.engineering).toContain("backend-engineer");
+    expect(typeof t.docker.available).toBe("boolean");
+    expect((await j(await get(api("orgs")))).orgs).toEqual([]);
+    const r = await create({
+      templates: ["backend-engineer", "code-reviewer"],
+      budget: { orgUsd: 1, agentUsd: 0.2 },
+      scope: { network: [] },
+    });
+    expect(r.status).toBe(201);
+    const c = await j(r);
+    expect(c.org).toBe("acme");
+    expect(c.detail.org.roles.map((x: any) => x.id)).toEqual(["backend-engineer", "code-reviewer"]);
+    const d = await j(await get(api("orgs/acme")));
+    expect(d.summary).toMatchObject({ state: "active", pendingApprovals: 0 });
+    expect(d.spend.actualUsd).toBe(0);
+    expect((await j(await get(api("orgs")))).orgs).toHaveLength(1);
+    // the file is the source of truth
+    expect(readFileSync(paths(root, "acme").org, "utf8")).toMatch(/version: 1/);
+  });
+
+  it("rejects invalid input with a readable 400/409 and never writes", async () => {
+    for (const bad of [
+      { name: "" },
+      { goal: "" },
+      { type: "hacking" },
+      { id: "../x" },
+      { templates: ["nope"] },
+      { budget: { orgUsd: -1 } },
+      { scope: { evil: [] } },
+      { sandbox: "x" },
+    ]) {
+      const r = await create(bad);
+      expect(r.status, JSON.stringify(bad)).toBe(400);
+      expect((await j(r)).error.length).toBeGreaterThan(3);
+    }
+    expect((await j(await get(api("orgs")))).orgs).toEqual([]);
+    await create();
+    expect((await create()).status).toBe(400); // duplicate
+  });
+
+  it("edits a role through the API, and the guard honours the edit immediately", async () => {
+    await create({ templates: ["backend-engineer"] });
+    const org = loadOrg(root, "acme");
+    const role = structuredClone(org.roles[0]!);
+    role.policy.tools.allow = role.policy.tools.allow.filter((x) => x !== "Write");
+    role.policy.files.read.deny.push("README.md");
+    const r = await post(api("orgs/acme/roles"), { role });
+    expect(r.status).toBe(200);
+    const body = await j(r);
+    expect(Array.isArray(body.warnings)).toBe(true);
+    expect(loadOrg(root, "acme").roles[0]!.policy.tools.allow).not.toContain("Write");
+    expect((await post(api("orgs/acme/roles"), { role: { id: "Bad Id", policy: {} } })).status).toBe(400);
+    expect((await post(api("orgs/acme/roles"), { role: "x" })).status).toBe(400);
+    expect((await post(api("orgs/acme/roles/remove"), { id: "backend-engineer" })).status).toBe(400); // last role
+    await post(api("orgs/acme/roles"), { role: { ...role, id: "second" } });
+    expect((await post(api("orgs/acme/roles/remove"), { id: "second" })).status).toBe(200);
+  });
+
+  it("updates settings; unknown orgs 404", async () => {
+    await create();
+    const r = await post(api("orgs/acme/settings"), {
+      budget: { orgUsd: 3 },
+      scope: { network: ["registry.npmjs.org"] },
+    });
+    expect(r.status).toBe(200);
+    const o = loadOrg(root, "acme");
+    expect(o.budget.orgUsd).toBe(3);
+    expect(o.budget.agentUsd).toBe(1); // untouched fields survive
+    expect(o.scope.network).toEqual(["registry.npmjs.org"]);
+    expect((await get(api("orgs/ghost"))).status).toBe(404);
+    expect((await get(api("orgs/..%2F..%2Fetc"))).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("every mutation needs the session token and a loopback origin", async () => {
+    const noTok = await fetch(base + api("orgs"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(noTok.status).toBe(403);
+    expect(
+      (await post(api("orgs"), { name: "A", goal: "g", type: "custom" }, { origin: "https://evil.example" })).status,
+    ).toBe(403);
+    expect(
+      (await post(api("orgs/acme/actions/kill"), { confirm: true }, { origin: "https://evil.example" })).status,
+    ).toBe(403);
+  });
+});
+
+describe("org actions", () => {
+  it("start is cost-confirmed, role-checked, and capped by the remaining budget", async () => {
+    await create({ templates: ["backend-engineer"], budget: { orgUsd: 0.3, agentUsd: 0.5 } });
+    const bad = await post(api("orgs/acme/actions/start"), { role: "ghost", task: "x" });
+    expect(bad.status).toBe(400);
+    expect((await post(api("orgs/acme/actions/start"), { role: "backend-engineer", task: "  " })).status).toBe(400);
+    const need = await post(api("orgs/acme/actions/start"), { role: "backend-engineer", task: "do it" });
+    expect(need.status).toBe(428);
+    expect((await j(need)).error).toMatch(/\$0\.3000/);
+    // a wrong confirmed amount is refused too
+    const wrong = await post(api("orgs/acme/actions/start"), {
+      role: "backend-engineer",
+      task: "do it",
+      confirmCost: true,
+      confirmedCapUsd: 5,
+    });
+    expect(wrong.status).toBe(428);
+  });
+
+  it("kill needs confirmation and then denies the org's agents; stop/resume flip state", async () => {
+    await create();
+    expect((await post(api("orgs/acme/actions/kill"), {})).status).toBe(428);
+    const k = await post(api("orgs/acme/actions/kill"), { confirm: true });
+    expect(k.status).toBe(202);
+    const job = await ui.jobs.wait((await j(k)).job.id);
+    expect(job.status).toBe("done");
+    expect((await j(await get(api("orgs/acme")))).summary.state).toBe("killed");
+    const rs = await post(api("orgs/acme/actions/resume"));
+    await ui.jobs.wait((await j(rs)).job.id);
+    expect((await j(await get(api("orgs/acme")))).summary.state).toBe("active");
+    const st = await post(api("orgs/acme/actions/stop"));
+    await ui.jobs.wait((await j(st)).job.id);
+    expect((await j(await get(api("orgs/acme")))).summary.state).toBe("stopped");
+    expect((await post(api("orgs/acme/actions/nope"))).status).toBe(404);
+  });
+
+  it("approvals are human-only: typed name, confirmation, pending item; the decision is recorded", async () => {
+    await create({ templates: ["backend-engineer"] });
+    // a real guard decision creates the pending item (as an agent's hook would)
+    const sbx = join(paths(root, "acme").sandboxes, "backend-engineer-1");
+    execFileSync("mkdir", ["-p", sbx]);
+    // register an agent record the way the runner does
+    const { saveAgent } = await import("@evolvekit/org");
+    saveAgent(root, {
+      id: "backend-engineer-1",
+      org: "acme",
+      role: "backend-engineer",
+      task: "t",
+      status: "running",
+      model: "haiku",
+      startedAt: new Date().toISOString(),
+      sandbox: { mode: "copy", dir: sbx },
+      reservedUsd: 0.1,
+    });
+    const env = {
+      EVOLVEKIT_ORG: "acme",
+      EVOLVEKIT_ROLE: "backend-engineer",
+      EVOLVEKIT_AGENT: "backend-engineer-1",
+      EVOLVEKIT_ROOT: root,
+      EVOLVEKIT_SANDBOX: sbx,
+    };
+    const g = await guardDecision(
+      JSON.stringify({
+        hook_event_name: "PreToolUse",
+        tool_name: "Bash",
+        tool_input: { command: "git push origin HEAD" },
+        cwd: sbx,
+      }),
+      env,
+    );
+    expect(g.effect).toBe("needs-approval");
+    const [apr] = listApprovals(root, "acme", "pending");
+    expect(apr).toBeDefined();
+    const d = await j(await get(api("orgs/acme")));
+    expect(d.approvals).toHaveLength(1);
+    expect(d.audit.at(-1).effect).toBe("needs-approval");
+    const act = (body: Record<string, unknown>, name = "approve") =>
+      post(api(`orgs/acme/actions/${name}`), { approval: apr!.id, ...body });
+    expect((await act({ by: "Sahana PS" })).status).toBe(428); // no confirmation
+    for (const by of ["ui", "claude", "a", "", "bot"]) expect((await act({ by, confirm: true })).status, by).toBe(422);
+    expect(
+      (await post(api("orgs/acme/actions/approve"), { approval: "apr_zzzz", by: "Sahana PS", confirm: true })).status,
+    ).toBe(400);
+    expect(
+      (await post(api("orgs/acme/actions/approve"), { approval: "apr_0000000000", by: "Sahana PS", confirm: true }))
+        .status,
+    ).toBe(404);
+    expect(listApprovals(root, "acme", "pending")).toHaveLength(1);
+    const ok = await act({ by: "Sahana PS", confirm: true, note: "fine" }, "reject");
+    expect(ok.status).toBe(202);
+    const job = await ui.jobs.wait((await j(ok)).job.id);
+    expect(job.status, job.output).toBe("done");
+    const after = listApprovals(root, "acme").find((a) => a.id === apr!.id)!;
+    expect(after).toMatchObject({ status: "rejected", resolvedBy: "Sahana PS", note: "fine" });
+    expect((await act({ by: "Sahana PS", confirm: true })).status).toBe(409); // already resolved
+  });
+});
