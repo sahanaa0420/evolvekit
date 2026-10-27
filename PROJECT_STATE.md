@@ -3,6 +3,7 @@
 _Last updated: 2026-10-27 (session 2). Update after every major session._
 
 ## Status
+
 - **M0 foundations: done.**
 - **M1 observe & record: done** (Claude + Codex adapters, real payloads verified).
 - **M2 Reflex: done** (heuristics, semantic failure detection, real providers, correction verification).
@@ -11,16 +12,19 @@ _Last updated: 2026-10-27 (session 2). Update after every major session._
 - **Real end-to-end demo: done**, with honest results in `docs/evidence/e2e/README.md` (1 promote, 3 holds).
 
 ## Health
+
 - `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: see the final numbers in the session report (last full run: all green; 168 passed, 1 skipped at the time of writing).
 - gitleaks clean (full history + docs/evidence).
 - CI workflow still staged at `ci/github-actions-ci.yml`: **owner action** to move it into `.github/workflows/` (push token lacks `workflow` scope).
 
 ## What exists
+
 - **CLI** (`node packages/cli/dist/bin.js`; `evolve --help`): `init status trajectories inspect doctor attach|detach claude|codex hook reflect lessons forge skills eval promote review|trust demote decay history reuse install|uninstall|inject share export import reindex`.
 - **Evidence:** `docs/evidence/e2e/` (README lists every run, disclosures, results). Reproduce run 2 with `scripts/demo-e2e.sh` (≈ $0.25).
 - **Docs:** protocol amendments, architecture, roadmap, research answers (Q1–Q11), ADR-0007 gate, ADR-0008 reuse/injection, ADR-0009 import, `docs/integrations/codex.md`.
 
 ## Key honest findings
+
 - The evaluation gate promotes rarely. On a convention the agent can discover itself, a learned skill adds nothing (18/18 vs 18/18, never consulted).
 - On an undiscoverable team preference: 0/18 → 17/18 (promote under gate/v2). The "corrections" in the demo were authored by the demo operator.
 - gate/v1 → v2 was amended after an exploratory run; both are on record (ADR-0007).
@@ -28,6 +32,7 @@ _Last updated: 2026-10-27 (session 2). Update after every major session._
 - Codex records no exit codes (inferred ok), project hooks need user trust.
 
 ## Known limitations / next up
+
 1. Owner: move CI workflow; human `review`/`trust` of any skill (never simulated; nothing is reviewed/trusted).
 2. Same-model, same-project evaluation. Needs multi-project suites and other models.
 3. Codex skill reuse (`.agents/skills`), `evolve import gstack`, OTel export, MCP server, retention/pruning, hook latency (~150 ms/hook).
@@ -36,6 +41,7 @@ _Last updated: 2026-10-27 (session 2). Update after every major session._
 6. `gate` holds are not written to the promotion log (only state changes).
 
 ## Environment notes
+
 - Node 20.19.2 → better-sqlite3 pinned to v11 (ADR-0005).
 - Run Claude experiments with `--setting-sources project[,local]` (excludes user plugins) and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`.
 - New packages: scaffold with the package.json/tsconfig pattern of an existing package, then add aliases to root `tsconfig.build.json`, `tsconfig.test.json`, `vitest.config.ts`.
