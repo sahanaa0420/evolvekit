@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "0.1",
+  "kind": "skill",
+  "id": "skl_c0cc1428fe479541",
+  "name": "learned-project-preferences",
+  "description": "Use when starting or reviewing work in this project, to apply preferences the user has previously stated or corrected.",
+  "fingerprint": "c0cc1428fe479541",
+  "lessonIds": [
+    "les_demoharmful000001"
+  ],
+  "tier": "learned",
+  "scope": {
+    "level": "project"
+  },
+  "provenance": {
+    "source": "skillforge.deterministic",
+    "generator": "evolvekit-skillforge@0.1.0",
+    "sessionIds": [
+      "ses_demo"
+    ],
+    "evidence": [
+      "evt_demo"
+    ],
+    "createdAt": "2026-10-27T05:01:31.528Z"
+  },
+  "trust": "untrusted",
+  "privacy": "private",
+  "validation": {
+    "status": "candidate",
+    "evaluatedAt": "2026-10-27T05:05:03.533Z",
+    "notes": "hold: no significant benefit: pass-rate delta -0.056 (Fisher p=1.000); turns change 0.186 (permutation p=1.000)",
+    "evaluationIds": [
+      "evl_01m5xvyshcdratd6j3v53tcrkn"
+    ]
+  },
+  "contentHash": "c8cd0aebf46a653a4a29756718e38be2aa9fdc1fdf4f1412f0f227f7b8d0ae3d"
+}

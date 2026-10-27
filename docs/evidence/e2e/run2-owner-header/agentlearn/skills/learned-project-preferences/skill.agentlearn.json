@@ -28,7 +28,12 @@
   "trust": "untrusted",
   "privacy": "private",
   "validation": {
-    "status": "candidate"
+    "status": "validated",
+    "evaluatedAt": "2026-10-27T04:59:28.290Z",
+    "notes": "promote: quality: pass-rate delta 0.944, Fisher p=0.000; guards held (12/12 vs 12/12); skill consulted in 94% of treatment trials",
+    "evaluationIds": [
+      "evl_01m5xvmj52jvzh5tm613ahgzk4"
+    ]
   },
   "contentHash": "7a210f1bc914b35542a0f3d7c5c29d6b90bc61c7e35bf863d31efc25ee646a74"
 }

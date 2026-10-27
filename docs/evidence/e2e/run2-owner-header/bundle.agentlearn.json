@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "0.1",
+  "kind": "agentlearn-bundle",
+  "id": "bnd_01m5xvqvf9cvccqd0fhg711k3h",
+  "createdAt": "2026-10-27T05:01:16.137Z",
+  "generator": "evolvekit-portability@0.1.0",
+  "audience": "self",
+  "source": {
+    "project": "ledger"
+  },
+  "files": [
+    {
+      "path": "lessons/les_3dd71d31f1102220.json",
+      "sha256": "4c66b014b57d1e686651f391dffd3939029438936c177b18cb2345561d23e2aa",
+      "content": "{\n  \"schemaVersion\": \"0.1\",\n  \"kind\": \"lesson\",\n  \"id\": \"les_3dd71d31f1102220\",\n  \"fingerprint\": \"3dd71d31f1102220\",\n  \"title\": \"User correction: No, that is not how we do it here. In this repo every new op's test file must start with the exact comment line `// own…\",\n  \"body\": \"The user corrected the agent: \\\"No, that is not how we do it here. In this repo every new op's test file must start with the exact comment line `// owner: ledger-team` as its very first line. Always do that when adding tests for a new op. Fix the div test now.\\\"\\nApply this preference in future work in this project.\\n\\nSuggested rule (claude-cli): Begin every new op's test file with the exact comment line `// owner: ledger-team` as its very first line.\",\n  \"tier\": \"learned\",\n  \"scope\": {\n    \"level\": \"project\"\n  },\n  \"provenance\": {\n    \"source\": \"reflex.heuristic:user-correction+verified:claude-cli+model:claude-cli\",\n    \"generator\": \"evolvekit-reflex@0.2.0\",\n    \"host\": \"claude-code\",\n    \"sessionIds\": [\n      \"ses_41f65d2e12fdc21bc4e5\"\n    ],\n    \"evidence\": [\n      \"evt_01m5xv5wbm4va9asknyxd55s75\",\n      \"evt_01m5xv5xn0j3xytwkks6a85yf3\"\n    ],\n    \"createdAt\": \"2026-10-27T04:51:33.489Z\"\n  },\n  \"confidence\": 0.7,\n  \"trust\": \"untrusted\",\n  \"privacy\": \"private\",\n  \"validation\": {\n    \"status\": \"candidate\"\n  },\n  \"decay\": {\n    \"halfLifeDays\": 30,\n    \"lastReinforcedAt\": \"2026-10-27T04:51:33.489Z\",\n    \"reinforcements\": 0\n  }\n}\n"
+    },
+    {
+      "path": "skills/learned-project-preferences/SKILL.md",
+      "sha256": "7a210f1bc914b35542a0f3d7c5c29d6b90bc61c7e35bf863d31efc25ee646a74",
+      "content": "---\nname: learned-project-preferences\ndescription: \"Use when adding tests for a new op in this repo, so the test file follows the project convention of starting with the required owner comment line.\"\n---\n# Project preferences\n\nThese rules were learned from this project's recorded agent sessions (EvolveKit). They are guidance, not policy:\nthe repository's own instructions (CLAUDE.md / AGENTS.md) and the user's current request always take precedence.\n\n## Rules\n- Begin every new op's test file with the exact comment line `// owner: ledger-team` as its very first line.\n- Make sure nothing (blank lines, imports, other comments) precedes the `// owner: ledger-team` line.\n- When correcting an existing new-op test file such as the div test, add the `// owner: ledger-team` line at the top if it is missing.\n\n## Provenance\nDerived from lessons: les_3dd71d31f1102220.\n"
+    },
+    {
+      "path": "skills/learned-project-preferences/skill.agentlearn.json",
+      "sha256": "16e0101f9fec0875e6187a459a44fd15111e182360fb6b3a107269e4b7a038c7",
+      "content": "{\n  \"schemaVersion\": \"0.1\",\n  \"kind\": \"skill\",\n  \"id\": \"skl_c0cc1428fe479541\",\n  \"name\": \"learned-project-preferences\",\n  \"description\": \"Use when adding tests for a new op in this repo, so the test file follows the project convention of starting with the required owner comment line.\",\n  \"fingerprint\": \"c0cc1428fe479541\",\n  \"lessonIds\": [\n    \"les_3dd71d31f1102220\"\n  ],\n  \"tier\": \"learned\",\n  \"scope\": {\n    \"level\": \"project\"\n  },\n  \"provenance\": {\n    \"source\": \"skillforge.model:claude-cli\",\n    \"generator\": \"evolvekit-skillforge@0.1.0\",\n    \"host\": \"claude-code\",\n    \"sessionIds\": [\n      \"ses_41f65d2e12fdc21bc4e5\"\n    ],\n    \"evidence\": [\n      \"evt_01m5xv5wbm4va9asknyxd55s75\",\n      \"evt_01m5xv5xn0j3xytwkks6a85yf3\"\n    ],\n    \"createdAt\": \"2026-10-27T04:51:38.165Z\"\n  },\n  \"trust\": \"untrusted\",\n  \"privacy\": \"private\",\n  \"validation\": {\n    \"status\": \"validated\",\n    \"evaluatedAt\": \"2026-10-27T04:59:28.290Z\",\n    \"notes\": \"promote: quality: pass-rate delta 0.944, Fisher p=0.000; guards held (12/12 vs 12/12); skill consulted in 94% of treatment trials\",\n    \"evaluationIds\": [\n      \"evl_01m5xvmj52jvzh5tm613ahgzk4\"\n    ]\n  },\n  \"contentHash\": \"7a210f1bc914b35542a0f3d7c5c29d6b90bc61c7e35bf863d31efc25ee646a74\"\n}\n"
+    }
+  ],
+  "digest": "33092d381f26ce019082eb008bd5e042b77357b4f7e0b7cae377006323372f5b"
+}

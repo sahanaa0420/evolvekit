@@ -1,0 +1,9 @@
+# EvolveKit: raw data stays local
+trajectories/
+index.sqlite*
+logs/
+backups/
+attach-*.json
+reuse-*.json
+evaluations/
+promotions.jsonl

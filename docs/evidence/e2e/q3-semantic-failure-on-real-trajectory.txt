@@ -1,0 +1,11 @@
+# Real trajectory docs/evidence/real-trajectory-2026-10-27.jsonl (recorded earlier from a real claude -p session), re-reflected with the current Reflex
+Reflected over 22 events: 2 candidate lesson(s), 0 new.
+  failure-success: 0
+  user-correction: 1
+  repeated-failure: 0
+  fix-procedure: 1
+  edit-churn: 0
+les_6fc9086e8ab65f41  [candidate] conf=0.70 (eff 0.70)  User correction: No, don't use a regex with an inline character class like that — always use the existing helper style: split on non-alp…
+    source=reflex.heuristic:user-correction scope=project evidence=evt_01m5wxnwxjedxw4hfcwam4gh3y,evt_01m5wxnze286zqn25vq4w5kp33
+les_49891201d8c074d7  [candidate] conf=0.27 (eff 0.27)  `npm test 2>&1 | tail -40` failed (# fail <n>); fixed by editing /workspace/evolvekit-demo/src/slug.js
+    source=reflex.heuristic:fix-procedure+semantic scope=project evidence=evt_01m5wxnmr05kcrx75sr5pptaxe,evt_01m5wxnncbft4sebxc00zxmr67,evt_01m5wxp5xz1xj6a07vdqnmp0s5,evt_01m5wxp68qj3xgebefadpxyzeg,evt_01m5wxp7fdwy1may72edrmt43f,evt_01m5wxp827yra4rj66kkr0xc47

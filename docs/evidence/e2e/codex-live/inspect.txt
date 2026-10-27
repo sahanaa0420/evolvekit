@@ -1,0 +1,6 @@
+session ses_8bba6198ed21fa0bde4f  host=codex  events=5
+   0  05:05:31.978  session.start  startup
+   1  05:05:32.133  user.prompt    run a shell command
+   2  05:05:32.327  tool.call      Bash echo hi; exit 3
+   3  05:05:32.547  tool.result    Bash ok
+   4  05:05:32.743  agent.stop     probe done
