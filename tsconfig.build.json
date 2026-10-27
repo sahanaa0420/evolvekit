@@ -29,6 +29,9 @@
       "path": "packages/adapters/codex"
     },
     {
+      "path": "packages/evaluate"
+    },
+    {
       "path": "packages/cli"
     }
   ]

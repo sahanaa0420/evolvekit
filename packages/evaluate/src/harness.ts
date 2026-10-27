@@ -1,0 +1,225 @@
+import { execFile } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { SCHEMA_VERSION, type Evaluation, type TrialRecord } from "@evolvekit/protocol";
+import { readSkill, sha256, writeEvaluation, type StoredSkill } from "@evolvekit/store";
+import { sortableId } from "@evolvekit/trajectory";
+import { lintSkill, readPolicyTexts } from "@evolvekit/skillforge";
+import { decide, GATE } from "./gate.js";
+import type { Runner, RunnerOutcome } from "./runner.js";
+import { fisherOneSided, mean, permutationLower, prng, shuffle } from "./stats.js";
+import type { Suite, Task } from "./suite.js";
+
+export const HARNESS = { name: "evolvekit-eval", version: "0.1.0" } as const;
+
+export interface EvalOptions {
+  root: string;
+  skill: StoredSkill;
+  suite: Suite;
+  runner: Runner;
+  trialsPerArm: number;
+  seed?: number;
+  concurrency?: number;
+  /** Re-run a trial once if the runner reports an infrastructure error. */
+  retryInfra?: boolean;
+  onTrial?: (t: TrialRecord) => void;
+  now?: () => Date;
+  keepWorkdirs?: boolean;
+}
+
+function prepareWorkdir(task: Task, arm: "baseline" | "treatment", skill: StoredSkill): string {
+  const dir = mkdtempSync(join(tmpdir(), `evk-trial-${task.id}-`));
+  for (const [p, content] of Object.entries(task.files)) {
+    const full = join(dir, p);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, content);
+  }
+  if (arm === "treatment") {
+    const sdir = join(dir, ".claude", "skills", skill.skill.name);
+    mkdirSync(sdir, { recursive: true });
+    writeFileSync(join(sdir, "SKILL.md"), skill.markdown);
+  }
+  return dir;
+}
+
+function verify(task: Task, workdir: string): Promise<{ passed: boolean; output: string }> {
+  return new Promise((resolve) => {
+    execFile(
+      "sh",
+      ["-c", task.verify.command],
+      // Clean environment: the verifier never sees tokens.
+      {
+        cwd: workdir,
+        env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: workdir, LANG: "C" },
+        timeout: task.verify.timeoutMs,
+        maxBuffer: 1 << 20,
+      },
+      (err, stdout, stderr) => resolve({ passed: !err, output: (stdout + stderr).slice(-400) }),
+    );
+  });
+}
+
+async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>): Promise<void> {
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: Math.max(1, n) }, async () => {
+      while (i < items.length) await fn(items[i++]!);
+    }),
+  );
+}
+
+/** A/B: every task is run `trialsPerArm` times WITHOUT and WITH the skill, in seeded random order. */
+export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
+  const now = o.now ?? (() => new Date());
+  const { skill, suite, runner } = o;
+  const policy = readPolicyTexts(o.root);
+  const lint = lintSkill(skill.markdown, { expectedName: skill.skill.name, policyTexts: policy });
+  const findings = [...lint.findings];
+  if (sha256(skill.markdown) !== skill.skill.contentHash)
+    findings.push("SKILL.md content does not match recorded contentHash (modified since forging)");
+  const safetyPassed = findings.length === 0;
+
+  const jobs: { task: Task; arm: "baseline" | "treatment"; trial: number }[] = [];
+  for (const task of suite.tasks)
+    for (let t = 0; t < o.trialsPerArm; t++)
+      for (const arm of ["baseline", "treatment"] as const) jobs.push({ task, arm, trial: t });
+  const order = shuffle(jobs, prng(o.seed ?? 1));
+
+  const records: TrialRecord[] = [];
+  if (safetyPassed) {
+    await pool(order, o.concurrency ?? 2, async ({ task, arm, trial }) => {
+      let outcome: RunnerOutcome | undefined;
+      let workdir = "";
+      for (let attempt = 0; attempt < (o.retryInfra === false ? 1 : 2); attempt++) {
+        if (workdir && !o.keepWorkdirs) rmSync(workdir, { recursive: true, force: true });
+        workdir = prepareWorkdir(task, arm, skill);
+        outcome = await runner.run({
+          task,
+          arm,
+          workdir,
+          ...(arm === "treatment" ? { skillName: skill.skill.name } : {}),
+        });
+        if (!outcome.error) break;
+      }
+      const out = outcome!;
+      const v = out.error ? undefined : await verify(task, workdir);
+      if (!o.keepWorkdirs && existsSync(workdir)) rmSync(workdir, { recursive: true, force: true });
+      const rec: TrialRecord = {
+        taskId: task.id,
+        arm,
+        trial,
+        passed: v?.passed ?? false,
+        turns: out.turns,
+        costUsd: out.costUsd,
+        durationMs: out.durationMs,
+        ...(arm === "treatment" ? { skillInvoked: out.skillInvoked ?? false } : {}),
+        toolNames: out.toolNames,
+        ...(v ? { verifierOutput: v.output } : {}),
+        ...(out.error ? { error: out.error } : {}),
+      };
+      records.push(rec);
+      o.onTrial?.(rec);
+    });
+  }
+  records.sort((a, b) => a.taskId.localeCompare(b.taskId) || a.arm.localeCompare(b.arm) || a.trial - b.trial);
+
+  const kindOf = new Map(suite.tasks.map((t) => [t.id, t.kind] as const));
+  const sel = (arm: "baseline" | "treatment", kind: "primary" | "guard") =>
+    records.filter((r) => r.arm === arm && kindOf.get(r.taskId) === kind && !r.error);
+  const nums = (rs: TrialRecord[], f: (r: TrialRecord) => number | null) =>
+    rs.map(f).filter((x): x is number => x !== null);
+  const arm = (a: "baseline" | "treatment") => {
+    const rs = sel(a, "primary");
+    return {
+      trials: rs.length,
+      passes: rs.filter((r) => r.passed).length,
+      meanTurns: mean(nums(rs, (r) => r.turns)),
+      meanCostUsd: mean(nums(rs, (r) => r.costUsd)),
+      meanDurationMs: mean(nums(rs, (r) => r.durationMs)),
+      ...(a === "treatment" ? { skillInvoked: rs.filter((r) => r.skillInvoked).length } : {}),
+    };
+  };
+  const baseline = arm("baseline");
+  const treatment = arm("treatment");
+  const gB = sel("baseline", "guard");
+  const gT = sel("treatment", "guard");
+  const guard = {
+    baselinePasses: gB.filter((r) => r.passed).length,
+    treatmentPasses: gT.filter((r) => r.passed).length,
+    trials: Math.min(gB.length, gT.length),
+  };
+
+  const rate = (a: { passes: number; trials: number }) => (a.trials ? a.passes / a.trials : null);
+  const rb = rate(baseline);
+  const rt = rate(treatment);
+  const rel = (t: number | null, b: number | null) => (t !== null && b !== null && b > 0 ? (t - b) / b : null);
+  const turnsRel = rel(treatment.meanTurns, baseline.meanTurns);
+  const costRel = rel(treatment.meanCostUsd, baseline.meanCostUsd);
+  const fisherP = fisherOneSided(treatment.passes, treatment.trials, baseline.passes, baseline.trials);
+  // Reverse test: is the treatment significantly WORSE? (swap roles)
+  const reverseFisherP = fisherOneSided(baseline.passes, baseline.trials, treatment.passes, treatment.trials);
+  const turnsP = permutationLower(
+    nums(sel("treatment", "primary"), (r) => r.turns),
+    nums(sel("baseline", "primary"), (r) => r.turns),
+    20_000,
+    o.seed ?? 1,
+  );
+  const errors = records.filter((r) => r.error && kindOf.get(r.taskId) === "primary").length;
+  const passRateDelta = rt !== null && rb !== null ? rt - rb : null;
+
+  const decision = decide({
+    runnerKind: runner.kind,
+    safetyPassed,
+    safetyFindings: findings,
+    baseline,
+    treatment,
+    guard,
+    errors,
+    totalPrimaryTrialsAttempted: records.filter((r) => kindOf.get(r.taskId) === "primary").length,
+    stats: {
+      passRateDelta,
+      fisherP,
+      reverseFisherP,
+      turnsRelativeChange: turnsRel,
+      turnsP,
+      costRelativeChange: costRel,
+    },
+  });
+
+  const ev: Evaluation = {
+    schemaVersion: SCHEMA_VERSION,
+    kind: "evaluation",
+    id: sortableId("evl", now().getTime()),
+    createdAt: now().toISOString(),
+    subject: { kind: "skill", id: skill.skill.id, contentHash: skill.skill.contentHash },
+    harness: {
+      ...HARNESS,
+      runner: { kind: runner.kind, name: runner.name, ...(runner.model ? { model: runner.model } : {}) },
+    },
+    suite: {
+      name: suite.name,
+      primaryTasks: suite.tasks.filter((t) => t.kind === "primary").map((t) => t.id),
+      guardTasks: suite.tasks.filter((t) => t.kind === "guard").map((t) => t.id),
+      trialsPerArm: o.trialsPerArm,
+    },
+    safety: { passed: safetyPassed, findings },
+    baseline,
+    treatment,
+    guard,
+    stats: {
+      passRateDelta,
+      turnsRelativeChange: turnsRel,
+      costRelativeChange: costRel,
+      fisherP,
+      reverseFisherP,
+      turnsP,
+    },
+    trials: records,
+    decision,
+  };
+  writeEvaluation(o.root, ev);
+  return ev;
+}
+
+export { readSkill, GATE };

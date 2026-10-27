@@ -15,6 +15,7 @@ export default defineConfig({
       "@evolvekit/providers": p("./packages/providers/src/index.ts"),
       "@evolvekit/skillforge": p("./packages/skillforge/src/index.ts"),
       "@evolvekit/adapter-codex": p("./packages/adapters/codex/src/index.ts"),
+      "@evolvekit/evaluate": p("./packages/evaluate/src/index.ts"),
       "@evolvekit/cli": p("./packages/cli/src/index.ts"),
     },
   },

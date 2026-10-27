@@ -204,6 +204,10 @@ export const Evaluation = z.object({
     costRelativeChange: z.number().nullable(),
     /** Fisher exact, one-sided (treatment better), on pass counts; null if undefined. */
     fisherP: z.number().nullable(),
+    /** Fisher with roles swapped: small means the skill made things significantly worse. */
+    reverseFisherP: z.number().nullable().optional(),
+    /** One-sided permutation test that mean turns are lower with the skill. */
+    turnsP: z.number().nullable().optional(),
   }),
   trials: z.array(TrialRecord),
   decision: z.object({

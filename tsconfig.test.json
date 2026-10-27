@@ -36,6 +36,9 @@
       ],
       "@evolvekit/adapter-codex": [
         "./packages/adapters/codex/src/index.ts"
+      ],
+      "@evolvekit/evaluate": [
+        "./packages/evaluate/src/index.ts"
       ]
     }
   },
