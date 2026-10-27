@@ -100,3 +100,4 @@ Corollaries:
 - **Bundle** (`*.agentlearn.json`): `{audience, source, files[{path, sha256, content}], digest}`. Import treats everything as untrusted (ADR-0009).
 - **Reuse manifest** (`.agentlearn/reuse-claude.json`) and **injection state** (`.agentlearn/inject-claude.json`): see ADR-0008.
 - **Trust ladder:** `untrusted → reviewed → trusted` is human-only and requires a named reviewer; the evaluation gate only moves `validation` (`candidate → validated`).
+- **Org tag** (optional `org: {id, role}` on a Lesson and on a Skill sidecar; `.agentlearn/orgs/<id>/…` for org state, see ADR-0011). Tagged artifacts are invisible to project-level reflect/forge/reuse/inject and are exported only with `evolve export --org <id>`; import strips the tag. Readers that do not know the field ignore it.
