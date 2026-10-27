@@ -1,4 +1,4 @@
-/* global console */
+/* global console, URL */
 // Builds fixtures/demo/suite.json: held-out primary tasks (new ops the training session never touched)
 // plus guard tasks unrelated to the repo's registry/changelog convention.
 import { writeFileSync } from "node:fs";
