@@ -67,7 +67,7 @@ async function shot(name: string): Promise<void> {
 
 const ready = () => {
   if (!browser) {
-    console.warn(`e2e skipped: chromium cannot be launched here (${launchError})`);
+    process.stderr.write(`e2e skipped: chromium cannot be launched here (${launchError})\n`);
     return false;
   }
   return true;
