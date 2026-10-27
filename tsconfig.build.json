@@ -41,6 +41,9 @@
       "path": "packages/portability"
     },
     {
+      "path": "packages/ui"
+    },
+    {
       "path": "packages/cli"
     }
   ]

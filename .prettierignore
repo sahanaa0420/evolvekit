@@ -6,3 +6,4 @@ fixtures/*.jsonl
 demo
 docs/evidence
 fixtures/demo/suite*.json
+packages/ui/assets

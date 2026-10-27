@@ -19,6 +19,7 @@ export default defineConfig({
       "@evolvekit/promote": p("./packages/promote/src/index.ts"),
       "@evolvekit/reuse": p("./packages/reuse/src/index.ts"),
       "@evolvekit/portability": p("./packages/portability/src/index.ts"),
+      "@evolvekit/ui": p("./packages/ui/src/index.ts"),
       "@evolvekit/cli": p("./packages/cli/src/index.ts"),
     },
   },

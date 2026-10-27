@@ -50,7 +50,13 @@ const suite = {
     "Held-out ops (mul, mod, pow) vs the training session's op (div); guards are unrelated edits that must not regress.",
   tasks,
 };
-writeFileSync(new URL("../fixtures/demo/suite.json", import.meta.url), JSON.stringify(suite, null, 1) + "\n");
+// The UI bundles the same suites as examples so any user can try an A/B run from the dashboard.
+const write2 = (name, obj) => {
+  const text = JSON.stringify(obj, null, 1) + "\n";
+  writeFileSync(new URL(`../fixtures/demo/${name}`, import.meta.url), text);
+  writeFileSync(new URL(`../packages/ui/assets/examples/${name}`, import.meta.url), text);
+};
+write2("suite.json", suite);
 
 // Suite B: a team preference that exists nowhere in the repo (so it cannot be discovered by exploring):
 // every new op's test file must start with "// owner: ledger-team".
@@ -67,5 +73,5 @@ const suiteB = {
     ...guards,
   ],
 };
-writeFileSync(new URL("../fixtures/demo/suite-owner.json", import.meta.url), JSON.stringify(suiteB, null, 1) + "\n");
+write2("suite-owner.json", suiteB);
 console.log(`wrote ${tasks.length} tasks`);

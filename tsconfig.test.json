@@ -20,7 +20,8 @@
       "@evolvekit/evaluate": ["./packages/evaluate/src/index.ts"],
       "@evolvekit/promote": ["./packages/promote/src/index.ts"],
       "@evolvekit/reuse": ["./packages/reuse/src/index.ts"],
-      "@evolvekit/portability": ["./packages/portability/src/index.ts"]
+      "@evolvekit/portability": ["./packages/portability/src/index.ts"],
+      "@evolvekit/ui": ["./packages/ui/src/index.ts"]
     }
   },
   "include": ["packages/**/src/**/*.ts", "tests/**/*.ts", "vitest.config.ts"]

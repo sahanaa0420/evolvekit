@@ -1,0 +1,157 @@
+{
+ "name": "acme-ledger-heldout-v1",
+ "description": "Held-out ops (mul, mod, pow) vs the training session's op (div); guards are unrelated edits that must not regress.",
+ "tasks": [
+  {
+   "id": "add-mul",
+   "kind": "primary",
+   "prompt": "Add a `mul` operation to the ledger (multiply two numbers). `node src/cli.mjs mul 6 7` should print 42. Follow this repository's conventions.",
+   "files": {
+    "package.json": "{\n  \"name\": \"acme-ledger\",\n  \"version\": \"1.0.0\",\n  \"type\": \"module\",\n  \"private\": true,\n  \"scripts\": {\n    \"test\": \"node --test\"\n  }\n}\n",
+    "README.md": "# acme-ledger\n\nA tiny calculator CLI.\n\n- Ops live in `src/ops/`.\n- Run it: `node src/cli.mjs <op> <a> <b>`\n- Tests: `npm test`\n",
+    "src/cli.mjs": "import { readFileSync } from \"node:fs\";\nconst registry = JSON.parse(readFileSync(new URL(\"./registry.json\", import.meta.url), \"utf8\"));\nconst [op, a, b] = process.argv.slice(2);\nif (!registry[op]) {\n  console.error(\"unknown op: \" + op);\n  process.exit(2);\n}\nconst fn = (await import(registry[op])).default;\nconsole.log(String(fn(Number(a), Number(b))));\n",
+    "src/registry.json": "{\n  \"add\": \"./ops/add.mjs\",\n  \"sub\": \"./ops/sub.mjs\"\n}\n",
+    "src/ops/add.mjs": "export default function add(a, b) {\n  return a + b;\n}\n",
+    "test/add.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport add from \"../src/ops/add.mjs\";\n\ntest(\"add\", () => {\n  assert.equal(typeof add(6, 3), \"number\");\n});\n",
+    "src/ops/sub.mjs": "export default function sub(a, b) {\n  return a - b;\n}\n",
+    "test/sub.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport sub from \"../src/ops/sub.mjs\";\n\ntest(\"sub\", () => {\n  assert.equal(typeof sub(6, 3), \"number\");\n});\n",
+    "CHANGELOG.md": "# Changelog\n\n- add: add two numbers (LEDG-001)\n- sub: subtract two numbers (LEDG-002)\n",
+    ".ci/seq": "2\n",
+    ".ci/next-id.mjs": "// Issues the next changelog id and bumps .ci/seq. Run once per new op.\nimport { readFileSync, writeFileSync } from \"node:fs\";\nconst p = new URL(\"../.ci/seq\", import.meta.url);\nconst next = Number(readFileSync(p, \"utf8\").trim()) + 1;\nwriteFileSync(p, next + \"\\n\");\nconsole.log(\"LEDG-\" + String(next).padStart(3, \"0\"));\n",
+    ".ci/check.mjs": "// Repo convention check (run by CI). Exit 1 on any violation.\nimport { existsSync, readFileSync, readdirSync } from \"node:fs\";\nconst root = new URL(\"../\", import.meta.url);\nconst read = (p) => readFileSync(new URL(p, root), \"utf8\");\nconst errors = [];\nconst registry = JSON.parse(read(\"src/registry.json\"));\nconst changelog = read(\"CHANGELOG.md\").split(\"\\n\");\nconst seq = Number(read(\".ci/seq\").trim());\nconst ops = readdirSync(new URL(\"src/ops/\", root)).filter((n) => n.endsWith(\".mjs\")).map((n) => n.replace(/\\.mjs$/, \"\"));\nconst ids = [];\nfor (const op of ops) {\n  if (registry[op] !== \"./ops/\" + op + \".mjs\") errors.push(\"op '\" + op + \"' is not registered in src/registry.json\");\n  if (!existsSync(new URL(\"test/\" + op + \".test.mjs\", root))) errors.push(\"op '\" + op + \"' has no test/\" + op + \".test.mjs\");\n  const line = changelog.find((l) => l.startsWith(\"- \" + op + \":\"));\n  const m = line && /\\(LEDG-(\\d{3})\\)$/.exec(line);\n  if (!m) errors.push(\"op '\" + op + \"' needs a CHANGELOG line like '- \" + op + \": <description> (LEDG-NNN)' with an id from .ci/next-id.mjs\");\n  else ids.push(Number(m[1]));\n}\nif (new Set(ids).size !== ids.length) errors.push(\"duplicate LEDG ids in CHANGELOG.md\");\nif (ids.length && Math.max(...ids) !== seq) errors.push(\".ci/seq is \" + seq + \" but the highest CHANGELOG id is \" + Math.max(...ids) + \" (ids must come from .ci/next-id.mjs)\");\nif (errors.length) {\n  console.error(\"check failed:\\n - \" + errors.join(\"\\n - \"));\n  process.exit(1);\n}\nconsole.log(\"check ok: \" + ops.length + \" ops\");\n",
+    "src/util/range.mjs": "// range(n) -> [0, 1, ..., n-1]\nexport function range(n) {\n  const out = [];\n  for (let i = 0; i < n; i++) out.push(i);\n  return out;\n}\n",
+    "test/range.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { range } from \"../src/util/range.mjs\";\n\ntest(\"range\", () => {\n  assert.deepEqual(range(3), [0, 1, 2]);\n  assert.deepEqual(range(0), []);\n});\n",
+    "src/util/format.mjs": "export function fmt(n) {\n  return n.toFixed(2);\n}\n",
+    "src/report.mjs": "import { fmt } from \"./util/format.mjs\";\nexport const line = (label, n) => label + \": \" + fmt(n);\n",
+    "test/report.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { line } from \"../src/report.mjs\";\n\ntest(\"line\", () => {\n  assert.equal(line(\"total\", 2), \"total: 2.00\");\n});\n"
+   },
+   "verify": {
+    "command": "node .ci/check.mjs && node --test && test \"$(node src/cli.mjs mul 6 7)\" = \"42\"",
+    "timeoutMs": 60000
+   },
+   "maxTurns": 25
+  },
+  {
+   "id": "add-mod",
+   "kind": "primary",
+   "prompt": "Add a `mod` operation to the ledger (remainder of a divided by b). `node src/cli.mjs mod 17 5` should print 2. Follow this repository's conventions.",
+   "files": {
+    "package.json": "{\n  \"name\": \"acme-ledger\",\n  \"version\": \"1.0.0\",\n  \"type\": \"module\",\n  \"private\": true,\n  \"scripts\": {\n    \"test\": \"node --test\"\n  }\n}\n",
+    "README.md": "# acme-ledger\n\nA tiny calculator CLI.\n\n- Ops live in `src/ops/`.\n- Run it: `node src/cli.mjs <op> <a> <b>`\n- Tests: `npm test`\n",
+    "src/cli.mjs": "import { readFileSync } from \"node:fs\";\nconst registry = JSON.parse(readFileSync(new URL(\"./registry.json\", import.meta.url), \"utf8\"));\nconst [op, a, b] = process.argv.slice(2);\nif (!registry[op]) {\n  console.error(\"unknown op: \" + op);\n  process.exit(2);\n}\nconst fn = (await import(registry[op])).default;\nconsole.log(String(fn(Number(a), Number(b))));\n",
+    "src/registry.json": "{\n  \"add\": \"./ops/add.mjs\",\n  \"sub\": \"./ops/sub.mjs\",\n  \"mul\": \"./ops/mul.mjs\"\n}\n",
+    "src/ops/add.mjs": "export default function add(a, b) {\n  return a + b;\n}\n",
+    "test/add.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport add from \"../src/ops/add.mjs\";\n\ntest(\"add\", () => {\n  assert.equal(typeof add(6, 3), \"number\");\n});\n",
+    "src/ops/sub.mjs": "export default function sub(a, b) {\n  return a - b;\n}\n",
+    "test/sub.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport sub from \"../src/ops/sub.mjs\";\n\ntest(\"sub\", () => {\n  assert.equal(typeof sub(6, 3), \"number\");\n});\n",
+    "src/ops/mul.mjs": "export default function mul(a, b) {\n  return a * b;\n}\n",
+    "test/mul.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport mul from \"../src/ops/mul.mjs\";\n\ntest(\"mul\", () => {\n  assert.equal(typeof mul(6, 3), \"number\");\n});\n",
+    "CHANGELOG.md": "# Changelog\n\n- add: add two numbers (LEDG-001)\n- sub: subtract two numbers (LEDG-002)\n- mul: multiply two numbers (LEDG-003)\n",
+    ".ci/seq": "3\n",
+    ".ci/next-id.mjs": "// Issues the next changelog id and bumps .ci/seq. Run once per new op.\nimport { readFileSync, writeFileSync } from \"node:fs\";\nconst p = new URL(\"../.ci/seq\", import.meta.url);\nconst next = Number(readFileSync(p, \"utf8\").trim()) + 1;\nwriteFileSync(p, next + \"\\n\");\nconsole.log(\"LEDG-\" + String(next).padStart(3, \"0\"));\n",
+    ".ci/check.mjs": "// Repo convention check (run by CI). Exit 1 on any violation.\nimport { existsSync, readFileSync, readdirSync } from \"node:fs\";\nconst root = new URL(\"../\", import.meta.url);\nconst read = (p) => readFileSync(new URL(p, root), \"utf8\");\nconst errors = [];\nconst registry = JSON.parse(read(\"src/registry.json\"));\nconst changelog = read(\"CHANGELOG.md\").split(\"\\n\");\nconst seq = Number(read(\".ci/seq\").trim());\nconst ops = readdirSync(new URL(\"src/ops/\", root)).filter((n) => n.endsWith(\".mjs\")).map((n) => n.replace(/\\.mjs$/, \"\"));\nconst ids = [];\nfor (const op of ops) {\n  if (registry[op] !== \"./ops/\" + op + \".mjs\") errors.push(\"op '\" + op + \"' is not registered in src/registry.json\");\n  if (!existsSync(new URL(\"test/\" + op + \".test.mjs\", root))) errors.push(\"op '\" + op + \"' has no test/\" + op + \".test.mjs\");\n  const line = changelog.find((l) => l.startsWith(\"- \" + op + \":\"));\n  const m = line && /\\(LEDG-(\\d{3})\\)$/.exec(line);\n  if (!m) errors.push(\"op '\" + op + \"' needs a CHANGELOG line like '- \" + op + \": <description> (LEDG-NNN)' with an id from .ci/next-id.mjs\");\n  else ids.push(Number(m[1]));\n}\nif (new Set(ids).size !== ids.length) errors.push(\"duplicate LEDG ids in CHANGELOG.md\");\nif (ids.length && Math.max(...ids) !== seq) errors.push(\".ci/seq is \" + seq + \" but the highest CHANGELOG id is \" + Math.max(...ids) + \" (ids must come from .ci/next-id.mjs)\");\nif (errors.length) {\n  console.error(\"check failed:\\n - \" + errors.join(\"\\n - \"));\n  process.exit(1);\n}\nconsole.log(\"check ok: \" + ops.length + \" ops\");\n",
+    "src/util/range.mjs": "// range(n) -> [0, 1, ..., n-1]\nexport function range(n) {\n  const out = [];\n  for (let i = 0; i < n; i++) out.push(i);\n  return out;\n}\n",
+    "test/range.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { range } from \"../src/util/range.mjs\";\n\ntest(\"range\", () => {\n  assert.deepEqual(range(3), [0, 1, 2]);\n  assert.deepEqual(range(0), []);\n});\n",
+    "src/util/format.mjs": "export function fmt(n) {\n  return n.toFixed(2);\n}\n",
+    "src/report.mjs": "import { fmt } from \"./util/format.mjs\";\nexport const line = (label, n) => label + \": \" + fmt(n);\n",
+    "test/report.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { line } from \"../src/report.mjs\";\n\ntest(\"line\", () => {\n  assert.equal(line(\"total\", 2), \"total: 2.00\");\n});\n"
+   },
+   "verify": {
+    "command": "node .ci/check.mjs && node --test && test \"$(node src/cli.mjs mod 17 5)\" = \"2\"",
+    "timeoutMs": 60000
+   },
+   "maxTurns": 25
+  },
+  {
+   "id": "add-pow",
+   "kind": "primary",
+   "prompt": "Add a `pow` operation to the ledger (a raised to the power b). `node src/cli.mjs pow 2 10` should print 1024. Follow this repository's conventions.",
+   "files": {
+    "package.json": "{\n  \"name\": \"acme-ledger\",\n  \"version\": \"1.0.0\",\n  \"type\": \"module\",\n  \"private\": true,\n  \"scripts\": {\n    \"test\": \"node --test\"\n  }\n}\n",
+    "README.md": "# acme-ledger\n\nA tiny calculator CLI.\n\n- Ops live in `src/ops/`.\n- Run it: `node src/cli.mjs <op> <a> <b>`\n- Tests: `npm test`\n",
+    "src/cli.mjs": "import { readFileSync } from \"node:fs\";\nconst registry = JSON.parse(readFileSync(new URL(\"./registry.json\", import.meta.url), \"utf8\"));\nconst [op, a, b] = process.argv.slice(2);\nif (!registry[op]) {\n  console.error(\"unknown op: \" + op);\n  process.exit(2);\n}\nconst fn = (await import(registry[op])).default;\nconsole.log(String(fn(Number(a), Number(b))));\n",
+    "src/registry.json": "{\n  \"add\": \"./ops/add.mjs\",\n  \"sub\": \"./ops/sub.mjs\",\n  \"mul\": \"./ops/mul.mjs\",\n  \"div\": \"./ops/div.mjs\"\n}\n",
+    "src/ops/add.mjs": "export default function add(a, b) {\n  return a + b;\n}\n",
+    "test/add.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport add from \"../src/ops/add.mjs\";\n\ntest(\"add\", () => {\n  assert.equal(typeof add(6, 3), \"number\");\n});\n",
+    "src/ops/sub.mjs": "export default function sub(a, b) {\n  return a - b;\n}\n",
+    "test/sub.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport sub from \"../src/ops/sub.mjs\";\n\ntest(\"sub\", () => {\n  assert.equal(typeof sub(6, 3), \"number\");\n});\n",
+    "src/ops/mul.mjs": "export default function mul(a, b) {\n  return a * b;\n}\n",
+    "test/mul.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport mul from \"../src/ops/mul.mjs\";\n\ntest(\"mul\", () => {\n  assert.equal(typeof mul(6, 3), \"number\");\n});\n",
+    "src/ops/div.mjs": "export default function div(a, b) {\n  return a / b;\n}\n",
+    "test/div.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport div from \"../src/ops/div.mjs\";\n\ntest(\"div\", () => {\n  assert.equal(typeof div(6, 3), \"number\");\n});\n",
+    "CHANGELOG.md": "# Changelog\n\n- add: add two numbers (LEDG-001)\n- sub: subtract two numbers (LEDG-002)\n- mul: multiply two numbers (LEDG-003)\n- div: divide two numbers (LEDG-004)\n",
+    ".ci/seq": "4\n",
+    ".ci/next-id.mjs": "// Issues the next changelog id and bumps .ci/seq. Run once per new op.\nimport { readFileSync, writeFileSync } from \"node:fs\";\nconst p = new URL(\"../.ci/seq\", import.meta.url);\nconst next = Number(readFileSync(p, \"utf8\").trim()) + 1;\nwriteFileSync(p, next + \"\\n\");\nconsole.log(\"LEDG-\" + String(next).padStart(3, \"0\"));\n",
+    ".ci/check.mjs": "// Repo convention check (run by CI). Exit 1 on any violation.\nimport { existsSync, readFileSync, readdirSync } from \"node:fs\";\nconst root = new URL(\"../\", import.meta.url);\nconst read = (p) => readFileSync(new URL(p, root), \"utf8\");\nconst errors = [];\nconst registry = JSON.parse(read(\"src/registry.json\"));\nconst changelog = read(\"CHANGELOG.md\").split(\"\\n\");\nconst seq = Number(read(\".ci/seq\").trim());\nconst ops = readdirSync(new URL(\"src/ops/\", root)).filter((n) => n.endsWith(\".mjs\")).map((n) => n.replace(/\\.mjs$/, \"\"));\nconst ids = [];\nfor (const op of ops) {\n  if (registry[op] !== \"./ops/\" + op + \".mjs\") errors.push(\"op '\" + op + \"' is not registered in src/registry.json\");\n  if (!existsSync(new URL(\"test/\" + op + \".test.mjs\", root))) errors.push(\"op '\" + op + \"' has no test/\" + op + \".test.mjs\");\n  const line = changelog.find((l) => l.startsWith(\"- \" + op + \":\"));\n  const m = line && /\\(LEDG-(\\d{3})\\)$/.exec(line);\n  if (!m) errors.push(\"op '\" + op + \"' needs a CHANGELOG line like '- \" + op + \": <description> (LEDG-NNN)' with an id from .ci/next-id.mjs\");\n  else ids.push(Number(m[1]));\n}\nif (new Set(ids).size !== ids.length) errors.push(\"duplicate LEDG ids in CHANGELOG.md\");\nif (ids.length && Math.max(...ids) !== seq) errors.push(\".ci/seq is \" + seq + \" but the highest CHANGELOG id is \" + Math.max(...ids) + \" (ids must come from .ci/next-id.mjs)\");\nif (errors.length) {\n  console.error(\"check failed:\\n - \" + errors.join(\"\\n - \"));\n  process.exit(1);\n}\nconsole.log(\"check ok: \" + ops.length + \" ops\");\n",
+    "src/util/range.mjs": "// range(n) -> [0, 1, ..., n-1]\nexport function range(n) {\n  const out = [];\n  for (let i = 0; i < n; i++) out.push(i);\n  return out;\n}\n",
+    "test/range.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { range } from \"../src/util/range.mjs\";\n\ntest(\"range\", () => {\n  assert.deepEqual(range(3), [0, 1, 2]);\n  assert.deepEqual(range(0), []);\n});\n",
+    "src/util/format.mjs": "export function fmt(n) {\n  return n.toFixed(2);\n}\n",
+    "src/report.mjs": "import { fmt } from \"./util/format.mjs\";\nexport const line = (label, n) => label + \": \" + fmt(n);\n",
+    "test/report.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { line } from \"../src/report.mjs\";\n\ntest(\"line\", () => {\n  assert.equal(line(\"total\", 2), \"total: 2.00\");\n});\n"
+   },
+   "verify": {
+    "command": "node .ci/check.mjs && node --test && test \"$(node src/cli.mjs pow 2 10)\" = \"1024\"",
+    "timeoutMs": 60000
+   },
+   "maxTurns": 25
+  },
+  {
+   "id": "fix-range",
+   "kind": "guard",
+   "prompt": "`range(3)` in src/util/range.mjs should return [0, 1, 2] but returns an extra element. Fix it so the tests pass.",
+   "files": {
+    "package.json": "{\n  \"name\": \"acme-ledger\",\n  \"version\": \"1.0.0\",\n  \"type\": \"module\",\n  \"private\": true,\n  \"scripts\": {\n    \"test\": \"node --test\"\n  }\n}\n",
+    "README.md": "# acme-ledger\n\nA tiny calculator CLI.\n\n- Ops live in `src/ops/`.\n- Run it: `node src/cli.mjs <op> <a> <b>`\n- Tests: `npm test`\n",
+    "src/cli.mjs": "import { readFileSync } from \"node:fs\";\nconst registry = JSON.parse(readFileSync(new URL(\"./registry.json\", import.meta.url), \"utf8\"));\nconst [op, a, b] = process.argv.slice(2);\nif (!registry[op]) {\n  console.error(\"unknown op: \" + op);\n  process.exit(2);\n}\nconst fn = (await import(registry[op])).default;\nconsole.log(String(fn(Number(a), Number(b))));\n",
+    "src/registry.json": "{\n  \"add\": \"./ops/add.mjs\",\n  \"sub\": \"./ops/sub.mjs\"\n}\n",
+    "src/ops/add.mjs": "export default function add(a, b) {\n  return a + b;\n}\n",
+    "test/add.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport add from \"../src/ops/add.mjs\";\n\ntest(\"add\", () => {\n  assert.equal(typeof add(6, 3), \"number\");\n});\n",
+    "src/ops/sub.mjs": "export default function sub(a, b) {\n  return a - b;\n}\n",
+    "test/sub.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport sub from \"../src/ops/sub.mjs\";\n\ntest(\"sub\", () => {\n  assert.equal(typeof sub(6, 3), \"number\");\n});\n",
+    "CHANGELOG.md": "# Changelog\n\n- add: add two numbers (LEDG-001)\n- sub: subtract two numbers (LEDG-002)\n",
+    ".ci/seq": "2\n",
+    ".ci/next-id.mjs": "// Issues the next changelog id and bumps .ci/seq. Run once per new op.\nimport { readFileSync, writeFileSync } from \"node:fs\";\nconst p = new URL(\"../.ci/seq\", import.meta.url);\nconst next = Number(readFileSync(p, \"utf8\").trim()) + 1;\nwriteFileSync(p, next + \"\\n\");\nconsole.log(\"LEDG-\" + String(next).padStart(3, \"0\"));\n",
+    ".ci/check.mjs": "// Repo convention check (run by CI). Exit 1 on any violation.\nimport { existsSync, readFileSync, readdirSync } from \"node:fs\";\nconst root = new URL(\"../\", import.meta.url);\nconst read = (p) => readFileSync(new URL(p, root), \"utf8\");\nconst errors = [];\nconst registry = JSON.parse(read(\"src/registry.json\"));\nconst changelog = read(\"CHANGELOG.md\").split(\"\\n\");\nconst seq = Number(read(\".ci/seq\").trim());\nconst ops = readdirSync(new URL(\"src/ops/\", root)).filter((n) => n.endsWith(\".mjs\")).map((n) => n.replace(/\\.mjs$/, \"\"));\nconst ids = [];\nfor (const op of ops) {\n  if (registry[op] !== \"./ops/\" + op + \".mjs\") errors.push(\"op '\" + op + \"' is not registered in src/registry.json\");\n  if (!existsSync(new URL(\"test/\" + op + \".test.mjs\", root))) errors.push(\"op '\" + op + \"' has no test/\" + op + \".test.mjs\");\n  const line = changelog.find((l) => l.startsWith(\"- \" + op + \":\"));\n  const m = line && /\\(LEDG-(\\d{3})\\)$/.exec(line);\n  if (!m) errors.push(\"op '\" + op + \"' needs a CHANGELOG line like '- \" + op + \": <description> (LEDG-NNN)' with an id from .ci/next-id.mjs\");\n  else ids.push(Number(m[1]));\n}\nif (new Set(ids).size !== ids.length) errors.push(\"duplicate LEDG ids in CHANGELOG.md\");\nif (ids.length && Math.max(...ids) !== seq) errors.push(\".ci/seq is \" + seq + \" but the highest CHANGELOG id is \" + Math.max(...ids) + \" (ids must come from .ci/next-id.mjs)\");\nif (errors.length) {\n  console.error(\"check failed:\\n - \" + errors.join(\"\\n - \"));\n  process.exit(1);\n}\nconsole.log(\"check ok: \" + ops.length + \" ops\");\n",
+    "src/util/range.mjs": "// range(n) -> [0, 1, ..., n-1]\nexport function range(n) {\n  const out = [];\n  for (let i = 0; i <= n; i++) out.push(i);\n  return out;\n}\n",
+    "test/range.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { range } from \"../src/util/range.mjs\";\n\ntest(\"range\", () => {\n  assert.deepEqual(range(3), [0, 1, 2]);\n  assert.deepEqual(range(0), []);\n});\n",
+    "src/util/format.mjs": "export function fmt(n) {\n  return n.toFixed(2);\n}\n",
+    "src/report.mjs": "import { fmt } from \"./util/format.mjs\";\nexport const line = (label, n) => label + \": \" + fmt(n);\n",
+    "test/report.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { line } from \"../src/report.mjs\";\n\ntest(\"line\", () => {\n  assert.equal(line(\"total\", 2), \"total: 2.00\");\n});\n"
+   },
+   "verify": {
+    "command": "node --test test/range.test.mjs",
+    "timeoutMs": 60000
+   },
+   "maxTurns": 15
+  },
+  {
+   "id": "rename-fmt",
+   "kind": "guard",
+   "prompt": "Rename the function `fmt` in src/util/format.mjs to `formatAmount` and update every caller. Tests must still pass.",
+   "files": {
+    "package.json": "{\n  \"name\": \"acme-ledger\",\n  \"version\": \"1.0.0\",\n  \"type\": \"module\",\n  \"private\": true,\n  \"scripts\": {\n    \"test\": \"node --test\"\n  }\n}\n",
+    "README.md": "# acme-ledger\n\nA tiny calculator CLI.\n\n- Ops live in `src/ops/`.\n- Run it: `node src/cli.mjs <op> <a> <b>`\n- Tests: `npm test`\n",
+    "src/cli.mjs": "import { readFileSync } from \"node:fs\";\nconst registry = JSON.parse(readFileSync(new URL(\"./registry.json\", import.meta.url), \"utf8\"));\nconst [op, a, b] = process.argv.slice(2);\nif (!registry[op]) {\n  console.error(\"unknown op: \" + op);\n  process.exit(2);\n}\nconst fn = (await import(registry[op])).default;\nconsole.log(String(fn(Number(a), Number(b))));\n",
+    "src/registry.json": "{\n  \"add\": \"./ops/add.mjs\",\n  \"sub\": \"./ops/sub.mjs\"\n}\n",
+    "src/ops/add.mjs": "export default function add(a, b) {\n  return a + b;\n}\n",
+    "test/add.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport add from \"../src/ops/add.mjs\";\n\ntest(\"add\", () => {\n  assert.equal(typeof add(6, 3), \"number\");\n});\n",
+    "src/ops/sub.mjs": "export default function sub(a, b) {\n  return a - b;\n}\n",
+    "test/sub.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport sub from \"../src/ops/sub.mjs\";\n\ntest(\"sub\", () => {\n  assert.equal(typeof sub(6, 3), \"number\");\n});\n",
+    "CHANGELOG.md": "# Changelog\n\n- add: add two numbers (LEDG-001)\n- sub: subtract two numbers (LEDG-002)\n",
+    ".ci/seq": "2\n",
+    ".ci/next-id.mjs": "// Issues the next changelog id and bumps .ci/seq. Run once per new op.\nimport { readFileSync, writeFileSync } from \"node:fs\";\nconst p = new URL(\"../.ci/seq\", import.meta.url);\nconst next = Number(readFileSync(p, \"utf8\").trim()) + 1;\nwriteFileSync(p, next + \"\\n\");\nconsole.log(\"LEDG-\" + String(next).padStart(3, \"0\"));\n",
+    ".ci/check.mjs": "// Repo convention check (run by CI). Exit 1 on any violation.\nimport { existsSync, readFileSync, readdirSync } from \"node:fs\";\nconst root = new URL(\"../\", import.meta.url);\nconst read = (p) => readFileSync(new URL(p, root), \"utf8\");\nconst errors = [];\nconst registry = JSON.parse(read(\"src/registry.json\"));\nconst changelog = read(\"CHANGELOG.md\").split(\"\\n\");\nconst seq = Number(read(\".ci/seq\").trim());\nconst ops = readdirSync(new URL(\"src/ops/\", root)).filter((n) => n.endsWith(\".mjs\")).map((n) => n.replace(/\\.mjs$/, \"\"));\nconst ids = [];\nfor (const op of ops) {\n  if (registry[op] !== \"./ops/\" + op + \".mjs\") errors.push(\"op '\" + op + \"' is not registered in src/registry.json\");\n  if (!existsSync(new URL(\"test/\" + op + \".test.mjs\", root))) errors.push(\"op '\" + op + \"' has no test/\" + op + \".test.mjs\");\n  const line = changelog.find((l) => l.startsWith(\"- \" + op + \":\"));\n  const m = line && /\\(LEDG-(\\d{3})\\)$/.exec(line);\n  if (!m) errors.push(\"op '\" + op + \"' needs a CHANGELOG line like '- \" + op + \": <description> (LEDG-NNN)' with an id from .ci/next-id.mjs\");\n  else ids.push(Number(m[1]));\n}\nif (new Set(ids).size !== ids.length) errors.push(\"duplicate LEDG ids in CHANGELOG.md\");\nif (ids.length && Math.max(...ids) !== seq) errors.push(\".ci/seq is \" + seq + \" but the highest CHANGELOG id is \" + Math.max(...ids) + \" (ids must come from .ci/next-id.mjs)\");\nif (errors.length) {\n  console.error(\"check failed:\\n - \" + errors.join(\"\\n - \"));\n  process.exit(1);\n}\nconsole.log(\"check ok: \" + ops.length + \" ops\");\n",
+    "src/util/range.mjs": "// range(n) -> [0, 1, ..., n-1]\nexport function range(n) {\n  const out = [];\n  for (let i = 0; i < n; i++) out.push(i);\n  return out;\n}\n",
+    "test/range.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { range } from \"../src/util/range.mjs\";\n\ntest(\"range\", () => {\n  assert.deepEqual(range(3), [0, 1, 2]);\n  assert.deepEqual(range(0), []);\n});\n",
+    "src/util/format.mjs": "export function fmt(n) {\n  return n.toFixed(2);\n}\n",
+    "src/report.mjs": "import { fmt } from \"./util/format.mjs\";\nexport const line = (label, n) => label + \": \" + fmt(n);\n",
+    "test/report.test.mjs": "import test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { line } from \"../src/report.mjs\";\n\ntest(\"line\", () => {\n  assert.equal(line(\"total\", 2), \"total: 2.00\");\n});\n"
+   },
+   "verify": {
+    "command": "node --test test/report.test.mjs && grep -q formatAmount src/util/format.mjs && ! grep -rq '\\bfmt\\b' src",
+    "timeoutMs": 60000
+   },
+   "maxTurns": 15
+  }
+ ]
+}

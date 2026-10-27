@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EvolveKit — local dashboard</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#14181f;--mut:#667085;--line:#e4e7ec;--acc:#4f46e5;--acc2:#eef2ff;--ok:#067647;--okbg:#ecfdf3;--warn:#b54708;--warnbg:#fffaeb;--bad:#b42318;--badbg:#fef3f2;--info:#175cd3;--infobg:#eff8ff;--code:#f2f4f7;--shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08)}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1116;--panel:#161b22;--ink:#e6edf3;--mut:#8b98a8;--line:#272e38;--acc:#8b93ff;--acc2:#1d2140;--ok:#4ade80;--okbg:#0f2a1a;--warn:#fbbf24;--warnbg:#2b2210;--bad:#f87171;--badbg:#2d1414;--info:#6cb6ff;--infobg:#10243d;--code:#1d242d;--shadow:none}}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);display:flex}
+a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+aside{width:236px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px;gap:6px;height:100vh;position:sticky;top:0}
+.brand{font-weight:700;font-size:16px;display:flex;gap:8px;align-items:center;padding:2px 8px 10px}
+.logo{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,#4f46e5,#06b6d4)}
+.nav a{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:8px;color:var(--ink);font-weight:500}
+.nav a:hover{background:var(--code);text-decoration:none}.nav a.on{background:var(--acc2);color:var(--acc)}
+.nav .n{font-size:11px;color:var(--mut);background:var(--code);border-radius:99px;padding:0 7px}
+.sec{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);padding:10px 10px 2px}
+select,input,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px;width:100%}
+select:focus,input:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:0}
+main{flex:1;min-width:0;padding:22px 28px 90px;max-width:1280px}
+h1{font-size:21px;margin:0 0 4px}h2{font-size:15px;margin:0 0 10px}h3{font-size:13px;margin:0 0 6px}
+.sub{color:var(--mut);margin:0 0 18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow)}
+.grid{display:grid;gap:14px}.g4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
+.stat .v{font-size:26px;font-weight:700}.stat .l{color:var(--mut);font-size:12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sp{flex:1}
+button{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:6px 12px;border-radius:8px;cursor:pointer}
+button:hover{background:var(--code)}button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.pri:hover{filter:brightness(1.08);background:var(--acc)}
+button.danger{color:var(--bad);border-color:var(--bad)}button:disabled{opacity:.5;cursor:not-allowed}
+button.sm{padding:3px 8px;font-size:12px}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11.5px;font-weight:600;background:var(--code);color:var(--mut);white-space:nowrap}
+.b-ok{background:var(--okbg);color:var(--ok)}.b-warn{background:var(--warnbg);color:var(--warn)}.b-bad{background:var(--badbg);color:var(--bad)}.b-info{background:var(--infobg);color:var(--info)}.b-acc{background:var(--acc2);color:var(--acc)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);font-weight:600}tr.click{cursor:pointer}tr.click:hover td{background:var(--code)}
+.empty{color:var(--mut);text-align:center;padding:28px}
+.note{border-radius:10px;padding:10px 12px;background:var(--infobg);color:var(--info);margin:10px 0}.note.warn{background:var(--warnbg);color:var(--warn)}.note.bad{background:var(--badbg);color:var(--bad)}.note.ok{background:var(--okbg);color:var(--ok)}
+pre{background:var(--code);border-radius:8px;padding:10px;overflow:auto;max-height:340px;margin:6px 0;white-space:pre-wrap;word-break:break-word}
+.split{display:grid;grid-template-columns:330px 1fr;gap:14px;align-items:start}
+.list{max-height:74vh;overflow:auto}.item{padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer}.item:hover,.item.on{background:var(--acc2)}
+.tl{position:relative;margin-left:8px;border-left:2px solid var(--line);padding-left:16px}
+.ev{position:relative;padding:6px 0}.ev:before{content:"";position:absolute;left:-23px;top:13px;width:10px;height:10px;border-radius:50%;background:var(--line);border:2px solid var(--panel)}
+.ev.fail:before{background:var(--bad)}.ev.prompt:before{background:var(--acc)}.ev.hit{background:var(--warnbg);border-radius:8px;margin-left:-6px;padding-left:6px}
+.ev .t{color:var(--mut);font-size:11.5px}.ev summary{cursor:pointer}
+.cols{display:grid;grid-template-columns:repeat(4,minmax(210px,1fr));gap:12px;overflow:auto}
+.col h3{display:flex;justify-content:space-between}.skill{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;cursor:pointer}.skill:hover{border-color:var(--acc)}
+.bar{height:16px;border-radius:5px;background:var(--code);overflow:hidden;position:relative}.bar i{display:block;height:100%;background:var(--acc)}.bar.t i{background:#10b981}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:4px 12px}.kv dt{color:var(--mut)}.kv dd{margin:0}
+.steps{counter-reset:s;display:grid;gap:12px}.step{display:flex;gap:12px}.step:before{counter-increment:s;content:counter(s);flex:none;width:26px;height:26px;border-radius:50%;background:var(--acc2);color:var(--acc);display:grid;place-items:center;font-weight:700}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:20;padding:20px}.modal .card{width:min(640px,100%);max-height:90vh;overflow:auto}
+label{display:block;font-weight:600;margin:10px 0 3px}label.ck{display:flex;gap:8px;align-items:flex-start;font-weight:500}label.ck input{width:auto;margin-top:3px}
+#jobs{position:fixed;right:16px;bottom:16px;width:min(520px,calc(100vw - 32px));z-index:10}
+#jobs .card{padding:0;overflow:hidden}#jobs header{display:flex;align-items:center;gap:8px;padding:8px 12px;cursor:pointer;background:var(--code)}
+#jobs .body{max-height:300px;overflow:auto;padding:8px 12px}
+.spin{width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:r .8s linear infinite;display:inline-block}@keyframes r{to{transform:rotate(360deg)}}
+.banner{display:flex;gap:8px;align-items:center;padding:6px 10px;background:var(--okbg);color:var(--ok);border-radius:8px;font-size:12px;margin:6px 4px}
+@media (max-width:900px){body{flex-direction:column}aside{width:auto;height:auto;position:static}.split{grid-template-columns:1fr}.cols{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><span class="logo"></span>EvolveKit</div>
+  <div class="sec">Project</div>
+  <select id="proj" aria-label="Project"></select>
+  <div class="row" style="padding:4px 2px"><button class="sm" id="addp">+ Add project…</button><button class="sm" id="rmp" title="Forget this project in the UI (files untouched)">Forget</button></div>
+  <div class="sec">Views</div>
+  <nav class="nav" id="nav"></nav>
+  <div class="sp"></div>
+  <div class="banner">● local only · 127.0.0.1 · secrets redacted</div>
+</aside>
+<main id="main"></main>
+<div id="jobs" hidden></div>
+<script>
+"use strict";
+const TOKEN="__EVOLVEKIT_TOKEN__";
+const $=(s,r=document)=>r.querySelector(s);
+function h(tag,attrs,...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(v==null||v===false)continue;if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(k==="value")e.value=v;else if(v===true)e.setAttribute(k,"");else e.setAttribute(k,v)}for(const c of kids.flat(9)){if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)))}return e}
+async function api(path,opts={}){const o={method:opts.body?"POST":"GET",headers:{}};if(opts.body){o.headers["content-type"]="application/json";o.headers["x-evolvekit-token"]=TOKEN;o.body=JSON.stringify(opts.body)}const r=await fetch(path,o);const j=await r.json().catch(()=>({error:"Bad response"}));if(!r.ok){const e=new Error(j.error||r.statusText);e.status=r.status;throw e}return j}
+const fmtT=s=>s?new Date(s).toLocaleString():"–";
+const pct=x=>x==null?"–":(x*100).toFixed(0)+"%";
+const num=(x,d=3)=>x==null?"–":Number(x).toFixed(d);
+const state={projects:[],pid:localStorage.getItem("evk.pid")||null,status:null,jobs:[]};
+const VIEWS=[["overview","Overview"],["trajectories","Trajectories"],["lessons","Lessons"],["skills","Skills"],["evaluations","Evaluations"],["audit","Audit log"]];
+const base=()=>`/api/p/${state.pid}`;
+function life(l){return({candidate:"b-info",validated:"b-ok",reviewed:"b-acc",trusted:"b-acc",rejected:"b-bad",deprecated:"b-warn"})[l]||""}
+function toast(msg,kind){const t=h("div",{class:"note "+(kind||""),style:"position:fixed;top:14px;right:14px;z-index:40;max-width:420px;box-shadow:var(--shadow)"},msg);document.body.append(t);setTimeout(()=>t.remove(),5200)}
+function modal(title,body,actions){const m=h("div",{class:"modal",onclick:e=>{if(e.target===m)m.remove()}},h("div",{class:"card"},h("h2",null,title),body,h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},actions(()=>m.remove()))));document.body.append(m);return m}
+
+/* ───────── jobs ───────── */
+async function runAction(name,body,{quiet}={}){
+  try{const r=await api(`${base()}/actions/${name}`,{body:body||{}});trackJob(r.job);return r.job}
+  catch(e){toast(e.message,"bad");throw e}
+}
+function trackJob(job){state.jobs=[job,...state.jobs.filter(j=>j.id!==job.id)];renderJobs();pollJob(job.id)}
+async function pollJob(id){
+  for(;;){await new Promise(r=>setTimeout(r,1200));const{job}=await api(`/api/jobs/${id}`).catch(()=>({}));if(!job)return;state.jobs=state.jobs.map(j=>j.id===id?job:j);renderJobs();
+    if(job.status!=="running"){toast(`${job.command} — ${job.status==="done"?"done":"failed (exit "+job.exitCode+")"}`,job.status==="done"?"ok":"bad");await loadStatus();route(true);return}}
+}
+let jobsOpen=true;
+function renderJobs(){
+  const box=$("#jobs");const js=state.jobs.filter(j=>j.projectId===state.pid).slice(0,6);box.hidden=!js.length;if(!js.length)return;box.replaceChildren();
+  const run=js.filter(j=>j.status==="running").length;
+  box.append(h("div",{class:"card"},h("header",{onclick:()=>{jobsOpen=!jobsOpen;renderJobs()}},run?h("span",{class:"spin"}):"▸",h("b",null,run?`${run} job(s) running`:"Recent jobs"),h("span",{class:"sp"}),h("span",{class:"mut"},jobsOpen?"hide":"show")),
+   jobsOpen&&h("div",{class:"body"},js.map(j=>h("div",{style:"margin-bottom:10px"},h("div",{class:"row"},h("span",{class:"badge "+(j.status==="done"?"b-ok":j.status==="failed"?"b-bad":"b-info")},j.status),h("code",null,j.command.length>90?j.command.slice(0,90)+"…":j.command)),h("pre",null,j.output||"(no output yet)"))))));
+}
+
+/* ───────── shell ───────── */
+async function loadProjects(){const{projects}=await api("/api/projects");state.projects=projects;
+  if(!projects.find(p=>p.id===state.pid))state.pid=(projects.find(p=>p.initialized)||projects[0]||{}).id||null;
+  const sel=$("#proj");sel.replaceChildren(...projects.map(p=>h("option",{value:p.id,selected:p.id===state.pid},`${p.name}${p.initialized?"":" (not set up)"}`)));
+  sel.title=(projects.find(p=>p.id===state.pid)||{}).root||"";if(state.pid)localStorage.setItem("evk.pid",state.pid)}
+async function loadStatus(){if(!state.pid){state.status=null;return}state.status=await api(`${base()}/status`);
+  const c=state.status.counts||{},sk=(state.status.skills||{}).total;
+  const counts={trajectories:c.sessions,lessons:c.lessons,skills:sk,evaluations:(state.status.evaluations||{}).total};
+  $("#nav").replaceChildren(...VIEWS.map(([k,l])=>h("a",{href:"#/"+k,class:(location.hash.split("/")[1]||"overview")===k?"on":""},l,counts[k]!=null&&h("span",{class:"n"},counts[k]))))}
+$("#proj").addEventListener("change",async e=>{state.pid=e.target.value;localStorage.setItem("evk.pid",state.pid);await loadStatus();route()});
+$("#addp").addEventListener("click",()=>{const inp=h("input",{placeholder:"/absolute/path/to/your/repo"});modal("Add a project",h("div",null,h("p",{class:"mut"},"Any folder. If it has no .agentlearn/ yet, the Overview will walk you through setting it up. Adding a project only remembers its path in ~/.evolvekit/projects.json."),inp),close=>[h("button",{onclick:close},"Cancel"),h("button",{class:"pri",onclick:async()=>{try{const r=await api("/api/projects/add",{body:{path:inp.value.trim()}});state.pid=r.project.id;close();await boot()}catch(e){toast(e.message,"bad")}}},"Add")])});
+$("#rmp").addEventListener("click",async()=>{if(!state.pid||!confirm("Forget this project in the UI? Its files are not touched."))return;await api("/api/projects/remove",{body:{id:state.pid}});state.pid=null;await boot()});
+window.addEventListener("hashchange",()=>{loadStatus();route()});
+
+async function route(soft){
+  const main=$("#main");const parts=location.hash.replace(/^#\//,"").split("?")[0].split("/");const view=parts[0]||"overview";
+  if(!state.pid){main.replaceChildren(h("h1",null,"No project yet"),h("p",{class:"sub"},"Add a project folder to get started."));return}
+  if(!state.status.initialized&&view!=="overview"){location.hash="#/overview";return}
+  try{const f=({overview:vOverview,trajectories:vTraj,lessons:vLessons,skills:vSkills,evaluations:vEvals,audit:vAudit})[view]||vOverview;const node=await f(parts.slice(1));main.replaceChildren(node)}
+  catch(e){main.replaceChildren(h("div",{class:"note bad"},e.message))}
+}
+
+/* ───────── overview + onboarding ───────── */
+function provSel(def){return h("select",{style:"width:auto"},[["mock","mock (offline, no model)"],["claude","claude (uses your Claude CLI login)"],["openai","openai (needs OPENAI_API_KEY)"]].map(([v,l])=>h("option",{value:v,selected:v===def},l)))}
+function hostCard(host,st){const note=host==="codex"?"After attaching, open Codex once and trust the new hooks (/hooks) — Codex asks before running them.":"Hooks are written to this project's .claude/settings.local.json only; your global ~/.claude is never touched.";
+  return h("div",{class:"card"},h("div",{class:"row"},h("h3",{style:"margin:0"},host==="claude"?"Claude Code":"Codex CLI"),h("span",{class:"badge "+(st.attached?"b-ok":"")},st.attached?`attached · ${st.hookCount} hooks`:"not attached")),
+   h("p",{class:"mut"},note),h("div",{class:"row"},!st.attached&&h("button",{class:"pri",onclick:()=>runAction("attach",{host})},"Attach "+host),st.attached&&h("button",{class:"danger",onclick:()=>runAction("detach",{host})},"Detach (undo)"),h("span",{class:"mut"},"Reversible: detach removes exactly the hooks we added.")))}
+async function vOverview(){
+  const st=state.status,p=st.project;
+  if(!st.initialized){
+    return h("div",null,h("h1",null,"Set up "+p.name),h("p",{class:"sub"},p.root),
+     h("div",{class:"note"},"Nothing has been changed in this folder yet. EvolveKit stores everything locally in a ",h("code",null,".agentlearn/")," directory (add it to .gitignore if you do not want it committed)."),
+     h("div",{class:"card steps"},
+       h("div",{class:"step"},h("div",null,h("h3",null,"Initialise"),h("p",{class:"mut"},"Creates .agentlearn/ here: trajectories, lessons, skills and an audit log. Local files only, no network."),h("button",{class:"pri",onclick:()=>runAction("init")},"Initialise this project"))),
+       h("div",{class:"step"},h("div",null,h("h3",null,"Attach your coding agent (after init)"),h("p",{class:"mut"},"Attach Claude Code and/or Codex so sessions are recorded as trajectories. Each attach has a one-click Detach.")))));
+  }
+  const c=st.counts,sk=st.skills.byState;
+  const stat=(v,l)=>h("div",{class:"card stat"},h("div",{class:"v"},v),h("div",{class:"l"},l));
+  const provR=provSel("mock"),provF=provSel("mock"),ver=h("input",{type:"checkbox"});
+  const latest=st.evaluations.latest;
+  return h("div",null,h("h1",null,st.name),h("p",{class:"sub mono"},p.root),
+   h("div",{class:"grid g4"},stat(c.sessions,"trajectories"),stat(c.events,"events recorded"),stat(c.lessons,"lessons"),stat(`${sk.candidate} / ${sk.validated} / ${sk.reviewed} / ${sk.trusted}`,"skills: candidate / validated / reviewed / trusted"),stat(st.evaluations.total,"evaluations")),
+   !st.claude.attached&&!st.codex.attached&&h("div",{class:"note warn"},"No agent is attached yet, so nothing new will be recorded. Attach Claude Code or Codex below, then just use your agent normally."),
+   h("h2",{style:"margin-top:20px"},"The loop"),
+   h("div",{class:"grid g2"},
+    h("div",{class:"card"},h("h3",null,"1 · Reflect: trajectories → lessons"),h("p",{class:"mut"},"Finds failure→recovery patterns and explicit user corrections. “claude” rewrites lessons with your Claude CLI (a model call)."),h("div",{class:"row"},provR,h("label",{class:"ck",style:"margin:0"},ver,"verify corrections with the model"),h("button",{class:"pri",onclick:()=>runAction("reflect",{provider:provR.value,verify:ver.checked})},"Reflect"))),
+    h("div",{class:"card"},h("h3",null,"2 · Forge: lessons → candidate skills"),h("p",{class:"mut"},"Synthesises SKILL.md candidates, safety-linted. Candidates are never installed or trusted automatically."),h("div",{class:"row"},provF,h("button",{class:"pri",onclick:()=>runAction("forge",{provider:provF.value})},"Forge skills"))),
+    h("div",{class:"card"},h("h3",null,"3 · Evaluate & promote"),h("p",{class:"mut"},"A/B test a skill against a baseline on a suite of tasks with real agent runs (costs money), then apply the fixed gate."),latest&&h("p",null,"Latest: ",h("span",{class:"badge "+(latest.verdict==="promote"?"b-ok":"b-warn")},latest.verdict)," ",fmtT(latest.createdAt)),h("a",{href:"#/skills"},"Go to Skills →")),
+    h("div",{class:"card"},h("h3",null,"4 · Reuse & share"),h("p",{class:"mut"},"Installed: ",st.reuse.installed.length?st.reuse.installed.join(", "):"nothing"," · SessionStart injection: ",st.reuse.injection?"on":"off"),h("div",{class:"row"},h("button",{onclick:()=>runAction("install",{})},"Install validated skills"),h("button",{onclick:()=>runAction("uninstall",{})},"Uninstall"),h("button",{onclick:()=>runAction("inject",{mode:st.reuse.injection?"off":"on"})},"Injection "+(st.reuse.injection?"off":"on")),h("button",{onclick:exportDialog},"Export bundle…")))),
+   h("h2",{style:"margin-top:20px"},"Agent hooks (record sessions)"),
+   h("div",{class:"grid g2"},hostCard("claude",st.claude),hostCard("codex",st.codex)));
+}
+function exportDialog(){const aud=h("select",null,[["self","self — everything you own"],["team","team — drops private items"],["public","public — only public items"]].map(([v,l])=>h("option",{value:v},l)));
+  modal("Export a bundle",h("div",null,h("p",{class:"mut"},"Bundles are redacted and filtered by audience. Imported skills never inherit trust."),aud),close=>[h("button",{onclick:close},"Cancel"),h("button",{class:"pri",onclick:async()=>{close();const j=await runAction("export",{audience:aud.value});const t=setInterval(async()=>{const{exports}=await api(`${base()}/exports`);if(state.jobs.find(x=>x.id===j.id&&x.status!=="running")){clearInterval(t);if(exports[0])toast("Exported → .agentlearn/exports/"+exports[0].file,"ok")}},1500)}},"Export")])}
+
+/* ───────── trajectories ───────── */
+function oneLine(s,n=140){const t=(typeof s==="string"?s:JSON.stringify(s)||"").replace(/\s+/g," ");return t.length>n?t.slice(0,n-1)+"…":t}
+function evSummary(e){const d=e.data||{};switch(e.type){case"user.prompt":return oneLine(d.text);case"tool.call":{const i=d.input||{};return `${d.toolName} ${oneLine(i.command??i.file_path??i.pattern??i,100)}`}case"tool.result":return `${d.toolName} ${d.ok?"ok":"FAILED"}${d.exitCode!==undefined?" exit="+d.exitCode:""}${d.ok?"":" "+oneLine(d.error,90)}`;case"agent.stop":case"subagent.stop":return oneLine(d.lastMessage||"");case"session.start":case"session.end":return d.reason||"";default:return oneLine(d.message??d.raw??"")}}
+async function vTraj(rest){
+  const{sessions}=await api(`${base()}/sessions`);const sid=rest[0],hit=new URLSearchParams(location.hash.split("?")[1]||"").get("evt");
+  const left=h("div",{class:"card list",style:"padding:0"},sessions.length?sessions.map(s=>h("div",{class:"item"+(s.id===sid?" on":""),onclick:()=>location.hash=`#/trajectories/${s.id}`},h("div",{class:"row"},h("b",{class:"mono"},s.id.slice(0,16)),h("span",{class:"sp"}),s.failures?h("span",{class:"badge b-bad"},s.failures+" failed"):h("span",{class:"badge b-ok"},"clean")),h("div",{class:"mut"},`${s.host} · ${s.event_count} events`),h("div",{class:"mut"},fmtT(s.started_at)))):h("div",{class:"empty"},"No trajectories yet. Attach an agent and use it, or point the UI at a project that has data."));
+  let right=h("div",{class:"card empty"},"Select a trajectory to inspect its event timeline.");
+  if(sid){const r=await api(`${base()}/sessions/${sid}`);let onlyFail=false;const box=h("div",null);
+    const draw=()=>{box.replaceChildren(h("div",{class:"tl"},r.events.filter(e=>!onlyFail||(e.type==="tool.result"&&e.data&&e.data.ok===false)).map(e=>{const fail=e.type==="tool.result"&&e.data&&e.data.ok===false;
+      return h("div",{class:"ev"+(fail?" fail":"")+(e.type==="user.prompt"?" prompt":"")+(e.id===hit?" hit":""),id:"e-"+e.id},h("div",{class:"t"},`#${e.seq} · ${new Date(e.ts).toLocaleTimeString()} · `,h("span",{class:"badge"},e.type)),h("details",null,h("summary",null,evSummary(e)||"(empty)"),h("pre",null,JSON.stringify(e.data,null,2)),h("div",{class:"mut mono"},e.id)))})))};
+    draw();setTimeout(()=>{const x=document.getElementById("e-"+hit);if(x){x.scrollIntoView({block:"center"});x.querySelector("details")?.setAttribute("open","")}},50);
+    right=h("div",{class:"card"},h("div",{class:"row"},h("h2",{style:"margin:0"},"Timeline"),h("span",{class:"mono mut"},sid),h("span",{class:"sp"}),h("label",{class:"ck",style:"margin:0"},h("input",{type:"checkbox",onchange:e=>{onlyFail=e.target.checked;draw()}}),"failures only")),box)}
+  return h("div",null,h("h1",null,"Trajectories"),h("p",{class:"sub"},"Redacted event timelines recorded by your agent hooks. Model reasoning is never stored."),h("div",{class:"split"},left,right))}
+
+/* ───────── lessons ───────── */
+async function openEvidence(lesson,evt){for(const sid of lesson.provenance.sessionIds||[]){try{const r=await api(`${base()}/sessions/${sid}`);if(r.events.some(e=>e.id===evt)){location.hash=`#/trajectories/${sid}?evt=${evt}`;return}}catch{}}toast("Evidence event is not in this project's local trajectories (imported lesson?).","warn")}
+async function vLessons(){
+  const{lessons}=await api(`${base()}/lessons`);
+  return h("div",null,h("h1",null,"Lessons"),h("p",{class:"sub"},"Patterns distilled from trajectories. Every lesson links to the exact events that justify it."),
+   lessons.length?h("div",{class:"grid"},lessons.map(l=>h("div",{class:"card"},h("div",{class:"row"},h("b",null,oneLine(l.title,160)),h("span",{class:"sp"}),h("span",{class:"badge "+life(l.validation.status)},l.validation.status),h("span",{class:"badge"},"trust: "+l.trust),h("span",{class:"badge b-acc"},"confidence "+pct(l.confidence))),
+    h("pre",null,l.body),l.trigger&&h("p",{class:"mut"},"Trigger: "+l.trigger),
+    h("div",{class:"row"},h("span",{class:"mut"},"Evidence:"),l.provenance.evidence.map(ev=>h("a",{href:"#",class:"badge b-info mono",onclick:e=>{e.preventDefault();openEvidence(l,ev)}},ev.slice(0,14)+"…")),h("span",{class:"sp"}),h("span",{class:"mut"},l.provenance.source))))):h("div",{class:"card empty"},"No lessons yet. Run “Reflect” on the Overview."))}
+
+/* ───────── skills ───────── */
+async function vSkills(rest){
+  const{skills}=await api(`${base()}/skills`);const st=state.status;
+  if(rest[0]){const s=skills.find(x=>x.name===rest[0]);if(s)return skillDetail(s,st)}
+  const cols=[["candidate","Candidate","Synthesised, untested"],["validated","Validated","Passed the automatic gate"],["reviewed","Reviewed","A human looked"],["trusted","Trusted","A human approved"]];
+  const other=skills.filter(s=>s.lifecycle==="rejected"||s.lifecycle==="deprecated");
+  return h("div",null,h("h1",null,"Skills"),h("p",{class:"sub"},"Lifecycle: candidate → validated (automatic gate only) → reviewed → trusted (human only)."),
+   h("div",{class:"cols"},cols.map(([k,t,d])=>{const items=skills.filter(s=>s.lifecycle===k);return h("div",{class:"col"},h("h3",null,t,h("span",{class:"badge "+life(k)},items.length)),h("div",{class:"mut",style:"margin-bottom:8px"},d),items.length?items.map(s=>h("div",{class:"skill",onclick:()=>location.hash="#/skills/"+s.name},h("b",null,s.name),h("div",{class:"mut"},oneLine(s.description,110)),st.reuse.installed.includes(s.name)&&h("span",{class:"badge b-ok"},"installed"))):h("div",{class:"mut"},"—"))})),
+   other.length>0&&h("div",null,h("h2",{style:"margin-top:18px"},"Rejected / deprecated"),other.map(s=>h("div",{class:"skill",onclick:()=>location.hash="#/skills/"+s.name},h("b",null,s.name)," ",h("span",{class:"badge "+life(s.lifecycle)},s.lifecycle)))),
+   !skills.length&&h("div",{class:"card empty",style:"margin-top:14px"},"No skills yet. Reflect, then Forge on the Overview."))}
+async function skillDetail(s,st){
+  const evs=(await api(`${base()}/evaluations`)).evaluations.filter(e=>e.subject.id===s.id);
+  const installed=st.reuse.installed.includes(s.name);
+  return h("div",null,h("a",{href:"#/skills"},"← all skills"),h("div",{class:"row",style:"margin:6px 0"},h("h1",{style:"margin:0"},s.name),h("span",{class:"badge "+life(s.lifecycle)},s.lifecycle),installed&&h("span",{class:"badge b-ok"},"installed")),h("p",{class:"sub"},s.description),
+   h("div",{class:"card"},h("h3",null,"Actions"),h("div",{class:"row"},
+     h("button",{class:"pri",onclick:()=>evalDialog(s)},"Run A/B evaluation…"),
+     h("button",{onclick:()=>runAction("promote",{skill:s.name})},"Apply gate (promote)"),
+     !installed?h("button",{onclick:()=>runAction("install",{skills:[s.name]})},"Install into Claude"):h("button",{onclick:()=>runAction("uninstall",{})},"Uninstall managed skills")),
+     h("p",{class:"mut",style:"margin:8px 0 0"},"“Apply gate” only moves a skill to validated if the recorded evaluation passes the fixed rule. Review and trust below are human-only.")),
+   h("div",{class:"card",style:"margin-top:14px"},h("h3",null,"Human review & trust"),humanForm(s)),
+   h("div",{class:"grid g2",style:"margin-top:14px"},
+     h("div",{class:"card"},h("h3",null,"SKILL.md"),h("pre",null,s.markdown)),
+     h("div",{class:"card"},h("h3",null,"Provenance & validation"),h("dl",{class:"kv"},h("dt",null,"Validation"),h("dd",null,s.validation.status+(s.validation.notes?" — "+s.validation.notes:"")),h("dt",null,"Trust"),h("dd",null,s.trust+(s.validation.reviewedBy?` (by ${s.validation.reviewedBy}, ${fmtT(s.validation.reviewedAt)})`:"")),h("dt",null,"Source"),h("dd",null,s.provenance.source),h("dt",null,"Lessons"),h("dd",null,s.lessonIds.join(", ")),h("dt",null,"Evidence events"),h("dd",null,s.provenance.evidence.length),h("dt",null,"Content hash"),h("dd",{class:"mono"},s.contentHash.slice(0,16)+"…")),
+       h("h3",{style:"margin-top:14px"},"Evaluations"),evs.length?evs.map(e=>h("div",null,h("a",{href:"#/evaluations/"+e.id},fmtT(e.createdAt))," ",h("span",{class:"badge "+(e.decision.verdict==="promote"?"b-ok":"b-warn")},e.decision.verdict))):h("div",{class:"mut"},"none yet"))))}
+function humanForm(s){
+  const by=h("input",{placeholder:"Your name",autocomplete:"name"}),note=h("input",{placeholder:"Optional note"}),ck=h("input",{type:"checkbox"});
+  const go=(what)=>runAction(what,{skill:s.name,by:by.value.trim(),note:note.value.trim(),confirm:ck.checked});
+  const trustable=s.lifecycle==="validated"||s.lifecycle==="reviewed"||s.trust!=="untrusted";
+  return h("div",null,h("p",{class:"mut"},"These are decisions only a person can make. Nothing here ever happens automatically: type your own name and confirm. The decision is recorded in the audit log as human:<name>."),
+   h("div",{class:"grid g2"},h("div",null,h("label",null,"Your name"),by),h("div",null,h("label",null,"Note"),note)),
+   h("label",{class:"ck"},ck,"I have read this skill and I am recording this as my own decision."),
+   h("div",{class:"row",style:"margin-top:10px"},h("button",{onclick:()=>go("review")},"Mark reviewed"),h("button",{class:"pri",onclick:()=>go("trust")},"Trust this skill"),!trustable&&h("span",{class:"mut"},"The CLI will refuse unless the skill has passed the gate.")))}
+async function evalDialog(s){
+  const{suites}=await api(`${base()}/suites`);
+  const su=h("select",null,suites.map(x=>h("option",{value:x.id},x.label+(x.tasks?` · ${x.tasks} tasks`:""))));
+  const custom=h("input",{placeholder:"…or a path to your own suite .json"});const tr=h("input",{type:"number",min:1,max:30,value:3}),model=h("input",{value:"haiku"}),conc=h("input",{type:"number",min:1,max:8,value:2}),bud=h("input",{type:"number",step:"0.1",min:0.1,max:5,value:0.5});
+  const est=h("div",{class:"note warn"},"Pick a suite to see the estimate."),ck=h("input",{type:"checkbox"});let cur=null;
+  const ref=()=>custom.value.trim()||su.value;
+  const upd=async()=>{cur=null;try{const e=await api(`${base()}/eval-estimate?suite=${encodeURIComponent(ref())}&trials=${tr.value}&model=${encodeURIComponent(model.value)}`);cur=e;est.className="note warn";est.replaceChildren(h("b",null,`${e.runs} real agent runs`),` (${e.tasks} tasks × ${e.trials} trials × 2 arms) · rough estimate `,h("b",null,"$"+e.estimateUsd.toFixed(2)),` (~$${e.perRunUsd}/run, an estimate not a quote — the CLI prints the real figure afterwards). These runs call your Claude CLI/account.`)}catch(x){est.className="note bad";est.textContent=x.message}};
+  [su,custom,tr,model].forEach(el=>el.addEventListener("input",upd));upd();
+  modal(`A/B evaluation: ${s.name}`,h("div",null,h("label",null,"Suite"),su,custom,h("div",{class:"grid g2"},h("div",null,h("label",null,"Trials per task per arm"),tr),h("div",null,h("label",null,"Model alias"),model),h("div",null,h("label",null,"Concurrency"),conc),h("div",null,h("label",null,"Max budget per trial (USD)"),bud)),est,h("label",{class:"ck"},ck,"I understand this spends real money/quota and I approve the estimate above.")),
+   close=>[h("button",{onclick:close},"Cancel"),h("button",{class:"pri",onclick:async()=>{if(!cur){toast("No valid estimate yet.","bad");return}if(!ck.checked){toast("Tick the cost confirmation first.","warn");return}
+     try{await runAction("eval",{skill:s.name,suite:ref(),trials:Number(tr.value),model:model.value,concurrency:Number(conc.value),maxBudgetUsd:Number(bud.value),confirmCost:true,confirmedEstimateUsd:cur.estimateUsd});close()}catch{}}},"Run evaluation")])}
+
+/* ───────── evaluations ───────── */
+function armBar(label,a,cls){const r=a.trials?a.passes/a.trials:0;return h("div",{style:"margin:6px 0"},h("div",{class:"row"},h("span",null,label),h("span",{class:"sp"}),h("b",null,`${a.passes}/${a.trials} · ${pct(r)}`)),h("div",{class:"bar "+cls},h("i",{style:`width:${r*100}%`})))}
+async function vEvals(rest){
+  if(rest[0]){const{evaluation:e}=await api(`${base()}/evaluations/${rest[0]}`);return evalDetail(e)}
+  const{evaluations}=await api(`${base()}/evaluations`);
+  return h("div",null,h("h1",null,"Evaluations"),h("p",{class:"sub"},"A/B results per skill and the gate decision recorded with each."),
+   evaluations.length?h("div",{class:"card",style:"padding:0;overflow:auto"},h("table",null,h("thead",null,h("tr",null,["When","Skill","Suite","Baseline","With skill","Δ pass","Gate"].map(x=>h("th",null,x)))),h("tbody",null,evaluations.map(e=>h("tr",{class:"click",onclick:()=>location.hash="#/evaluations/"+e.id},h("td",null,fmtT(e.createdAt)),h("td",null,h("b",null,e.subjectName)),h("td",null,e.suite.name),h("td",null,`${e.baseline.passes}/${e.baseline.trials}`),h("td",null,`${e.treatment.passes}/${e.treatment.trials}`),h("td",null,e.stats.passRateDelta==null?"–":(e.stats.passRateDelta>=0?"+":"")+pct(e.stats.passRateDelta)),h("td",null,h("span",{class:"badge "+(e.decision.verdict==="promote"?"b-ok":e.decision.verdict==="reject"?"b-bad":"b-warn")},e.decision.verdict)))))) ):h("div",{class:"card empty"},"No evaluations yet. Open a skill and run an A/B evaluation."))}
+function evalDetail(e){
+  const v=e.decision.verdict,tasks=[...e.suite.primaryTasks,...e.suite.guardTasks];
+  const per=(task,arm)=>{const t=e.trials.filter(x=>x.taskId===task&&x.arm===arm);return t.length?`${t.filter(x=>x.passed).length}/${t.length}`:"–"};
+  return h("div",null,h("a",{href:"#/evaluations"},"← all evaluations"),
+   h("div",{class:"row",style:"margin:6px 0"},h("h1",{style:"margin:0"},e.subjectName),h("span",{class:"badge "+(v==="promote"?"b-ok":v==="reject"?"b-bad":"b-warn")},"gate: "+v),h("span",{class:"mut"},fmtT(e.createdAt))),
+   h("p",{class:"sub"},`suite ${e.suite.name} · ${e.suite.trialsPerArm} trials/arm · runner ${e.harness.runner.name}${e.harness.runner.model?" / "+e.harness.runner.model:""} (${e.harness.runner.kind}) · ${e.id}`),
+   h("div",{class:"grid g2"},
+    h("div",{class:"card"},h("h3",null,"Pass rate"),armBar("Baseline (no skill)",e.baseline,""),armBar("With skill",e.treatment,"t"),
+      h("dl",{class:"kv",style:"margin-top:12px"},h("dt",null,"Δ pass rate"),h("dd",null,e.stats.passRateDelta==null?"–":pct(e.stats.passRateDelta)),h("dt",null,"Fisher p (better)"),h("dd",null,num(e.stats.fisherP,4)),h("dt",null,"Fisher p (worse)"),h("dd",null,num(e.stats.reverseFisherP,4)),h("dt",null,"Turns Δ"),h("dd",null,e.stats.turnsRelativeChange==null?"–":pct(e.stats.turnsRelativeChange)+" (p "+num(e.stats.turnsP,3)+")"),h("dt",null,"Cost Δ"),h("dd",null,e.stats.costRelativeChange==null?"–":pct(e.stats.costRelativeChange)),h("dt",null,"Skill consulted"),h("dd",null,e.treatment.skillInvoked==null?"–":`${e.treatment.skillInvoked}/${e.treatment.trials}`+(e.treatment.skillTool!=null?` (via Skill tool: ${e.treatment.skillTool})`:"")),h("dt",null,"Guard tasks"),h("dd",null,`${e.guard.baselinePasses}/${e.guard.trials} baseline vs ${e.guard.treatmentPasses}/${e.guard.trials} with skill`),h("dt",null,"Safety lint"),h("dd",null,e.safety.passed?"passed":"FAILED: "+e.safety.findings.join("; ")))),
+    h("div",{class:"card"},h("h3",null,"Gate decision"),h("div",{class:"note "+(v==="promote"?"ok":v==="reject"?"bad":"warn")},h("b",null,v.toUpperCase()),h("div",{class:"mono"},e.decision.rule)),h("ul",null,e.decision.reasons.map(r=>h("li",null,r))),h("p",{class:"mut"},"The rule is fixed in code and recorded per evaluation; nothing here can override it."))),
+   h("div",{class:"card",style:"margin-top:14px;overflow:auto"},h("h3",null,"Per task (passes / trials)"),h("table",null,h("thead",null,h("tr",null,["Task","Kind","Baseline","With skill"].map(x=>h("th",null,x)))),h("tbody",null,tasks.map(t=>h("tr",null,h("td",{class:"mono"},t),h("td",null,e.suite.primaryTasks.includes(t)?"primary":"guard"),h("td",null,per(t,"baseline")),h("td",null,per(t,"treatment"))))))),
+   h("details",{class:"card",style:"margin-top:14px"},h("summary",null,h("b",null,`Every trial (${e.trials.length})`)),h("div",{style:"overflow:auto"},h("table",null,h("thead",null,h("tr",null,["Task","Arm","#","Result","Turns","Cost","Skill used","Note"].map(x=>h("th",null,x)))),h("tbody",null,e.trials.map(t=>h("tr",null,h("td",{class:"mono"},t.taskId),h("td",null,t.arm),h("td",null,t.trial),h("td",null,h("span",{class:"badge "+(t.error?"b-warn":t.passed?"b-ok":"b-bad")},t.error?"error":t.passed?"pass":"fail")),h("td",null,t.turns??"–"),h("td",null,t.costUsd==null?"–":"$"+t.costUsd.toFixed(4)),h("td",null,t.skillInvoked==null?"–":t.skillInvoked?"yes":"no"),h("td",{class:"mono"},oneLine(t.error||t.verifierOutput||"",80)))))))))}
+
+/* ───────── audit ───────── */
+async function vAudit(){
+  const{rows}=await api(`${base()}/audit`);
+  return h("div",null,h("h1",null,"Audit log"),h("p",{class:"sub"},"Every status change (gate or human) and every action run from this UI. Append-only on disk."),
+   rows.length?h("div",{class:"card",style:"padding:0;overflow:auto"},h("table",null,h("thead",null,h("tr",null,["When","Actor","What","Detail"].map(x=>h("th",null,x)))),h("tbody",null,rows.map(r=>h("tr",null,h("td",null,fmtT(r.ts)),h("td",null,h("span",{class:"badge "+(r.actor.startsWith("human:")?"b-acc":r.actor.startsWith("gate")?"b-ok":"")},r.actor)),h("td",null,r.action),h("td",{class:"mut"},r.detail)))))):h("div",{class:"card empty"},"Nothing recorded yet."))}
+
+async function boot(){await loadProjects();await loadStatus().catch(e=>{state.status=null;toast(e.message,"bad")});if(!location.hash)location.hash="#/overview";route()}
+boot().catch(e=>$("#main").append(h("div",{class:"note bad"},e.message)));
+</script>
+</body>
+</html>
