@@ -39,6 +39,9 @@
       ],
       "@evolvekit/evaluate": [
         "./packages/evaluate/src/index.ts"
+      ],
+      "@evolvekit/promote": [
+        "./packages/promote/src/index.ts"
       ]
     }
   },

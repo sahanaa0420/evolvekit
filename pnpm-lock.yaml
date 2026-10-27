@@ -121,6 +121,21 @@ importers:
         specifier: workspace:*
         version: link:../trajectory
 
+  packages/promote:
+    dependencies:
+      '@evolvekit/evaluate':
+        specifier: workspace:*
+        version: link:../evaluate
+      '@evolvekit/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@evolvekit/store':
+        specifier: workspace:*
+        version: link:../store
+      '@evolvekit/trajectory':
+        specifier: workspace:*
+        version: link:../trajectory
+
   packages/protocol:
     dependencies:
       zod:

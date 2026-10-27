@@ -32,6 +32,9 @@
       "path": "packages/evaluate"
     },
     {
+      "path": "packages/promote"
+    },
+    {
       "path": "packages/cli"
     }
   ]
