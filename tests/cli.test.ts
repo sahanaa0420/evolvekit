@@ -58,7 +58,7 @@ describe("evolve CLI", () => {
     expect(doc.checks.find((c: { name: string }) => c.name === "hook command paths exist").ok).toBe(false); // fake bin path in tests
     await run(dir, ["detach", "claude"]);
     expect(existsSync(join(dir, ".claude/settings.local.json"))).toBe(false);
-    expect((await run(dir, ["attach", "codex"])).code).toBe(2);
+    expect((await run(dir, ["attach", "vim"])).code).toBe(2);
   });
   it("doctor passes on a healthy store and catches index drift; reindex fixes it", async () => {
     const dir = fresh();
