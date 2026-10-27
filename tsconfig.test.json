@@ -42,6 +42,9 @@
       ],
       "@evolvekit/promote": [
         "./packages/promote/src/index.ts"
+      ],
+      "@evolvekit/reuse": [
+        "./packages/reuse/src/index.ts"
       ]
     }
   },

@@ -35,6 +35,9 @@
       "path": "packages/promote"
     },
     {
+      "path": "packages/reuse"
+    },
+    {
       "path": "packages/cli"
     }
   ]

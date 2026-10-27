@@ -163,6 +163,15 @@ importers:
         specifier: workspace:*
         version: link:../trajectory
 
+  packages/reuse:
+    dependencies:
+      '@evolvekit/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@evolvekit/store':
+        specifier: workspace:*
+        version: link:../store
+
   packages/skillforge:
     dependencies:
       '@evolvekit/protocol':
