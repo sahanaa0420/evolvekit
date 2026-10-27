@@ -111,6 +111,15 @@ function runFeed(
   return out.slice(-max);
 }
 
+/** The most one new agent may spend: its cap, the org's agent limit and what is left of the org budget. */
+export function startCap(root: string, id: string, requested?: number): number {
+  const org = loadOrg(root, id);
+  const sp = spendOf(root, id);
+  const remaining = Math.max(0, org.budget.orgUsd - sp.actualUsd - sp.reservedUsd);
+  const cap = Math.min(requested ?? org.budget.agentUsd, org.budget.agentUsd, remaining);
+  return Math.round(cap * 1e4) / 1e4;
+}
+
 /** Everything the live org view needs, in one poll. */
 export function orgDetail(root: string, id: string, auditLimit = 80) {
   const org = loadOrg(root, id);
@@ -137,6 +146,7 @@ export function orgDetail(root: string, id: string, auditLimit = 80) {
     tally,
     approvals: listApprovals(root, id),
     spend,
+    startCapUsd: startCap(root, id),
     learning: orgLearning(root, id),
   };
 }
@@ -275,11 +285,11 @@ export function planOrgAction(root: string, id: string, name: string, b: Body): 
         const task = (s(b["task"]) ?? "").trim();
         if (!task) throw new ActionError("Describe the task for the agent.");
         if (task.length > 8000) throw new ActionError("Task is too long (max 8000 characters).");
-        const sp = spendOf(root, id);
-        const remaining = Math.max(0, org.budget.orgUsd - sp.actualUsd - sp.reservedUsd);
-        const cap = Math.min(Number(b["maxBudgetUsd"] ?? org.budget.agentUsd), org.budget.agentUsd, remaining);
-        if (!(cap > 0)) throw new ActionError("The org budget is exhausted.", 409);
-        const capped = Math.round(cap * 1e4) / 1e4;
+        const requested = b["maxBudgetUsd"] === undefined ? undefined : Number(b["maxBudgetUsd"]);
+        if (requested !== undefined && !(requested > 0))
+          throw new ActionError("maxBudgetUsd must be a positive number.");
+        const capped = startCap(root, id, requested);
+        if (!(capped > 0)) throw new ActionError("The org budget is exhausted.", 409);
         if (b["confirmCost"] !== true || Number(b["confirmedCapUsd"]) !== capped)
           throw new ActionError(
             `This starts a real ${org.model} agent that can spend up to $${capped.toFixed(4)} (the cap is reserved from the org budget). Confirm to proceed.`,

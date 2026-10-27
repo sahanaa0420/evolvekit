@@ -82,7 +82,7 @@ const fmtT=s=>s?new Date(s).toLocaleString():"–";
 const pct=x=>x==null?"–":(x*100).toFixed(0)+"%";
 const num=(x,d=3)=>x==null?"–":Number(x).toFixed(d);
 const state={projects:[],pid:localStorage.getItem("evk.pid")||null,status:null,jobs:[]};
-const VIEWS=[["overview","Overview"],["trajectories","Trajectories"],["lessons","Lessons"],["skills","Skills"],["evaluations","Evaluations"],["audit","Audit log"]];
+const VIEWS=[["overview","Overview"],["trajectories","Trajectories"],["lessons","Lessons"],["skills","Skills"],["evaluations","Evaluations"],["orgs","Orgs"],["audit","Audit log"]];
 const base=()=>`/api/p/${state.pid}`;
 function life(l){return({candidate:"b-info",validated:"b-ok",reviewed:"b-acc",trusted:"b-acc",rejected:"b-bad",deprecated:"b-warn"})[l]||""}
 function toast(msg,kind){const t=h("div",{class:"note "+(kind||""),style:"position:fixed;top:14px;right:14px;z-index:40;max-width:420px;box-shadow:var(--shadow)"},msg);document.body.append(t);setTimeout(()=>t.remove(),5200)}
@@ -121,10 +121,11 @@ $("#rmp").addEventListener("click",async()=>{if(!state.pid||!confirm("Forget thi
 window.addEventListener("hashchange",()=>{loadStatus();route()});
 
 async function route(soft){
+  stopOrgPoll();
   const main=$("#main");const parts=location.hash.replace(/^#\//,"").split("?")[0].split("/");const view=parts[0]||"overview";
   if(!state.pid){main.replaceChildren(h("h1",null,"No project yet"),h("p",{class:"sub"},"Add a project folder to get started."));return}
   if(!state.status.initialized&&view!=="overview"){location.hash="#/overview";return}
-  try{const f=({overview:vOverview,trajectories:vTraj,lessons:vLessons,skills:vSkills,evaluations:vEvals,audit:vAudit})[view]||vOverview;const node=await f(parts.slice(1));main.replaceChildren(node)}
+  try{const f=({overview:vOverview,trajectories:vTraj,lessons:vLessons,skills:vSkills,evaluations:vEvals,orgs:vOrgs,audit:vAudit})[view]||vOverview;const node=await f(parts.slice(1));main.replaceChildren(node)}
   catch(e){main.replaceChildren(h("div",{class:"note bad"},e.message))}
 }
 
@@ -253,6 +254,233 @@ async function vAudit(){
   const{rows}=await api(`${base()}/audit`);
   return h("div",null,h("h1",null,"Audit log"),h("p",{class:"sub"},"Every status change (gate or human) and every action run from this UI. Append-only on disk."),
    rows.length?h("div",{class:"card",style:"padding:0;overflow:auto"},h("table",null,h("thead",null,h("tr",null,["When","Actor","What","Detail"].map(x=>h("th",null,x)))),h("tbody",null,rows.map(r=>h("tr",null,h("td",null,fmtT(r.ts)),h("td",null,h("span",{class:"badge "+(r.actor.startsWith("human:")?"b-acc":r.actor.startsWith("gate")?"b-ok":"")},r.actor)),h("td",null,r.action),h("td",{class:"mut"},r.detail)))))):h("div",{class:"card empty"},"Nothing recorded yet."))}
+
+/* ───────── orgs ───────── */
+const ORG_TOOLS=["Read","Grep","Glob","Skill","TodoWrite","Edit","MultiEdit","Write","NotebookEdit","Bash","BashOutput","WebFetch","WebSearch","Task"];
+const APPROVAL_LABEL={push:"git push",deploy:"deploy / release",send:"send email / messages",delete:"delete (rm, branch -D, …)",publish:"publish / post publicly",install:"install packages"};
+const TYPE_INFO={engineering:"Agents work in a git worktree of your repo (one branch per agent).",testing:"Agents work in a throwaway copy of the repo; nothing touches your tree.",marketing:"No shell at all and an empty working dir: connectors and file tools only.",custom:"A throwaway copy of the repo, with the roles you choose."};
+const money=x=>"$"+Number(x||0).toFixed(4);
+const EFFECT_CLS={allow:"b-ok",granted:"b-acc",deny:"b-bad","needs-approval":"b-warn"};
+const STATE_CLS={active:"b-ok",stopped:"b-warn",killed:"b-bad"};
+const AGENT_CLS={running:"b-info",starting:"b-info",done:"b-ok",failed:"b-bad",killed:"b-bad",budget:"b-warn",timeout:"b-warn"};
+const orgBase=id=>`${base()}/orgs/${encodeURIComponent(id)}`;
+const orgUi={by:localStorage.getItem("evk.by")||"",note:"",confirmed:{}};
+let orgTimer=null;
+function stopOrgPoll(){if(orgTimer){clearInterval(orgTimer);orgTimer=null}}
+async function orgAction(id,name,body){
+  try{const r=await api(`${orgBase(id)}/actions/${name}`,{body:body||{}});trackJob(r.job);return r.job}
+  catch(e){toast(e.message,"bad");throw e}
+}
+const lines=t=>t.split("\n").map(x=>x.trim()).filter(Boolean);
+const csv=t=>t.split(/[\n,]/).map(x=>x.trim()).filter(Boolean);
+
+async function vOrgs(rest){
+  stopOrgPoll();
+  if(rest[0]==="new")return orgWizard();
+  if(rest[0])return orgView(decodeURIComponent(rest[0]),rest[1]||"live");
+  const{orgs}=await api(`${base()}/orgs`);
+  return h("div",null,h("div",{class:"row"},h("h1",{style:"margin:0"},"Orgs"),h("span",{class:"sp"}),h("button",{class:"pri",onclick:()=>location.hash="#/orgs/new"},"+ New org")),
+   h("p",{class:"sub"},"An org is a goal, a scope, a budget and a set of roles. Each role is a default-deny policy that is enforced on every tool call, not a prompt."),
+   orgs.length?h("div",{class:"card",style:"padding:0;overflow:auto"},h("table",null,h("thead",null,h("tr",null,["Org","Type","State","Roles","Agents","Spend / budget","Pending approvals"].map(x=>h("th",null,x)))),
+    h("tbody",null,orgs.map(o=>h("tr",{class:"click",onclick:()=>location.hash="#/orgs/"+o.id},h("td",null,h("b",null,o.name),h("div",{class:"mut"},oneLine(o.goal,90))),h("td",null,o.type),h("td",null,h("span",{class:"badge "+(STATE_CLS[o.state]||"")},o.state)),h("td",null,o.roles),h("td",null,`${o.agents.running} running / ${o.agents.total}`),h("td",null,`${money(o.spend.actualUsd)} / $${o.spend.orgUsd}`),h("td",null,o.pendingApprovals?h("span",{class:"badge b-warn"},o.pendingApprovals):"–"))))))
+   :h("div",{class:"card empty"},h("p",null,"No orgs yet."),h("button",{class:"pri",onclick:()=>location.hash="#/orgs/new"},"Create your first org")))
+}
+
+/* ── wizard ── */
+const wiz={step:0,name:"",goal:"",type:"engineering",repos:".",paths:"",tools:"",connectors:"",network:"",orgUsd:"1",agentUsd:"0.25",maxTurns:"20",sandbox:"auto",templates:null,tpl:null};
+async function orgWizard(){
+  if(!wiz.tpl)wiz.tpl=await api(`${base()}/org-templates`);
+  if(!wiz.templates)wiz.templates=new Set(wiz.tpl.defaults[wiz.type]);
+  const STEPS=["Goal & type","Scope & budget","Roles","Review"];
+  const wrap=h("div",null);
+  const draw=()=>wrap.replaceChildren(
+    h("h1",null,"New org"),h("p",{class:"sub"},"Four short steps. Nothing is created or started until you press Create, and creating an org never starts an agent."),
+    h("div",{class:"row",style:"margin-bottom:14px"},STEPS.map((l,i)=>h("span",{class:"badge "+(i===wiz.step?"b-acc":i<wiz.step?"b-ok":""),style:"font-size:12.5px;padding:3px 12px"},`${i+1}. ${l}`))),
+    h("div",{class:"card"},[stepBasics,stepScope,stepRoles,stepReview][wiz.step](draw)),
+    h("div",{class:"row",style:"margin-top:14px"},h("button",{onclick:()=>location.hash="#/orgs"},"Cancel"),h("span",{class:"sp"}),
+      wiz.step>0&&h("button",{onclick:()=>{wiz.step--;draw()}},"Back"),
+      wiz.step<3&&h("button",{class:"pri",id:"wiz-next",onclick:()=>{const e=wizCheck();if(e){toast(e,"warn");return}wiz.step++;draw()}},"Next"),
+      wiz.step===3&&h("button",{class:"pri",id:"wiz-create",onclick:wizCreate},"Create org")));
+  draw();return wrap
+}
+function wizCheck(){if(wiz.step===0){if(!wiz.name.trim())return"Give the org a name.";if(!wiz.goal.trim())return"Describe the goal."}
+  if(wiz.step===1){const a=Number(wiz.orgUsd),b=Number(wiz.agentUsd);if(!(a>0)||!(b>0))return"Budgets must be positive numbers.";if(b>a)return"The per-agent budget cannot exceed the org budget."}
+  if(wiz.step===2&&!wiz.templates.size)return"Pick at least one role.";return""}
+function field(label,el,hint){return h("div",null,h("label",null,label),el,hint&&h("div",{class:"mut",style:"font-size:12px"},hint))}
+function bound(key,attrs){const i=h(attrs&&attrs.rows?"textarea":"input",{...attrs,value:wiz[key]});i.addEventListener("input",()=>{wiz[key]=i.value});return i}
+function stepBasics(draw){
+  return h("div",null,h("div",{class:"grid g2"},field("Name",bound("name",{placeholder:"e.g. Payments API team"})),field("Org type",(()=>{const s=h("select",{id:"wiz-type"},wiz.tpl.orgTypes.map(t=>h("option",{value:t,selected:t===wiz.type},t)));s.addEventListener("change",()=>{wiz.type=s.value;wiz.templates=new Set(wiz.tpl.defaults[wiz.type]);draw()});return s})(),TYPE_INFO[wiz.type])),
+   field("Goal",bound("goal",{rows:3,placeholder:"What should this org achieve? Agents are told this goal; it does not grant any permission."})))
+}
+function stepScope(){
+  const dk=wiz.tpl.docker;
+  return h("div",null,h("div",{class:"grid g2"},
+    field("Repositories (relative to the project)",bound("repos",{rows:2}),"One per line. Agents get a sandboxed copy of the first."),
+    field("Paths agents may modify (globs)",bound("paths",{rows:2,placeholder:"src/**\ntests/**"}),"Empty = no extra narrowing. Roles are narrowed to this, never widened."),
+    field("Tools any role may use (optional)",bound("tools",{rows:2,placeholder:"Read\nEdit\nBash"}),"Empty = roles decide."),
+    field("Connectors (MCP servers)",bound("connectors",{rows:2,placeholder:"github"}),"Policy-enforced; the server itself must be configured in the project's .mcp.json."),
+    field("Network allowlist (hosts)",bound("network",{rows:2,placeholder:"registry.npmjs.org"}),"Empty = no network access for any role.")),
+   h("div",{class:"grid g4",style:"margin-top:8px"},field("Org budget (USD)",bound("orgUsd",{type:"number",step:"0.05",min:"0.01"})),field("Per-agent budget (USD)",bound("agentUsd",{type:"number",step:"0.05",min:"0.01"})),field("Max turns per agent",bound("maxTurns",{type:"number",min:"1",max:"500"})),
+    field("Sandbox",(()=>{const s=h("select",null,wiz.tpl.sandboxModes.map(m=>h("option",{value:m,selected:m===wiz.sandbox,disabled:m==="container"&&!dk.available},m+(m==="container"&&!dk.available?" (docker not available)":""))));s.addEventListener("change",()=>{wiz.sandbox=s.value});return s})())),
+   h("div",{class:"note"},"Budgets are hard limits: each agent starts with a spend cap taken from the org budget, and the org kill switch stops everything. ",TYPE_INFO[wiz.type]," ",dk.available?"Docker is available.":"Container mode needs docker, which is not available on this machine: "+dk.detail))
+}
+function polSummary(p){const a=p.tools.allow;return[`tools: ${a.includes("*")?"all":a.join(", ")||"none"}`,`write: ${p.files.write.allow.join(", ")||"nowhere"}`,`shell: ${p.shell.allow.length} allowed pattern(s)`,`network: ${p.network.allow.join(", ")||"none"}`,`needs approval: ${p.approval.join(", ")||"nothing"}`]}
+function stepRoles(draw){
+  const list=wiz.tpl.templates.filter(t=>t.types.includes(wiz.type));
+  return h("div",null,h("p",{class:"mut"},"Each template becomes a role with a least-privilege policy that you can edit afterwards in the permissions grid. Templates come from the 25 agent-org roles plus marketing roles."),
+   h("div",{class:"grid g2"},list.map(t=>{const ck=h("input",{type:"checkbox","data-tpl":t.id});ck.checked=wiz.templates.has(t.id);ck.addEventListener("change",()=>{ck.checked?wiz.templates.add(t.id):wiz.templates.delete(t.id)});
+     return h("label",{class:"ck card",style:"margin:0;font-weight:400;cursor:pointer"},ck,h("div",null,h("div",null,h("b",null,t.title)," ",h("span",{class:"badge b-info"},t.archetype)),h("div",{class:"mut"},oneLine(t.description,150)),h("div",{class:"mono mut",style:"margin-top:4px"},polSummary(t.policy).join(" · "))))})))
+}
+function wizBody(){return{name:wiz.name.trim(),goal:wiz.goal.trim(),type:wiz.type,templates:[...wiz.templates],sandbox:wiz.sandbox,
+  scope:{repos:lines(wiz.repos).length?lines(wiz.repos):["."],paths:lines(wiz.paths),tools:csv(wiz.tools),connectors:csv(wiz.connectors),network:csv(wiz.network)},
+  budget:{orgUsd:Number(wiz.orgUsd),agentUsd:Number(wiz.agentUsd),maxTurns:Number(wiz.maxTurns)}}}
+function stepReview(){const b=wizBody();return h("div",null,h("dl",{class:"kv"},h("dt",null,"Name"),h("dd",null,b.name),h("dt",null,"Goal"),h("dd",null,b.goal),h("dt",null,"Type"),h("dd",null,b.type),h("dt",null,"Roles"),h("dd",null,b.templates.join(", ")),h("dt",null,"Budget"),h("dd",null,`$${b.budget.orgUsd} org · $${b.budget.agentUsd} per agent · ${b.budget.maxTurns} turns`),h("dt",null,"Sandbox"),h("dd",null,b.sandbox),h("dt",null,"Network"),h("dd",null,b.scope.network.join(", ")||"none"),h("dt",null,"Modify paths"),h("dd",null,b.scope.paths.join(", ")||"(roles decide)")),
+  h("div",{class:"note ok"},"Creating writes .agentlearn/orgs/<id>/org.yaml in your project. No agent starts, and nothing is spent."))}
+async function wizCreate(){try{const r=await api(`${base()}/orgs`,{body:wizBody()});wiz.step=0;wiz.name="";wiz.goal="";wiz.templates=null;toast(`Org “${r.org}” created`,"ok");location.hash="#/orgs/"+r.org}catch(e){toast(e.message,"bad")}}
+
+/* ── org view ── */
+function orgTabs(id,tab){return h("div",{class:"row",style:"margin:8px 0 14px;gap:6px"},[["live","Live"],["roles","Roles & permissions"],["settings","Settings"]].map(([k,l])=>h("a",{href:`#/orgs/${id}${k==="live"?"":"/"+k}`,class:"badge "+(k===tab?"b-acc":""),style:"font-size:13px;padding:4px 14px"},l)))}
+async function orgView(id,tab){
+  const d=await api(orgBase(id));const tpl=await api(`${base()}/org-templates`);
+  const root=h("div",null);
+  const head=h("div",null,h("a",{href:"#/orgs"},"← all orgs"),h("div",{class:"row",style:"margin-top:4px"},h("h1",{style:"margin:0"},d.org.name),h("span",{class:"badge b-info"},d.org.type),h("span",{id:"org-state"},h("span",{class:"badge "+(STATE_CLS[d.summary.state]||"")},d.summary.state)),h("span",{class:"sp"}),orgButtons(id,d)),h("p",{class:"sub"},d.org.goal),orgTabs(id,tab));
+  const body=h("div",{id:"org-body"});root.append(head,body);
+  if(tab==="roles")rolesTab(id,d,tpl,body);
+  else if(tab==="settings")settingsTab(id,d,body);
+  else{
+    body.append(liveBody(id,d));
+    orgTimer=setInterval(async()=>{
+      if(!document.contains(body)){stopOrgPoll();return}
+      const a=document.activeElement;if(a&&body.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return;
+      try{const nd=await api(orgBase(id));body.replaceChildren(liveBody(id,nd));$("#org-state").replaceChildren(h("span",{class:"badge "+(STATE_CLS[nd.summary.state]||"")},nd.summary.state))}catch{}
+    },2500);
+  }
+  return root
+}
+function orgButtons(id,d){
+  const st=d.summary.state;
+  return h("div",{class:"row"},
+   h("button",{class:"pri",id:"btn-start",onclick:()=>startAgentDialog(id,d)},"Start agent"),
+   st==="active"?h("button",{onclick:()=>orgAction(id,"stop")},"Stop (no new agents)"):h("button",{onclick:()=>orgAction(id,"resume")},"Resume"),
+   h("button",{class:"danger",id:"btn-kill",title:"Deny every action now and stop all agents",onclick:()=>killDialog(id,d)},"■ Kill all"))
+}
+function killDialog(id,d){const ck=h("input",{type:"checkbox"});
+  modal("Kill switch",h("div",null,h("p",null,`This denies every action in “${d.org.name}” immediately, stops all running agents and expires pending approvals. Agents already stopped keep their git branches. You can resume the org afterwards.`),h("label",{class:"ck"},ck,"Yes, stop everything in this org now.")),
+   close=>[h("button",{onclick:close},"Cancel"),h("button",{class:"danger",onclick:async()=>{if(!ck.checked){toast("Tick the confirmation first.","warn");return}try{await orgAction(id,"kill",{confirm:true});close()}catch{}}},"Kill all agents")])}
+function startAgentDialog(id,d){
+  const role=h("select",null,d.org.roles.map(r=>h("option",{value:r.id},`${r.title||r.id} (${r.id})`)));
+  const task=h("textarea",{rows:4,placeholder:"What should this agent do? Be specific; it can only act within its role's permissions."});
+  const cap=h("input",{type:"number",step:"0.01",min:"0.01",value:String(d.startCapUsd)});const ck=h("input",{type:"checkbox"});
+  const real=()=>Math.round(Math.min(Number(cap.value)||0,d.startCapUsd)*1e4)/1e4;
+  modal("Start an agent",h("div",null,field("Role",role),field("Task",task),field("Spend cap for this agent (USD)",cap,`At most $${d.startCapUsd.toFixed(4)} (the per-agent limit, or what is left of the org budget).`),
+    h("div",{class:"note warn"},`This starts a real ${d.org.model} agent through your Claude CLI. It can spend up to the cap; the real cost is booked afterwards. The sandbox is a ${d.org.type==="engineering"?"git worktree":"copy / empty dir"} and every tool call is checked against the role's policy.`),
+    h("label",{class:"ck"},ck,"I approve spending up to this cap.")),
+   close=>[h("button",{onclick:close},"Cancel"),h("button",{class:"pri",id:"btn-start-go",onclick:async()=>{if(!ck.checked){toast("Tick the cost confirmation first.","warn");return}if(!task.value.trim()){toast("Describe the task.","warn");return}
+     try{await orgAction(id,"start",{role:role.value,task:task.value.trim(),maxBudgetUsd:real(),confirmCost:true,confirmedCapUsd:real()});close()}catch{}}},"Start agent")])}
+
+function liveBody(id,d){
+  const sp=d.spend,tot=d.org.budget.orgUsd,pa=Math.min(100,sp.actualUsd/tot*100),pr=Math.min(100-pa,sp.reservedUsd/tot*100);
+  const pending=d.approvals.filter(a=>a.status==="pending"),past=d.approvals.filter(a=>a.status!=="pending").reverse();
+  const running=d.agents.filter(a=>a.status==="running"||a.status==="starting").length;
+  return h("div",null,
+   h("div",{class:"grid g4"},
+    h("div",{class:"card stat"},h("div",{class:"v"},`${running} / ${d.agents.length}`),h("div",{class:"l"},"agents running / total")),
+    h("div",{class:"card stat"},h("div",{class:"v"},money(sp.actualUsd)),h("div",{class:"l"},`spent of $${tot} · ${money(sp.reservedUsd)} reserved`),h("div",{class:"bar",style:"margin-top:6px",title:"actual (solid) + reserved for running agents (light)"},h("i",{style:`width:${pa}%;display:inline-block`}),h("i",{style:`width:${pr}%;display:inline-block;opacity:.35`}))),
+    h("div",{class:"card stat"},h("div",{class:"v"},pending.length),h("div",{class:"l"},"pending approvals")),
+    h("div",{class:"card stat"},h("div",{class:"v"},`${d.tally.deny||0} deny`),h("div",{class:"l"},`${d.tally.allow||0} allow · ${d.tally["needs-approval"]||0} needs approval · ${d.tally.granted||0} granted`))),
+   d.summary.state!=="active"&&h("div",{class:"note "+(d.summary.state==="killed"?"bad":"warn")},d.summary.state==="killed"?"This org was killed: every tool call is denied until you resume it.":"This org is stopped: running agents finish, no new ones start."),
+   h("div",{class:"grid g2",style:"margin-top:14px"},agentsCard(id,d),approvalsCard(id,pending,past)),
+   feedCard(d),learningCard(id,d))
+}
+function agentsCard(id,d){
+  return h("div",{class:"card",id:"agents-card"},h("h2",null,"Agents"),d.agents.length?d.agents.slice().reverse().map(a=>h("details",{class:"ev",style:"border-bottom:1px solid var(--line);padding:8px 0",open:a.status==="running"||a.status==="starting"},
+    h("summary",null,h("b",null,a.id)," ",h("span",{class:"badge "+(AGENT_CLS[a.status]||"")},a.status)," ",h("span",{class:"mut"},`${a.role} · ${a.costUsd!=null?money(a.costUsd):"cap "+money(a.reservedUsd)}${a.turns!=null?" · "+a.turns+" turns":""}`)),
+    h("div",{class:"mut",style:"margin:4px 0"},"Task: "+a.task),a.sandbox.branch&&h("div",{class:"mono mut"},`${a.sandbox.mode}: branch ${a.sandbox.branch}`),
+    a.error&&h("div",{class:"note bad"},a.error),a.summary&&h("pre",null,a.summary),
+    a.feed.length>0&&h("div",{class:"mono mut"},a.feed.map(f=>h("div",null,(f.kind==="tool"?"⚙ ":"💬 ")+oneLine(f.text,160))))))
+   :h("div",{class:"empty"},"No agents yet. Press “Start agent”."))
+}
+function approvalsCard(id,pending,past){
+  return h("div",{class:"card",id:"approvals-card"},h("h2",null,"Approval queue"),
+   h("p",{class:"mut"},"Actions a role may only take with a human decision. The agent is told no; a human can approve one matching action for that role. Only you can decide: type your own name."),
+   pending.length?pending.map(a=>{
+     const by=h("input",{placeholder:"Your name","data-apr":a.id,value:orgUi.by});by.addEventListener("input",()=>{orgUi.by=by.value;localStorage.setItem("evk.by",by.value)});
+     const ck=h("input",{type:"checkbox"});ck.checked=!!orgUi.confirmed[a.id];ck.addEventListener("change",()=>{orgUi.confirmed[a.id]=ck.checked});
+     const go=(what)=>orgAction(id,what,{approval:a.id,by:by.value.trim(),confirm:ck.checked}).catch(()=>{});
+     return h("div",{class:"note warn",style:"background:var(--warnbg);color:var(--ink);border:1px solid var(--line)"},h("div",{class:"row"},h("b",null,a.id),h("span",{class:"badge b-warn"},a.approvalClass),h("span",{class:"mut"},`${a.role} / ${a.agent}`)),h("pre",null,a.resource),h("div",{class:"mut"},a.reason),
+       h("div",{class:"grid g2",style:"margin-top:6px"},by,h("label",{class:"ck",style:"margin:0"},ck,"I decide this myself")),h("div",{class:"row",style:"margin-top:8px"},h("button",{class:"pri sm",onclick:()=>go("approve")},"Approve once"),h("button",{class:"sm danger",onclick:()=>go("reject")},"Reject")))})
+   :h("div",{class:"empty",style:"padding:12px"},"Nothing waiting for you."),
+   past.length>0&&h("details",null,h("summary",{class:"mut"},`Decided (${past.length})`),past.slice(0,20).map(a=>h("div",{style:"padding:4px 0"},h("span",{class:"badge "+(a.status==="approved"||a.status==="consumed"?"b-ok":a.status==="rejected"?"b-bad":"")},a.status)," ",h("span",{class:"mono"},oneLine(a.resource,80))," ",h("span",{class:"mut"},a.resolvedBy?`by ${a.resolvedBy}`:"")))))
+}
+function feedCard(d){
+  return h("div",{class:"card",style:"margin-top:14px",id:"feed-card"},h("h2",null,"Allow / deny feed ",h("span",{class:"mut",style:"font-weight:400"},`(last ${d.audit.length} decisions, newest first)`)),
+   d.audit.length?h("div",{style:"overflow:auto;max-height:420px"},h("table",null,h("thead",null,h("tr",null,["Time","Agent","Tool","Decision","What","Why"].map(x=>h("th",null,x)))),h("tbody",null,d.audit.slice().reverse().map(r=>h("tr",null,h("td",{class:"mut"},new Date(r.ts).toLocaleTimeString()),h("td",null,r.agent),h("td",{class:"mono"},r.tool),h("td",null,h("span",{class:"badge "+(EFFECT_CLS[r.effect]||"")},r.effect)),h("td",{class:"mono"},oneLine(r.resource,70)),h("td",{class:"mut"},oneLine(r.reason,110)))))))
+   :h("div",{class:"empty"},"No decisions recorded yet."))
+}
+function learningCard(id,d){
+  const L=d.learning,roles=d.org.roles.map(r=>r.id);
+  return h("div",{class:"card",style:"margin-top:14px"},h("div",{class:"row"},h("h2",{style:"margin:0"},"What each role has learned"),h("span",{class:"sp"}),h("button",{class:"sm",onclick:()=>orgAction(id,"learn")},"Learn from this org's sessions")),
+   h("p",{class:"mut"},"Lessons and skills are tagged with this org and role. They never appear in project-level learning and are only installed into this role's sandboxes. Export needs an explicit --org."),
+   h("table",null,h("thead",null,h("tr",null,["Role","Lessons","Skills"].map(x=>h("th",null,x)))),h("tbody",null,roles.map(r=>{const ls=L.lessons.filter(x=>x.role===r),ss=L.skills.filter(x=>x.role===r);
+     return h("tr",null,h("td",null,h("b",null,r)),h("td",null,ls.length?ls.map(x=>h("div",null,oneLine(x.title,90)," ",h("span",{class:"badge "+life(x.status)},x.status))):h("span",{class:"mut"},"none")),h("td",null,ss.length?ss.map(x=>h("div",{class:"mono"},x.name," ",h("span",{class:"badge "+life(x.status)},x.status))):h("span",{class:"mut"},"none")))}))))
+}
+
+/* ── roles & permissions ── */
+function toolOn(p,t){const m=x=>x==="*"||x===t||(x.endsWith("*")&&t.startsWith(x.slice(0,-1)));return p.tools.allow.some(m)&&!p.tools.deny.some(m)}
+function allTools(org){const s=new Set(ORG_TOOLS);for(const c of org.scope.connectors)s.add(`mcp__${c}__*`);for(const r of org.roles)for(const t of r.policy.tools.allow)if(t.startsWith("mcp__"))s.add(t);return[...s]}
+async function saveRole(id,role,rerender){try{const r=await api(`${orgBase(id)}/roles`,{body:{role}});rerender(r.detail);for(const w of r.warnings)toast(`${w.role||role.id}: ${w.message}`,"warn");return r.detail}catch(e){toast(e.message,"bad");throw e}}
+function rolesTab(id,d0,tpl,body){
+  let d=d0,adv=d.org.roles[0].id;
+  const draw=(nd)=>{if(nd)d=nd;if(!d.org.roles.some(r=>r.id===adv))adv=d.org.roles[0].id;body.replaceChildren(grid(),advanced(),addRole())};
+  const toggleTool=(r,t,on)=>{const p=structuredClone(r.policy);
+    if(on){p.tools.deny=p.tools.deny.filter(x=>x!==t);if(!toolOn(p,t))p.tools.allow.push(t)}
+    else{if(p.tools.allow.includes("*")){p.tools.allow=allTools(d.org).filter(x=>!x.endsWith("*")||x.startsWith("mcp__"))}p.tools.allow=p.tools.allow.filter(x=>x!==t);if(toolOn(p,t))p.tools.deny.push(t)}
+    saveRole(id,{...r,policy:p},draw).catch(()=>draw())};
+  const toggleAppr=(r,c,on)=>{const p=structuredClone(r.policy);p.approval=on?[...new Set([...p.approval,c])]:p.approval.filter(x=>x!==c);saveRole(id,{...r,policy:p},draw).catch(()=>draw())};
+  const cell=(checked,fn,disabled,title,key)=>{const c=h("input",{type:"checkbox",style:"width:auto",title,"data-cell":key,disabled});c.checked=checked;c.addEventListener("change",()=>fn(c.checked));return h("td",{style:"text-align:center"},c)};
+  function grid(){const tools=allTools(d.org),narrow=d.org.scope.tools;
+    return h("div",{class:"card",style:"overflow:auto"},h("h2",null,"Permissions grid"),h("p",{class:"mut"},"Tick what a role may do. Everything unticked is denied (default deny). Changes are saved at once and take effect on the agent's very next tool call. Org scope can only narrow a role, never widen it."),
+     narrow.length>0&&h("div",{class:"note warn"},"Org scope limits tools to: "+narrow.join(", ")+". Other tools stay denied regardless of this grid."),
+     h("table",null,h("thead",null,h("tr",null,h("th",null,"Permission"),d.org.roles.map(r=>h("th",{style:"text-align:center"},r.title||r.id,h("div",{class:"mono mut",style:"text-transform:none"},r.id))))),
+      h("tbody",null,h("tr",null,h("th",{colspan:d.org.roles.length+1},"Tools (allow)")),
+       tools.map(t=>h("tr",null,h("td",{class:"mono"},t),d.org.roles.map(r=>cell(toolOn(r.policy,t),on=>toggleTool(r,t,on),narrow.length>0&&!narrow.includes(t)&&!t.startsWith("mcp__"),narrow.length&&!narrow.includes(t)?"narrowed by org scope":"",`${r.id}:${t}`)))),
+       h("tr",null,h("th",{colspan:d.org.roles.length+1},"Needs human approval before it runs")),
+       d.summary&&["push","deploy","send","delete","publish","install"].map(c=>h("tr",null,h("td",null,APPROVAL_LABEL[c]," ",h("span",{class:"mono mut"},c)),d.org.roles.map(r=>cell(r.policy.approval.includes(c),on=>toggleAppr(r,c,on),false,"",`${r.id}:approval:${c}`)))),
+       h("tr",null,h("th",{colspan:d.org.roles.length+1},"Summary (edit under Advanced)")),
+       h("tr",null,h("td",null,"May write"),d.org.roles.map(r=>h("td",{class:"mono mut",style:"font-size:11.5px"},oneLine(r.policy.files.write.allow.join(", ")||"nowhere",60)))),
+       h("tr",null,h("td",null,"Shell patterns"),d.org.roles.map(r=>h("td",{class:"mono mut",style:"font-size:11.5px"},r.policy.shell.allow.length?r.policy.shell.allow.length+" allowed":"no shell"))),
+       h("tr",null,h("td",null,"Network"),d.org.roles.map(r=>h("td",{class:"mono mut",style:"font-size:11.5px"},oneLine(r.policy.network.allow.join(", ")||"none",40)))))),
+     d.lint.length>0&&h("div",{class:"note warn",style:"margin-top:10px"},h("b",null,"Policy warnings"),d.lint.map(w=>h("div",null,`${w.role}: ${w.message}`))))}
+  function advanced(){
+    const r=d.org.roles.find(x=>x.id===adv),p=r.policy;
+    const sel=h("select",{id:"adv-role",style:"width:auto"},d.org.roles.map(x=>h("option",{value:x.id,selected:x.id===adv},x.title||x.id)));sel.addEventListener("change",()=>{adv=sel.value;draw()});
+    const ta=(label,arr,hint)=>{const t=h("textarea",{rows:4,class:"mono",value:arr.join("\n")});return[field(label,t,hint),t]};
+    const [fRA,tRA]=ta("Read: allow (globs)",p.files.read.allow,"Paths relative to the sandbox");const [fRD,tRD]=ta("Read: deny",p.files.read.deny);
+    const [fWA,tWA]=ta("Write: allow",p.files.write.allow);const [fWD,tWD]=ta("Write: deny",p.files.write.deny);
+    const [fSA,tSA]=ta("Shell: allow (patterns, * = any text)",p.shell.allow,"Matched against each parsed simple command. Chaining, subshells and dynamic words are checked separately.");const [fSD,tSD]=ta("Shell: deny",p.shell.deny);
+    const [fNA,tNA]=ta("Network: allow hosts",p.network.allow);const [fKA,tKA]=ta("Secrets: allow (paths / env names)",p.secrets.allow,"Default none. Granting a secret is almost never right for an agent.");
+    const title=h("input",{value:r.title||""}),desc=h("input",{value:r.description||""});
+    return h("div",{class:"card",style:"margin-top:14px"},h("div",{class:"row"},h("h2",{style:"margin:0"},"Advanced: globs & patterns"),sel),
+     h("div",{class:"grid g2",style:"margin-top:8px"},field("Title",title),field("Description",desc)),
+     h("div",{class:"grid g2"},fRA,fRD,fWA,fWD,fSA,fSD,fNA,fKA),
+     h("div",{class:"row",style:"margin-top:10px"},h("button",{class:"pri",id:"adv-save",onclick:()=>{const np=structuredClone(p);np.files.read={allow:lines(tRA.value),deny:lines(tRD.value)};np.files.write={allow:lines(tWA.value),deny:lines(tWD.value)};np.shell={allow:lines(tSA.value),deny:lines(tSD.value)};np.network={allow:lines(tNA.value),deny:p.network.deny};np.secrets={allow:lines(tKA.value),deny:p.secrets.deny};
+       saveRole(id,{...r,title:title.value.trim()||undefined,description:desc.value.trim()||undefined,policy:np},draw).then(()=>toast("Role saved","ok")).catch(()=>{})}},"Save role"),
+      h("button",{class:"danger",onclick:async()=>{if(!confirm(`Remove role ${r.id}? Agents already running under it are not affected until their next tool call, which will be denied.`))return;try{const x=await api(`${orgBase(id)}/roles/remove`,{body:{id:r.id}});draw(x.detail)}catch(e){toast(e.message,"bad")}}},"Remove role"),h("span",{class:"mut"},"The tool matrix and approval boxes above are part of this same role.")))}
+  function addRole(){
+    const t=h("select",null,tpl.templates.map(x=>h("option",{value:x.id},`${x.title} (${x.id})`))),rid=h("input",{placeholder:"role id (default: template id)"});
+    return h("div",{class:"card",style:"margin-top:14px"},h("h2",null,"Add a role from a template"),h("div",{class:"row"},t,rid,h("button",{onclick:async()=>{
+      const tx=tpl.templates.find(x=>x.id===t.value);const role={id:(rid.value.trim()||tx.id),title:tx.title,description:tx.description.slice(0,600),template:tx.id,policy:tx.policy};
+      try{await saveRole(id,role,draw);toast("Role added","ok")}catch{}}},"Add role")))}
+  draw()
+}
+function settingsTab(id,d,body){
+  const o=d.org,f={name:h("input",{value:o.name}),goal:h("textarea",{rows:3,value:o.goal}),model:h("input",{value:o.model}),orgUsd:h("input",{type:"number",step:"0.05",value:String(o.budget.orgUsd)}),agentUsd:h("input",{type:"number",step:"0.05",value:String(o.budget.agentUsd)}),maxTurns:h("input",{type:"number",value:String(o.budget.maxTurns)}),
+   paths:h("textarea",{rows:2,value:o.scope.paths.join("\n")}),tools:h("textarea",{rows:2,value:o.scope.tools.join("\n")}),connectors:h("textarea",{rows:2,value:o.scope.connectors.join("\n")}),network:h("textarea",{rows:2,value:o.scope.network.join("\n")}),repos:h("textarea",{rows:2,value:o.scope.repos.join("\n")})};
+  body.append(h("div",{class:"card"},h("h2",null,"Org settings"),h("div",{class:"grid g2"},field("Name",f.name),field("Model alias",f.model),field("Goal",f.goal),h("div",null),
+    field("Org budget (USD)",f.orgUsd),field("Per-agent budget (USD)",f.agentUsd),field("Max turns",f.maxTurns),h("div",null),
+    field("Repositories",f.repos),field("Modify paths (globs)",f.paths),field("Tools (org-wide limit)",f.tools),field("Connectors",f.connectors),field("Network allowlist",f.network)),
+   h("div",{class:"row",style:"margin-top:12px"},h("button",{class:"pri",id:"settings-save",onclick:async()=>{try{await api(`${orgBase(id)}/settings`,{body:{name:f.name.value.trim(),goal:f.goal.value.trim(),model:f.model.value.trim(),budget:{orgUsd:Number(f.orgUsd.value),agentUsd:Number(f.agentUsd.value),maxTurns:Number(f.maxTurns.value)},scope:{repos:lines(f.repos.value),paths:lines(f.paths.value),tools:csv(f.tools.value),connectors:csv(f.connectors.value),network:csv(f.network.value)}}});toast("Saved","ok");route(true)}catch(e){toast(e.message,"bad")}}},"Save settings"),h("span",{class:"mut"},"The source of truth is .agentlearn/orgs/"+id+"/org.yaml; this form writes the same file."))));
+}
 
 async function boot(){const want=new URLSearchParams(location.search).get("project");await loadProjects();
   if(want){const hit=state.projects.find(p=>p.id===want||p.root===want);if(hit){state.pid=hit.id;localStorage.setItem("evk.pid",hit.id);await loadProjects()}}
