@@ -1,0 +1,12 @@
+# Real A/B evaluation started from the UI's 'Run A/B evaluation' action (2026-10-27, Asia/Calcutta)
+# project: copy of demo-run2 ledger; suite: bundled example suite-owner.json; 1 trial per task per arm; model alias haiku
+# UI cost estimate shown before confirm: $0.11 (10 runs). Measured by the CLI: mean cost $0.0036 (baseline) / $0.0041 (treatment) per run => $0.033 total across the 10 trials (see bottom).
+# Verdict HOLD is expected: gate requires >= 6 completed trials in the smaller arm. Nothing was promoted, reviewed or trusted.
+
+evaluation evl_01m5y6svysmqpx7zm7yn5bfabs runner=real:claude-code-cli/haiku
+  suite acme-ledger-owner-header-v1, 1 trial(s) per task per arm
+  baseline  pass 0/3  mean turns 8.3  mean cost $0.0036
+  treatment pass 3/3  mean turns 10.3  mean cost $0.0041  skill consulted 3/3
+  guard     baseline 2/2  treatment 2/2
+  VERDICT: HOLD  (only 3 completed trials in the smaller arm (< 6))
+total trial cost: $0.0331
