@@ -1,0 +1,358 @@
+import { fileURLToPath } from "node:url";
+import {
+  DEFAULT_TEMPLATES,
+  OrgError,
+  assertHumanName,
+  createOrg,
+  deleteOrg,
+  dockerStatus,
+  guardDecision,
+  killOrg,
+  learnOrg,
+  listAgents,
+  listApprovals,
+  listOrgs,
+  loadOrg,
+  readAudit,
+  removeSandbox,
+  resolveApproval,
+  resumeOrg,
+  spendOf,
+  startAgent,
+  stopOrg,
+  summarizeOrg,
+  superviseAgent,
+  validateOrg,
+  type ApprovalStatus,
+  type CliRef,
+} from "@evolvekit/org";
+import { ORG_TYPES, ROLE_TEMPLATES, type OrgType } from "@evolvekit/policy";
+import type { IO } from "./main.js";
+import type { Values } from "./commands.js";
+
+const str = (v: Values[string]): string | undefined => (typeof v === "string" ? v : undefined);
+const list = (v: Values[string]): string[] | undefined =>
+  str(v) !== undefined
+    ? str(v)!
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean)
+    : undefined;
+const numOpt = (v: Values[string], name: string): number | undefined => {
+  if (str(v) === undefined) return undefined;
+  const n = Number(str(v));
+  if (!Number.isFinite(n) || n <= 0) throw new OrgError(`--${name} must be a positive number`);
+  return n;
+};
+
+export interface OrgCtx {
+  positionals: string[];
+  values: Values;
+  io: IO;
+  root: () => string;
+}
+
+const USAGE = `Usage: evolve org <command>
+  templates [--type T]                     list role templates (25 from agent-org plus marketing roles)
+  create <name> --type engineering|marketing|testing|custom [--goal TEXT] [--id ID] [--roles a,b,c]
+         [--budget-org USD] [--budget-agent USD] [--network host,host] [--sandbox auto|worktree|copy|empty]
+  list | show <id> | validate <id> | agents <id> | audit <id> [--effect deny|needs-approval|allow] [--limit N]
+  start <id> --role ROLE --task TEXT [--wait] [--model M] [--max-budget-usd N]
+  stop <id>                                no new agents; running agents finish
+  kill <id>                                kill switch: deny every action now and stop all agents
+  resume <id>                              clear stop/kill flags
+  approvals <id> [--status pending]        the human approval queue
+  approve|reject <id> <approval> --by NAME [--note TEXT]
+  learn <id> [--role R]                    reflect and forge from this org's sessions only
+  clean <id> [--agent A]                   remove sandboxes (branches are kept) | delete <id> removes the org
+  doctor                                   docker / claude availability for sandboxes`;
+
+const money = (n: number) => `$${n.toFixed(4)}`;
+
+export async function orgCommand(ctx: OrgCtx): Promise<number> {
+  const { io, values } = ctx;
+  const [sub, ...rest] = ctx.positionals;
+  const json = values["json"] === true;
+  const out = io.out;
+  const need = (i: number, what: string): string => {
+    const v = rest[i];
+    if (!v) throw new OrgError(`Missing ${what}.\n\n${USAGE}`);
+    return v;
+  };
+  const cli = (): CliRef => ({
+    node: process.execPath,
+    bin: io.binPath ?? fileURLToPath(new URL("./bin.js", import.meta.url)),
+  });
+  switch (sub) {
+    case undefined:
+    case "help":
+      out(USAGE);
+      return 0;
+    case "templates": {
+      const type = str(values["type"]);
+      const ts = ROLE_TEMPLATES.filter((t) => !type || t.types.includes(type as OrgType));
+      if (json) out(JSON.stringify(ts));
+      else {
+        for (const t of ts) out(`${t.id.padEnd(28)} ${t.archetype.padEnd(12)} ${t.title}`);
+        out(`\nDefaults per type: ${ORG_TYPES.map((x) => `${x}=[${DEFAULT_TEMPLATES[x].join(", ")}]`).join("  ")}`);
+      }
+      return 0;
+    }
+    case "guard": {
+      // PreToolUse hook: exit 2 blocks. Anything unexpected must also block (fail closed).
+      let raw: string;
+      try {
+        raw = await (io.stdin ?? readAll)();
+      } catch {
+        io.err("EvolveKit policy denied this action: could not read the hook payload (failing closed)");
+        return 2;
+      }
+      const r = await guardDecision(raw, process.env);
+      if (r.message) io.err(r.message);
+      return r.exit;
+    }
+    case "_worker": {
+      const root = ctx.root();
+      const rec = await superviseAgent(root, need(0, "org"), need(1, "agent"));
+      return rec.status === "failed" ? 1 : 0;
+    }
+    case "doctor": {
+      const d = dockerStatus();
+      const claude = (await import("node:child_process")).spawnSync("claude", ["--version"], {
+        encoding: "utf8",
+        timeout: 15_000,
+      });
+      const info = {
+        docker: d,
+        claude: { available: claude.status === 0, detail: claude.status === 0 ? claude.stdout.trim() : "not found" },
+        sandboxes: {
+          worktree: "available (needs git)",
+          copy: "available",
+          empty: "available",
+          container: d.available
+            ? "docker present, but container mode is not implemented yet"
+            : `unavailable: ${d.detail}`,
+        },
+      };
+      if (json) out(JSON.stringify(info));
+      else {
+        out(`docker:  ${d.available ? "yes" : "no"} (${d.detail})`);
+        out(`claude:  ${info.claude.available ? "yes" : "no"} (${info.claude.detail})`);
+        for (const [k, v] of Object.entries(info.sandboxes)) out(`sandbox ${k.padEnd(10)} ${v}`);
+      }
+      return 0;
+    }
+    default:
+      break;
+  }
+
+  const root = ctx.root();
+  switch (sub) {
+    case "create": {
+      const name = need(0, "name");
+      const type = str(values["type"]);
+      if (!type || !(ORG_TYPES as readonly string[]).includes(type))
+        throw new OrgError(`--type must be one of ${ORG_TYPES.join(", ")}`);
+      const bo = numOpt(values["budget-org"], "budget-org");
+      const ba = numOpt(values["budget-agent"], "budget-agent");
+      const net = list(values["network"]);
+      const sandbox = str(values["sandbox"]);
+      const roles = list(values["roles"]);
+      const org = createOrg(root, {
+        name,
+        goal: str(values["goal"]) ?? name,
+        type: type as OrgType,
+        ...(str(values["id"]) ? { id: str(values["id"])! } : {}),
+        ...(roles ? { templates: roles } : {}),
+        ...(bo || ba ? { budget: { ...(bo ? { orgUsd: bo } : {}), ...(ba ? { agentUsd: ba } : {}) } } : {}),
+        ...(net ? { scope: { network: net } } : {}),
+        ...(sandbox ? { sandbox: { mode: sandbox as "auto" } } : {}),
+        ...(str(values["model"]) ? { model: str(values["model"])! } : {}),
+      });
+      out(
+        `Created org ${org.id} (${org.type}) with roles: ${org.roles.map((r) => r.id).join(", ")}\n  .agentlearn/orgs/${org.id}/org.yaml`,
+      );
+      return 0;
+    }
+    case "list": {
+      const os = listOrgs(root);
+      if (json) out(JSON.stringify(os));
+      else if (!os.length) out("No orgs yet. Create one: evolve org create <name> --type engineering");
+      for (const o of os)
+        out(
+          `${o.id.padEnd(24)} ${o.type.padEnd(12)} ${o.state.padEnd(8)} roles=${o.roles} agents=${o.agents.running}/${o.agents.total} spend=${money(o.spend.actualUsd)}/$${o.spend.orgUsd} pending=${o.pendingApprovals}`,
+        );
+      return 0;
+    }
+    case "show": {
+      const id = need(0, "org id");
+      const org = loadOrg(root, id);
+      const s = summarizeOrg(root, id);
+      if (json) {
+        out(JSON.stringify({ summary: s, org }));
+        return 0;
+      }
+      out(
+        `${org.name} (${org.id})  type=${org.type}  state=${s.state}  model=${org.model}  sandbox=${org.sandbox.mode}`,
+      );
+      out(`goal: ${org.goal}`);
+      out(
+        `budget: org $${org.budget.orgUsd}, per agent $${org.budget.agentUsd}, max turns ${org.budget.maxTurns}; spent ${money(s.spend.actualUsd)}, reserved ${money(s.spend.reservedUsd)}`,
+      );
+      out(
+        `scope: repos=${org.scope.repos.join(",")} tools=${org.scope.tools.join(",") || "(any the role allows)"} connectors=${org.scope.connectors.join(",") || "-"} network=${org.scope.network.join(",") || "(none)"}`,
+      );
+      for (const r of org.roles)
+        out(
+          `role ${r.id.padEnd(26)} tools=${r.policy.tools.allow.join(",") || "-"} write=${r.policy.files.write.allow.join(",") || "-"} approval=${r.policy.approval.join(",") || "-"}`,
+        );
+      for (const a of listAgents(root, id))
+        out(
+          `agent ${a.id.padEnd(24)} ${a.status.padEnd(8)} ${a.costUsd !== undefined ? money(a.costUsd) : "-"}  ${a.task.slice(0, 60)}`,
+        );
+      return 0;
+    }
+    case "validate": {
+      const v = validateOrg(root, need(0, "org id"));
+      if (json) out(JSON.stringify({ ok: v.ok, errors: v.errors, warnings: v.warnings }));
+      else {
+        for (const e of v.errors) out(`✗ ${e}`);
+        for (const w of v.warnings) out(`! [${w.role}] ${w.message}`);
+        out(v.ok ? `✓ valid${v.warnings.length ? ` (${v.warnings.length} warning(s))` : ""}` : "✗ invalid");
+      }
+      return v.ok ? 0 : 1;
+    }
+    case "agents": {
+      const as = listAgents(root, need(0, "org id"));
+      if (json) out(JSON.stringify(as));
+      else
+        for (const a of as)
+          out(
+            `${a.id.padEnd(24)} ${a.role.padEnd(22)} ${a.status.padEnd(8)} ${a.costUsd !== undefined ? money(a.costUsd) : "-"}  ${a.sandbox.mode}  ${a.sandbox.dir}`,
+          );
+      return 0;
+    }
+    case "audit": {
+      const rows = readAudit(root, need(0, "org id"), {
+        limit: Number(str(values["limit"]) ?? 50),
+        ...(str(values["effect"]) ? { effect: str(values["effect"])! } : {}),
+        ...(str(values["agent"]) ? { agent: str(values["agent"])! } : {}),
+      });
+      if (json) out(rows.map((r) => JSON.stringify(r)).join("\n"));
+      else
+        for (const r of rows)
+          out(
+            `${r.ts.slice(11, 19)} ${r.effect.padEnd(14)} ${r.agent.padEnd(18)} ${r.tool.padEnd(10)} ${r.resource.slice(0, 70)}  — ${r.reason.slice(0, 90)}`,
+          );
+      return 0;
+    }
+    case "start": {
+      const id = need(0, "org id");
+      const role = str(values["role"]);
+      const task = str(values["task"]);
+      if (!role || !task) throw new OrgError('Usage: evolve org start <id> --role ROLE --task "…" [--wait]');
+      const model = str(values["model"]);
+      const budget = numOpt(values["max-budget-usd"], "max-budget-usd");
+      const rec = await startAgent(root, id, {
+        role,
+        task,
+        cli: cli(),
+        wait: values["wait"] === true,
+        ...(model ? { model } : {}),
+        ...(budget ? { maxBudgetUsd: budget } : {}),
+      });
+      if (json) out(JSON.stringify(rec));
+      else
+        out(
+          values["wait"] === true
+            ? `agent ${rec.id} ${rec.status}  cost ${money(rec.costUsd ?? 0)}  turns ${rec.turns ?? "?"}\n${rec.summary ?? ""}`
+            : `Started agent ${rec.id} (role ${rec.role}, cap ${money(rec.reservedUsd)}, sandbox ${rec.sandbox.mode}).\nWatch: evolve org audit ${id}   Kill: evolve org kill ${id}`,
+        );
+      return 0;
+    }
+    case "stop":
+    case "resume":
+    case "kill": {
+      const id = need(0, "org id");
+      if (sub === "stop") {
+        stopOrg(root, id, str(values["by"]) ?? "cli");
+        out(`Org ${id} stopped: running agents finish, no new agents. Undo: evolve org resume ${id}`);
+      } else if (sub === "resume") {
+        resumeOrg(root, id);
+        out(`Org ${id} resumed.`);
+      } else {
+        const r = killOrg(root, id, str(values["by"]) ?? "cli");
+        out(
+          `Org ${id} KILLED: every action is denied; stopped ${r.killed.length} agent(s)${r.killed.length ? ` (${r.killed.join(", ")})` : ""}; expired ${r.expiredApprovals} pending approval(s).\nUndo: evolve org resume ${id}`,
+        );
+      }
+      return 0;
+    }
+    case "approvals": {
+      const st = str(values["status"]) as ApprovalStatus | undefined;
+      const as = listApprovals(root, need(0, "org id"), st);
+      if (json) out(JSON.stringify(as));
+      else if (!as.length) out("No approvals.");
+      for (const a of as)
+        out(
+          `${a.id}  ${a.status.padEnd(9)} ${a.approvalClass.padEnd(8)} ${a.agent}  ${a.tool}: ${a.resource.slice(0, 80)}${a.resolvedBy ? `  (by ${a.resolvedBy})` : ""}`,
+        );
+      return 0;
+    }
+    case "approve":
+    case "reject": {
+      const id = need(0, "org id");
+      const aid = need(1, "approval id");
+      const by = assertHumanName(str(values["by"]));
+      const a = resolveApproval(root, id, aid, sub, by, str(values["note"]));
+      out(
+        `${a.id}: ${a.status} by ${by}${sub === "approve" ? "\nThe next matching action by this role will be allowed once." : ""}`,
+      );
+      return 0;
+    }
+    case "learn": {
+      const r = await learnOrg(root, need(0, "org id"), str(values["role"]));
+      if (json) out(JSON.stringify(r));
+      else {
+        out(
+          `org learning: ${r.sessions} session(s), ${r.events} event(s) → ${r.lessonsTotal} lesson(s) (${r.lessonsCreated} new)`,
+        );
+        for (const e of r.skills) out(`  ${e.action.padEnd(16)} ${e.name}`);
+        out(
+          "Artifacts are tagged with this org and never reach project-level reflect, forge, reuse or export (except `export --org`).",
+        );
+      }
+      return 0;
+    }
+    case "clean": {
+      const id = need(0, "org id");
+      const org = loadOrg(root, id);
+      const only = str(values["agent"]);
+      const targets = listAgents(root, id).filter(
+        (a) => (!only || a.id === only) && a.status !== "running" && a.status !== "starting",
+      );
+      for (const a of targets) removeSandbox(root, org, a.id);
+      out(`Removed ${targets.length} sandbox(es). Branches evolvekit/org/${id}/* are kept for review.`);
+      return 0;
+    }
+    case "delete": {
+      deleteOrg(root, need(0, "org id"));
+      out("Org deleted (its sandboxes and audit log are gone; git branches were not touched).");
+      return 0;
+    }
+    case "spend": {
+      out(JSON.stringify(spendOf(root, need(0, "org id"))));
+      return 0;
+    }
+    default:
+      throw new OrgError(`Unknown org command "${sub}".\n\n${USAGE}`);
+  }
+}
+
+async function readAll(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const c of process.stdin) chunks.push(c as Buffer);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+export { OrgError };

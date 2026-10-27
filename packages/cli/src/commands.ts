@@ -247,7 +247,7 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
           throw new CommandError("--audience must be self, team or public");
         const store = Store.open(ctx.root());
         try {
-          const r = exportBundle(store, { audience: aud });
+          const r = exportBundle(store, { audience: aud, ...(str(values["org"]) ? { org: str(values["org"])! } : {}) });
           const file = resolve(ctx.cwd, str(values["out"]) ?? `${store.manifest.project.name}.agentlearn.json`);
           writeBundle(file, r.bundle);
           out(`Exported ${r.lessons} lesson(s), ${r.skills} skill(s) for audience "${aud}" → ${file}`);

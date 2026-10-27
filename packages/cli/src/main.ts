@@ -33,6 +33,8 @@ import { reflect, refineWithModel, verifyCorrections } from "@evolvekit/reflex";
 import { createProvider } from "@evolvekit/providers";
 import { buildInjection, sessionStartOutput } from "@evolvekit/reuse";
 import { learnCommand } from "./commands.js";
+import { OrgError, orgCommand } from "./org.js";
+import { projectEvents } from "@evolvekit/org";
 
 export const VERSION = "0.1.0";
 
@@ -70,6 +72,8 @@ Usage: evolve <command> [options]
   share <id|skill> --privacy private|team|public
   export [--audience self|team|public] [--out F]   write a .agentlearn bundle
   import <bundle> [--from NAME] [--dry-run]        import as untrusted candidates
+  org <command>            governed agent orgs: roles as default-deny policies, sandboxes, budgets, approvals
+                           (templates|create|list|show|validate|start|stop|kill|resume|approvals|approve|reject|audit|learn|doctor)
   ui [--port 8770] [--project DIR]...   local web dashboard on 127.0.0.1 (auto-detects .agentlearn from here)
   reindex                  rebuild SQLite index from JSONL
   hook claude|codex        (internal) read one hook payload from stdin
@@ -128,7 +132,10 @@ async function hookHost(
     const raw = await (io.stdin ?? readStdin)();
     const payload: unknown = JSON.parse(raw);
     if (!isPayload(payload)) return 0;
-    root = findRoot(payload.cwd ?? io.cwd);
+    // Org agents run in a sandbox below .agentlearn/; the runner names the project root explicitly.
+    const pinned = process.env["EVOLVEKIT_ROOT"];
+    root =
+      pinned && existsSync(join(pinned, AGENTLEARN_DIR, "manifest.json")) ? pinned : findRoot(payload.cwd ?? io.cwd);
     if (!root) return 0;
     const obs = map(payload as never);
     if (!obs) return 0;
@@ -188,6 +195,21 @@ export async function main(argv: string[], io: IO): Promise<number> {
       verify: { type: "boolean" },
       port: { type: "string" },
       project: { type: "string", multiple: true },
+      org: { type: "string" },
+      type: { type: "string" },
+      goal: { type: "string" },
+      id: { type: "string" },
+      roles: { type: "string" },
+      role: { type: "string" },
+      task: { type: "string" },
+      agent: { type: "string" },
+      status: { type: "string" },
+      effect: { type: "string" },
+      network: { type: "string" },
+      sandbox: { type: "string" },
+      "budget-org": { type: "string" },
+      "budget-agent": { type: "string" },
+      wait: { type: "boolean" },
     },
   });
   const json = values.json === true;
@@ -308,7 +330,8 @@ export async function main(argv: string[], io: IO): Promise<number> {
       case "reflect": {
         const s = Store.open(requireRoot(io));
         try {
-          const r = reflect(s.allEvents());
+          const evs = projectEvents(requireRoot(io), s);
+          const r = reflect(evs); // org sessions are excluded: org learning stays in the org
           let lessons = r.lessons;
           const pname = typeof values.provider === "string" ? values.provider : undefined;
           if (pname || values.verify === true) {
@@ -332,7 +355,7 @@ export async function main(argv: string[], io: IO): Promise<number> {
           if (json) io.out(JSON.stringify({ ...r.byHeuristic, created, total: lessons.length }));
           else
             io.out(
-              `Reflected over ${s.counts().events} events: ${lessons.length} candidate lesson(s), ${created} new.\n` +
+              `Reflected over ${evs.length} events: ${lessons.length} candidate lesson(s), ${created} new.\n` +
                 Object.entries(r.byHeuristic)
                   .map(([k, v]) => `  ${k}: ${v}`)
                   .join("\n"),
@@ -364,6 +387,13 @@ export async function main(argv: string[], io: IO): Promise<number> {
         io.out(`Rebuilt index from JSONL: ${n} events.`);
         return 0;
       }
+      case "org":
+        try {
+          return await orgCommand({ positionals, values, io, root: () => requireRoot(io) });
+        } catch (e) {
+          if (e instanceof OrgError) throw new UsageError(e.message);
+          throw e;
+        }
       case "ui": {
         const portArg = typeof values.port === "string" ? Number(values.port) : 8770;
         if (!Number.isInteger(portArg) || portArg < 0 || portArg > 65535)

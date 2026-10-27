@@ -21,23 +21,27 @@ version: 1
 id: payments-eng
 name: Payments eng
 goal: Fix the discount bug
-type: engineering            # engineering | marketing | testing | custom
+type: engineering # engineering | marketing | testing | custom
 scope:
-  repos: ["."]               # sandbox sources (relative to the project)
-  paths: ["src/**", "test/**", "README.md"]   # optional extra narrowing of file access
-  tools: []                  # optional: only these tools, intersected with each role
-  connectors: []             # MCP servers allowed (mcp__<name>__*)
-  network: []                # hosts allowed for WebFetch etc.
+  repos: ["."] # sandbox sources (relative to the project)
+  paths: ["src/**", "test/**", "README.md"] # optional extra narrowing of file access
+  tools: [] # optional: only these tools, intersected with each role
+  connectors: [] # MCP servers allowed (mcp__<name>__*)
+  network: [] # hosts allowed for WebFetch etc.
 budget: { orgUsd: 2, agentUsd: 0.5, maxTurns: 12 }
 roles:
   - id: backend-engineer
     template: backend-engineer
     policy:
-      tools:    { allow: [Read, Grep, Glob, Edit, Write, Bash], deny: [] }
-      files:    { read: { allow: ["**"], deny: [".env*", "**/.ssh/**"] }, write: { allow: ["src/**", "test/**"], deny: [".git/**", ".claude/**", ".agentlearn/**"] } }
-      shell:    { allow: ["npm test*", "git status", "git diff*"], deny: ["curl*", "node -e*"] }
-      secrets:  { allow: [], deny: ["*"] }
-      network:  { allow: [], deny: [] }
+      tools: { allow: [Read, Grep, Glob, Edit, Write, Bash], deny: [] }
+      files:
+        {
+          read: { allow: ["**"], deny: [".env*", "**/.ssh/**"] },
+          write: { allow: ["src/**", "test/**"], deny: [".git/**", ".claude/**", ".agentlearn/**"] },
+        }
+      shell: { allow: ["npm test*", "git status", "git diff*"], deny: ["curl*", "node -e*"] }
+      secrets: { allow: [], deny: ["*"] }
+      network: { allow: [], deny: [] }
       approval: [push, deploy, send, delete, publish, install]
 ```
 
@@ -54,12 +58,12 @@ roles:
 
 ## Sandboxes
 
-| type | sandbox | notes |
-|---|---|---|
-| engineering | `git worktree` on `evolvekit/org/<id>/<agent>` | read-denied files pruned |
-| testing | throwaway copy of the repo | read-denied files not copied |
-| marketing | empty working dir, **no shell/file tools** | connectors only |
-| custom | choose one of the above | |
+| type        | sandbox                                        | notes                        |
+| ----------- | ---------------------------------------------- | ---------------------------- |
+| engineering | `git worktree` on `evolvekit/org/<id>/<agent>` | read-denied files pruned     |
+| testing     | throwaway copy of the repo                     | read-denied files not copied |
+| marketing   | empty working dir, **no shell/file tools**     | connectors only              |
+| custom      | choose one of the above                        |                              |
 
 Container mode needs `docker`. If it is not installed, `evolve org doctor` says so and starting with `sandbox.mode: container` fails with that message. It is not emulated.
 
