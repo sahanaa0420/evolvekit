@@ -43,11 +43,15 @@ export class ProjectSet {
     cwd: string | undefined,
     private readonly file: string = registryPath(),
   ) {
-    for (const p of flagRoots) this.flags.set(this.normalise(p), "flag");
+    // The project you are standing in comes first (it is what the picker selects by default).
     if (cwd) {
       // A cwd that is inside an initialised project selects that project; otherwise the cwd itself is offered for onboarding.
       const found = findRoot(cwd);
       this.flags.set(found ?? resolve(cwd), "cwd");
+    }
+    for (const p of flagRoots) {
+      const root = this.normalise(p);
+      if (!this.flags.has(root)) this.flags.set(root, "flag");
     }
   }
 

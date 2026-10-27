@@ -109,7 +109,7 @@ function renderJobs(){
 /* ───────── shell ───────── */
 async function loadProjects(){const{projects}=await api("/api/projects");state.projects=projects;
   if(!projects.find(p=>p.id===state.pid))state.pid=(projects.find(p=>p.initialized)||projects[0]||{}).id||null;
-  const sel=$("#proj");sel.replaceChildren(...projects.map(p=>h("option",{value:p.id,selected:p.id===state.pid},`${p.name}${p.initialized?"":" (not set up)"}`)));
+  const sel=$("#proj");sel.replaceChildren(...projects.map(p=>h("option",{value:p.id,selected:p.id===state.pid},`${p.root.split("/").filter(Boolean).slice(-2).join("/")}${p.initialized?"":" (not set up)"}`)));
   sel.title=(projects.find(p=>p.id===state.pid)||{}).root||"";if(state.pid)localStorage.setItem("evk.pid",state.pid)}
 async function loadStatus(){if(!state.pid){state.status=null;return}state.status=await api(`${base()}/status`);
   const c=state.status.counts||{},sk=(state.status.skills||{}).total;
@@ -254,7 +254,9 @@ async function vAudit(){
   return h("div",null,h("h1",null,"Audit log"),h("p",{class:"sub"},"Every status change (gate or human) and every action run from this UI. Append-only on disk."),
    rows.length?h("div",{class:"card",style:"padding:0;overflow:auto"},h("table",null,h("thead",null,h("tr",null,["When","Actor","What","Detail"].map(x=>h("th",null,x)))),h("tbody",null,rows.map(r=>h("tr",null,h("td",null,fmtT(r.ts)),h("td",null,h("span",{class:"badge "+(r.actor.startsWith("human:")?"b-acc":r.actor.startsWith("gate")?"b-ok":"")},r.actor)),h("td",null,r.action),h("td",{class:"mut"},r.detail)))))):h("div",{class:"card empty"},"Nothing recorded yet."))}
 
-async function boot(){await loadProjects();await loadStatus().catch(e=>{state.status=null;toast(e.message,"bad")});if(!location.hash)location.hash="#/overview";route()}
+async function boot(){const want=new URLSearchParams(location.search).get("project");await loadProjects();
+  if(want){const hit=state.projects.find(p=>p.id===want||p.root===want);if(hit){state.pid=hit.id;localStorage.setItem("evk.pid",hit.id);await loadProjects()}}
+  await loadStatus().catch(e=>{state.status=null;toast(e.message,"bad")});if(!location.hash)location.hash="#/overview";route()}
 boot().catch(e=>$("#main").append(h("div",{class:"note bad"},e.message)));
 </script>
 </body>
