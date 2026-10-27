@@ -20,6 +20,7 @@
   "dependencies": {
     "@evolvekit/protocol": "workspace:*",
     "@evolvekit/trajectory": "workspace:*",
-    "@evolvekit/store": "workspace:*"
+    "@evolvekit/store": "workspace:*",
+    "@evolvekit/providers": "workspace:*"
   }
 }

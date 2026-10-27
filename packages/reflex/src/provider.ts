@@ -1,21 +1,7 @@
 import type { Lesson } from "@evolvekit/protocol";
+import type { ModelProvider } from "@evolvekit/providers";
 
-/** Minimal, host-agnostic model interface. Implementations must be side-effect free. */
-export interface ModelProvider {
-  readonly name: string;
-  complete(req: { system: string; prompt: string; maxTokens?: number }): Promise<{ text: string }>;
-}
-
-/** Deterministic provider for tests and offline use. */
-export class MockProvider implements ModelProvider {
-  readonly name = "mock";
-  readonly calls: { system: string; prompt: string }[] = [];
-  constructor(private readonly respond: (prompt: string) => string = (p) => `[mock] ${p.split("\n")[0] ?? ""}`) {}
-  async complete(req: { system: string; prompt: string }): Promise<{ text: string }> {
-    this.calls.push(req);
-    return { text: this.respond(req.prompt) };
-  }
-}
+export { MockProvider, type ModelProvider } from "@evolvekit/providers";
 
 const SYSTEM =
   "Rewrite the lesson as one imperative sentence a coding agent can follow. Do not add facts not present in the evidence.";
@@ -35,4 +21,42 @@ export async function refineWithModel(lessons: Lesson[], provider: ModelProvider
     });
   }
   return out;
+}
+
+const VERIFY_SYSTEM =
+  "You classify one message a user sent to a coding agent. Answer with exactly one word: YES if the message corrects, rejects or redirects what the agent just did or how it works (a preference or rule the agent should remember), otherwise NO.";
+
+/**
+ * Second pass for the regex correction detector (Q2): keeps a `user-correction` lesson only if the
+ * model agrees it is a real correction. Any provider failure keeps the lesson (fail open: never silently drops data)
+ * and is reported in `errors`. Non-correction lessons pass through untouched.
+ */
+export async function verifyCorrections(
+  lessons: Lesson[],
+  provider: ModelProvider,
+): Promise<{ kept: Lesson[]; dropped: Lesson[]; errors: string[] }> {
+  const kept: Lesson[] = [];
+  const dropped: Lesson[] = [];
+  const errors: string[] = [];
+  for (const l of lessons) {
+    if (!l.provenance.source.startsWith("reflex.heuristic:user-correction")) {
+      kept.push(l);
+      continue;
+    }
+    try {
+      const { text } = await provider.complete({ system: VERIFY_SYSTEM, prompt: l.body, maxTokens: 5 });
+      const yes = /^\s*yes\b/i.test(text);
+      const no = /^\s*no\b/i.test(text);
+      if (no && !yes) dropped.push(l);
+      else
+        kept.push({
+          ...l,
+          provenance: { ...l.provenance, source: `${l.provenance.source}+verified:${provider.name}` },
+        });
+    } catch (err) {
+      errors.push(String(err).slice(0, 200));
+      kept.push(l);
+    }
+  }
+  return { kept, dropped, errors };
 }

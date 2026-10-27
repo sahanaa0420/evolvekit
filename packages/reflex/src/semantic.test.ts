@@ -180,3 +180,26 @@ describe("fix-procedure (Q4) and edit-churn heuristics", () => {
     expect(l?.provenance.source).toContain("+semantic");
   });
 });
+
+describe("verifyCorrections (Q2 second pass)", () => {
+  it("drops corrections the model rejects, keeps the rest, fails open on provider errors", async () => {
+    const { verifyCorrections, MockProvider } = await import("./index.js");
+    n = 0;
+    const mk = (text: string) => [
+      ev("tool.call", { toolName: "Bash", toolCallId: `c${n}`, input: { command: "ls" } }),
+      ev("user.prompt", { text }),
+    ];
+    const evs = [...mk("No, use pnpm instead"), ...mk("Actually the API is v2")];
+    const ls = reflect(evs).lessons.filter((l) => l.provenance.source.includes("user-correction"));
+    expect(ls).toHaveLength(2);
+    const prov = new MockProvider((p) => (p.includes("pnpm") ? "YES" : "NO"));
+    const r = await verifyCorrections(ls, prov);
+    expect(r.kept).toHaveLength(1);
+    expect(r.kept[0]!.provenance.source).toContain("+verified:mock");
+    expect(r.dropped).toHaveLength(1);
+    const failing = { name: "x", kind: "real" as const, complete: async () => Promise.reject(new Error("boom")) };
+    const f = await verifyCorrections(ls, failing);
+    expect(f.kept).toHaveLength(2);
+    expect(f.errors).toHaveLength(2);
+  });
+});

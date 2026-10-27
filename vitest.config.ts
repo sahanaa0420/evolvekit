@@ -12,6 +12,7 @@ export default defineConfig({
       "@evolvekit/observer": p("./packages/observer/src/index.ts"),
       "@evolvekit/adapter-claude": p("./packages/adapters/claude/src/index.ts"),
       "@evolvekit/reflex": p("./packages/reflex/src/index.ts"),
+      "@evolvekit/providers": p("./packages/providers/src/index.ts"),
       "@evolvekit/cli": p("./packages/cli/src/index.ts"),
     },
   },

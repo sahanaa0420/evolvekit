@@ -94,11 +94,20 @@ importers:
         specifier: ^3.25.0
         version: 3.25.76
 
+  packages/providers:
+    dependencies:
+      '@evolvekit/trajectory':
+        specifier: workspace:*
+        version: link:../trajectory
+
   packages/reflex:
     dependencies:
       '@evolvekit/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@evolvekit/providers':
+        specifier: workspace:*
+        version: link:../providers
       '@evolvekit/store':
         specifier: workspace:*
         version: link:../store
