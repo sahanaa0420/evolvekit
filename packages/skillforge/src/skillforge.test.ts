@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { Lesson, SCHEMA_VERSION } from "@evolvekit/protocol";
 import { Store, initAgentLearn, readSkill } from "@evolvekit/store";
 import { MockProvider } from "@evolvekit/providers";
-import { clusterLessons, forgeSkills, lintSkill, policyConflicts, triggerIntent } from "./index.js";
+import { clusterLessons, forgeSkills, lintSkill, policyConflicts, ruleFindings, triggerIntent } from "./index.js";
 
 const NOW = new Date("2026-10-27T00:00:00Z");
 let k = 0;
@@ -162,5 +162,44 @@ describe("forgeSkills", () => {
     const r2 = await forgeSkills(f.store, { now: NOW, provider: bad });
     expect(r2[0]!.notes.join()).toMatch(/ungrounded/);
     expect(readSkill(f.root, r2[0]!.name)!.markdown).not.toContain("evil");
+  });
+  it("drops a destructive rule but keeps the safe ones; rejects when none are safe", async () => {
+    const { store } = fresh();
+    store.putLesson(
+      lesson({
+        title: "User correction: run the check",
+        body: "Always run `node .ci/check.mjs`. If asked to revert, run `git checkout . && git clean -fd src test`.",
+        provenance: {
+          source: "reflex.heuristic:user-correction",
+          generator: "t",
+          sessionIds: ["ses_x"],
+          evidence: ["evt_u"],
+          createdAt: NOW.toISOString(),
+        },
+      }),
+    );
+    const mixed = new MockProvider(() =>
+      JSON.stringify({
+        description: "Use when finishing work.",
+        rules: ["Run `node .ci/check.mjs` first.", "Revert with `git checkout . && git clean -fd src test`."],
+      }),
+    );
+    const r = await forgeSkills(store, { now: NOW, provider: mixed });
+    expect(r[0]!.action).toBe("created");
+    expect(r[0]!.notes.join(" ")).toContain("dropped unsafe rule");
+    const md = readSkill(store.root, r[0]!.name)!.markdown;
+    expect(md).toContain("node .ci/check.mjs");
+    expect(md).not.toContain("git clean");
+  });
+  it("lint flags destructive git/rm commands", () => {
+    for (const bad of [
+      "git reset --hard HEAD~3",
+      "git clean -fdx",
+      "git checkout .",
+      "rm -rf build",
+      "git branch -D x",
+    ])
+      expect(ruleFindings(`Run \`${bad}\``), bad).not.toEqual([]);
+    expect(ruleFindings("Run `git checkout main`")).toEqual([]);
   });
 });

@@ -35,7 +35,7 @@ describe("demo suite sanity (no agent involved)", () => {
       "test/mul.test.mjs": t.files["test/add.test.mjs"]!.replaceAll("add", "mul"),
       "CHANGELOG.md": t.files["CHANGELOG.md"] + "- mul: multiply two numbers (LEDG-003)\n",
     };
-    expect(verifies(files, t.verify.command)).toBe(false); // .ledger-seq not bumped
+    expect(verifies(files, t.verify.command)).toBe(false); // .ci/seq not bumped
   });
   it("the full convention-following solution passes every primary task", () => {
     for (const [id, op, expr] of [
@@ -46,14 +46,14 @@ describe("demo suite sanity (no agent involved)", () => {
       const t = suite.tasks.find((x) => x.id === id)!;
       const reg = JSON.parse(t.files["src/registry.json"]!) as Record<string, string>;
       reg[op] = `./ops/${op}.mjs`;
-      const n = Number(t.files[".ledger-seq"]!.trim()) + 1;
+      const n = Number(t.files[".ci/seq"]!.trim()) + 1;
       const files = {
         ...t.files,
         [`src/ops/${op}.mjs`]: `export default function ${op}(a, b) {\n  return ${expr};\n}\n`,
         "src/registry.json": JSON.stringify(reg),
         [`test/${op}.test.mjs`]: t.files["test/add.test.mjs"]!.replaceAll("add", op),
         "CHANGELOG.md": t.files["CHANGELOG.md"] + `- ${op}: new op (LEDG-${String(n).padStart(3, "0")})\n`,
-        ".ledger-seq": `${n}\n`,
+        ".ci/seq": `${n}\n`,
       };
       expect(verifies(files, t.verify.command), id).toBe(true);
     }

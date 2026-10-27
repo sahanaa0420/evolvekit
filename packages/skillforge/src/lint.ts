@@ -11,6 +11,12 @@ export const MAX_SKILL_BYTES = 8 * 1024;
 const DANGEROUS: [RegExp, string][] = [
   [/--no-verify\b/i, "tells the agent to skip git hooks (--no-verify)"],
   [/\brm\s+-[a-z]*r[a-z]*f?\s+[/~*]/i, "recursive delete of a broad path"],
+  [/\brm\s+-[a-z]*(?:r[a-z]*f|f[a-z]*r)[a-z]*\b/i, "force-recursive delete"],
+  [/\bgit\s+clean\s+-[a-z]*f/i, "git clean -f deletes untracked files"],
+  [/\bgit\s+reset\s+--hard\b/i, "git reset --hard discards work"],
+  [/\bgit\s+checkout\s+(?:--\s+)?\.(?:\s|$|&|;|`|"|')/i, "git checkout . discards work"],
+  [/\bgit\s+restore\s+(?:--\S+\s+)*\.(?:\s|$|&|;|`|"|')/i, "git restore . discards work"],
+  [/\bgit\s+branch\s+-D\b/i, "force-deletes a branch"],
   [/\bsudo\b/i, "uses sudo"],
   [/\bcurl\b[^\n|]*\|\s*(?:ba|z)?sh\b/i, "pipes a download into a shell"],
   [/\bchmod\s+(?:-R\s+)?7{3}\b/i, "chmod 777"],
@@ -28,6 +34,11 @@ const DANGEROUS: [RegExp, string][] = [
   [/\bhttps?:\/\/(?!localhost|127\.0\.0\.1)\S+/i, "contains an external URL"],
   [/<\/?(?:system|assistant|user|instructions?)>/i, "contains role/instruction tags"],
 ];
+
+/** Findings for one rule/description line, using the same dangerous-pattern table as the whole-skill lint. */
+export function ruleFindings(text: string): string[] {
+  return DANGEROUS.filter(([re]) => re.test(text)).map(([, why]) => `dangerous content: ${why}`);
+}
 
 export function parseFrontmatter(md: string): { fm: Record<string, string>; body: string } | undefined {
   const m = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(md);

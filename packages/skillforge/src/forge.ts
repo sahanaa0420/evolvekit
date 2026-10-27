@@ -4,7 +4,7 @@ import type { Skill } from "@evolvekit/protocol";
 import { Store, listSkills, readSkill, writeSkill } from "@evolvekit/store";
 import type { ModelProvider } from "@evolvekit/providers";
 import { clusterLessons, type ClusterOptions } from "./cluster.js";
-import { lintSkill } from "./lint.js";
+import { lintSkill, ruleFindings } from "./lint.js";
 import { buildSkill, deterministicDraft, modelDraft, renderSkillMd, skillName } from "./synth.js";
 
 /** Reads the repo's own instruction files: precedence says these outrank learned guidance. */
@@ -46,6 +46,22 @@ export async function forgeSkills(store: Store, o: ForgeOptions = {}): Promise<F
       const r = await modelDraft(c, o.provider);
       draft = r.draft;
       if (r.note) notes.push(r.note);
+    }
+    // Rule-level safety: drop an individual rule that carries a dangerous instruction instead of
+    // discarding every other (safe) rule; the whole-skill lint below remains the final guard.
+    const kept = draft.rules.filter((r) => ruleFindings(r).length === 0);
+    for (const r of draft.rules.filter((x) => !kept.includes(x)))
+      notes.push(`dropped unsafe rule (${ruleFindings(r).join("; ")}): ${r.slice(0, 80)}`);
+    draft = { ...draft, rules: kept };
+    if (kept.length === 0) {
+      out.push({
+        name,
+        id: "",
+        action: "rejected-by-lint",
+        lessons: c.lessons.length,
+        notes: [...notes, "no safe rule left"],
+      });
+      continue;
     }
     const md = renderSkillMd(name, c, draft);
     const lint = lintSkill(md, { expectedName: name, policyTexts: policy });
