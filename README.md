@@ -30,6 +30,14 @@ evolve doctor
 evolve detach claude
 ```
 
+## Prefer a UI? `evolve ui`
+
+```bash
+cd ~/some-project && evolve ui     # http://127.0.0.1:8770, local-only; first-run setup, project picker
+```
+
+A local dashboard (no CDN, binds 127.0.0.1, secrets redacted) for trajectories, lessons with evidence, skills by lifecycle, A/B results and the audit log, with buttons for init/attach/detach, reflect, forge, evaluate (cost confirmation), install/export. Review and trust stay human-only: a typed-name form. Quickstart for your own project, a zero-cost sample, and the security model: [`docs/ui.md`](docs/ui.md).
+
 ## What the real runs showed (honest summary)
 
 Four real evaluations on a fixture project (haiku, 6 trials/arm, ≈ $0.19 each): one **promote** (a learned preference that cannot be discovered from the repo: 0/18 → 17/18), three **holds** (a convention the agent discovers itself: 18/18 → 18/18; a harmful skill: no promotion; and an exploratory run under the stricter gate/v1). The correction text was written by the demo operator, not an organic user. Full account, disclosures and raw artifacts: [`docs/evidence/e2e/README.md`](docs/evidence/e2e/README.md).
@@ -53,6 +61,7 @@ Real output from a recorded Claude Code session is in [`docs/evidence/inspect-ou
 | `packages/promote`         | gated promotion, human-only trust, demotion, audit                                                                                                                                                                                                                                             |
 | `packages/reuse`           | reversible Claude skill install + SessionStart injection                                                                                                                                                                                                                                       |
 | `packages/portability`     | export/import of `.agentlearn` bundles                                                                                                                                                                                                                                                         |
+| `packages/ui`              | `evolve ui` local dashboard (node:http, no deps, 127.0.0.1)                                                                                                                                                                                                                                    |
 | `packages/cli`             | `evolve`                                                                                                                                                                                                                                                                                       |
 | `fixtures/`                | raw hook payload streams used by tests                                                                                                                                                                                                                                                         |
 | `docs/`                    | [architecture](docs/architecture.md), [protocol](docs/protocol-agentlearn.md), [roadmap](docs/roadmap.md), [ADRs](docs/adr), [audit](docs/environment-audit.md), [Claude integration](docs/integrations/claude.md), [Codex integration](docs/integrations/codex.md), [research](docs/research) |

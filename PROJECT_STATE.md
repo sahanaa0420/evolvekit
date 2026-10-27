@@ -1,6 +1,6 @@
 # PROJECT_STATE
 
-_Last updated: 2026-10-27 (session 2). Update after every major session._
+_Last updated: 2026-10-27 (session 3: local UI). Update after every major session._
 
 ## Status
 
@@ -11,9 +11,11 @@ _Last updated: 2026-10-27 (session 2). Update after every major session._
 - **M4 reuse & portability: done** (reversible Claude install, opt-in injection, export/import untrusted-by-default).
 - **Real end-to-end demo: done**, with honest results in `docs/evidence/e2e/README.md` (1 promote, 3 holds).
 
+- **Local UI: done** (`evolve ui`, `packages/ui`, ADR-0010, `docs/ui.md`): trajectories + timeline, lessons with evidence links, skills by lifecycle, A/B + gate decision, audit log, actions (init/attach/detach, reflect, forge, eval with cost confirm, promote, install/uninstall, export), typed-name review/trust, project picker + first-run onboarding. Real screenshots in `docs/evidence/ui/`.
+
 ## Health
 
-- `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: see the final numbers in the session report (last full run: all green, 171 passed + 1 skipped across 20 files).
+- `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: see the final numbers in the session report (last full run: all green, 189 passed + 1 skipped across 21 files).
 - gitleaks clean (full history + docs/evidence).
 - CI workflow still staged at `ci/github-actions-ci.yml`: **owner action** to move it into `.github/workflows/` (push token lacks `workflow` scope).
 
@@ -21,6 +23,7 @@ _Last updated: 2026-10-27 (session 2). Update after every major session._
 
 - **CLI** (`node packages/cli/dist/bin.js`; `evolve --help`): `init status trajectories inspect doctor attach|detach claude|codex hook reflect lessons forge skills eval promote review|trust demote decay history reuse install|uninstall|inject share export import reindex`.
 - **Evidence:** `docs/evidence/e2e/` (README lists every run, disclosures, results). Reproduce run 2 with `scripts/demo-e2e.sh` (≈ $0.25).
+- **UI:** `evolve ui [--port 8770] [--project DIR]...` (local-only, see `docs/ui.md`). Demo data for it: `/workspace/demo-run2/ledger` (richest), `/workspace/demo-run*/ledger`, `/workspace/demo-sample` (fixture-driven, mock provider; `scripts/seed-sample.sh`), `/workspace/ui-eval-test` (copy that holds the one real eval started from the UI, HOLD, $0.033).
 - **Docs:** protocol amendments, architecture, roadmap, research answers (Q1–Q11), ADR-0007 gate, ADR-0008 reuse/injection, ADR-0009 import, `docs/integrations/codex.md`.
 
 ## Key honest findings
@@ -39,6 +42,8 @@ _Last updated: 2026-10-27 (session 2). Update after every major session._
 4. Correction detector precision on organic prompts (Q2) is unmeasured.
 5. Skill description specificity drives whether a skill is consulted (Q9); SkillForge could add task-intent triggers.
 6. `gate` holds are not written to the promotion log (only state changes).
+
+- UI: install is clone-based only (`pnpm link --global` in `packages/cli`, verified); no npm publish, so no registry `npx`. The cost estimate is rough ($0.011/run haiku, $0.06 otherwise). No browser-automation test of the page itself (API + static checks only); screenshots are the visual check. The review/trust form has been exercised only through API tests, never submitted on demo data.
 
 ## Environment notes
 
