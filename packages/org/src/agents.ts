@@ -74,11 +74,17 @@ export interface SpendRow {
   ts: string;
   agent: string;
   usd: number;
-  kind: "actual";
+  /** "actual" = cost reported by the host; "upper-bound" = no result arrived (killed, timed out, crashed), so the agent's cap is booked. */
+  kind: "actual" | "upper-bound";
 }
 
-export const recordSpend = (root: string, org: string, agent: string, usd: number): void =>
-  appendJsonl(paths(root, org).spend, { ts: now(), agent, usd, kind: "actual" } satisfies SpendRow);
+export const recordSpend = (
+  root: string,
+  org: string,
+  agent: string,
+  usd: number,
+  kind: SpendRow["kind"] = "actual",
+): void => appendJsonl(paths(root, org).spend, { ts: now(), agent, usd, kind } satisfies SpendRow);
 
 export interface Spend {
   /** Cost reported by the host for finished agents. */

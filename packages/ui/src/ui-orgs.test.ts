@@ -171,7 +171,7 @@ describe("org actions", () => {
     const k = await post(api("orgs/acme/actions/kill"), { confirm: true });
     expect(k.status).toBe(202);
     const job = await ui.jobs.wait((await j(k)).job.id);
-    expect(job.status).toBe("done");
+    expect(job?.status).toBe("done");
     expect((await j(await get(api("orgs/acme")))).summary.state).toBe("killed");
     const rs = await post(api("orgs/acme/actions/resume"));
     await ui.jobs.wait((await j(rs)).job.id);
@@ -237,7 +237,7 @@ describe("org actions", () => {
     const ok = await act({ by: "Sahana PS", confirm: true, note: "fine" }, "reject");
     expect(ok.status).toBe(202);
     const job = await ui.jobs.wait((await j(ok)).job.id);
-    expect(job.status, job.output).toBe("done");
+    expect(job?.status, job?.output).toBe("done");
     const after = listApprovals(root, "acme").find((a) => a.id === apr!.id)!;
     expect(after).toMatchObject({ status: "rejected", resolvedBy: "Sahana PS", note: "fine" });
     expect((await act({ by: "Sahana PS", confirm: true })).status).toBe(409); // already resolved

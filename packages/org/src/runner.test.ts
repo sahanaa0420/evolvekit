@@ -188,6 +188,10 @@ describe("agent runner", () => {
     }
     expect(() => process.kill(pid, 0)).toThrow();
     expect(getAgent(root, "r", rec.id)!.status).toBe("killed");
+    // no result arrived, so the cost is unknown: the agent's cap is booked as an upper bound
+    for (let i = 0; i < 50 && spendOf(root, "r").byAgent[rec.id] === undefined; i++)
+      await new Promise((r) => setTimeout(r, 100));
+    expect(spendOf(root, "r").byAgent[rec.id]).toBe(rec.reservedUsd);
     const g = spawnSync(process.execPath, [BIN, "org", "guard"], {
       input: JSON.stringify({
         hook_event_name: "PreToolUse",

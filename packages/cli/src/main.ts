@@ -70,7 +70,7 @@ Usage: evolve <command> [options]
   history                  promotion audit log
   reuse install|uninstall|inject on|off|status   reversible Claude skill reuse
   share <id|skill> --privacy private|team|public
-  export [--audience self|team|public] [--out F]   write a .agentlearn bundle
+  export [--audience self|team|public] [--org ID] [--out F]   write a .agentlearn bundle (org-tagged items only with --org)
   import <bundle> [--from NAME] [--dry-run]        import as untrusted candidates
   org <command>            governed agent orgs: roles as default-deny policies, sandboxes, budgets, approvals
                            (templates|create|list|show|validate|start|stop|kill|resume|approvals|approve|reject|audit|learn|doctor)
@@ -376,7 +376,7 @@ export async function main(argv: string[], io: IO): Promise<number> {
         if (!ls.length) io.out("No lessons yet. Run `evolve reflect`.");
         for (const l of ls)
           io.out(
-            `${l.id}  [${l.validation.status}] conf=${l.confidence.toFixed(2)} (eff ${decayedConfidence(l).toFixed(2)})  ${l.title}\n    source=${l.provenance.source} scope=${l.scope.level} evidence=${l.provenance.evidence.join(",")}`,
+            `${l.id}  [${l.validation.status}] conf=${l.confidence.toFixed(2)} (eff ${decayedConfidence(l).toFixed(2)})  ${l.title}\n    source=${l.provenance.source} scope=${l.scope.level}${l.org ? ` org=${l.org.id}/${l.org.role}` : ""} evidence=${l.provenance.evidence.join(",")}`,
           );
         return 0;
       }

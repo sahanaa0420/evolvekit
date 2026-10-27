@@ -181,7 +181,7 @@ async function openEvidence(lesson,evt){for(const sid of lesson.provenance.sessi
 async function vLessons(){
   const{lessons}=await api(`${base()}/lessons`);
   return h("div",null,h("h1",null,"Lessons"),h("p",{class:"sub"},"Patterns distilled from trajectories. Every lesson links to the exact events that justify it."),
-   lessons.length?h("div",{class:"grid"},lessons.map(l=>h("div",{class:"card"},h("div",{class:"row"},h("b",null,oneLine(l.title,160)),h("span",{class:"sp"}),h("span",{class:"badge "+life(l.validation.status)},l.validation.status),h("span",{class:"badge"},"trust: "+l.trust),h("span",{class:"badge b-acc"},"confidence "+pct(l.confidence))),
+   lessons.length?h("div",{class:"grid"},lessons.map(l=>h("div",{class:"card"},h("div",{class:"row"},h("b",null,oneLine(l.title,160)),h("span",{class:"sp"}),h("span",{class:"badge "+life(l.validation.status)},l.validation.status),h("span",{class:"badge"},"trust: "+l.trust),h("span",{class:"badge b-acc"},"confidence "+pct(l.confidence)),l.org&&h("span",{class:"badge b-warn"},"org "+l.org.id+" / "+l.org.role)),
     h("pre",null,l.body),l.trigger&&h("p",{class:"mut"},"Trigger: "+l.trigger),
     h("div",{class:"row"},h("span",{class:"mut"},"Evidence:"),l.provenance.evidence.map(ev=>h("a",{href:"#",class:"badge b-info mono",onclick:e=>{e.preventDefault();openEvidence(l,ev)}},ev.slice(0,14)+"…")),h("span",{class:"sp"}),h("span",{class:"mut"},l.provenance.source))))):h("div",{class:"card empty"},"No lessons yet. Run “Reflect” on the Overview."))}
 
@@ -192,7 +192,7 @@ async function vSkills(rest){
   const cols=[["candidate","Candidate","Synthesised, untested"],["validated","Validated","Passed the automatic gate"],["reviewed","Reviewed","A human looked"],["trusted","Trusted","A human approved"]];
   const other=skills.filter(s=>s.lifecycle==="rejected"||s.lifecycle==="deprecated");
   return h("div",null,h("h1",null,"Skills"),h("p",{class:"sub"},"Lifecycle: candidate → validated (automatic gate only) → reviewed → trusted (human only)."),
-   h("div",{class:"cols"},cols.map(([k,t,d])=>{const items=skills.filter(s=>s.lifecycle===k);return h("div",{class:"col"},h("h3",null,t,h("span",{class:"badge "+life(k)},items.length)),h("div",{class:"mut",style:"margin-bottom:8px"},d),items.length?items.map(s=>h("div",{class:"skill",onclick:()=>location.hash="#/skills/"+s.name},h("b",null,s.name),h("div",{class:"mut"},oneLine(s.description,110)),st.reuse.installed.includes(s.name)&&h("span",{class:"badge b-ok"},"installed"))):h("div",{class:"mut"},"—"))})),
+   h("div",{class:"cols"},cols.map(([k,t,d])=>{const items=skills.filter(s=>s.lifecycle===k);return h("div",{class:"col"},h("h3",null,t,h("span",{class:"badge "+life(k)},items.length)),h("div",{class:"mut",style:"margin-bottom:8px"},d),items.length?items.map(s=>h("div",{class:"skill",onclick:()=>location.hash="#/skills/"+s.name},h("b",null,s.name),h("div",{class:"mut"},oneLine(s.description,110)),s.org&&h("span",{class:"badge b-warn"},"org "+s.org.id+" / "+s.org.role)," ",st.reuse.installed.includes(s.name)&&h("span",{class:"badge b-ok"},"installed"))):h("div",{class:"mut"},"—"))})),
    other.length>0&&h("div",null,h("h2",{style:"margin-top:18px"},"Rejected / deprecated"),other.map(s=>h("div",{class:"skill",onclick:()=>location.hash="#/skills/"+s.name},h("b",null,s.name)," ",h("span",{class:"badge "+life(s.lifecycle)},s.lifecycle)))),
    !skills.length&&h("div",{class:"card empty",style:"margin-top:14px"},"No skills yet. Reflect, then Forge on the Overview."))}
 async function skillDetail(s,st){

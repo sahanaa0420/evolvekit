@@ -366,8 +366,14 @@ export function superviseAgent(
       process.removeListener("SIGTERM", onSignal);
       process.removeListener("SIGINT", onSignal);
       if (buf.trim()) handle(buf);
-      const cost = typeof result?.total_cost_usd === "number" ? result.total_cost_usd : 0;
+      // Claude reports its cost only in the final result. If none arrived (kill, timeout, crash) the real
+      // spend is unknown, so book the agent's cap as an upper bound: the kill switch can never hide spend.
+      let cost = typeof result?.total_cost_usd === "number" ? result.total_cost_usd : 0;
       if (cost > 0) recordSpend(root, orgId, agentId, cost);
+      else if (!result && !spawnError) {
+        cost = getAgent(root, orgId, agentId)?.reservedUsd ?? 0;
+        if (cost > 0) recordSpend(root, orgId, agentId, cost, "upper-bound");
+      }
       const cur = getAgent(root, orgId, agentId);
       let status: AgentStatus;
       if (cur?.status === "killed" || outcome === "killed") status = "killed";
