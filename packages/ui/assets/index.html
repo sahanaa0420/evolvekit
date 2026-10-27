@@ -118,12 +118,13 @@ async function loadStatus(){if(!state.pid){state.status=null;return}state.status
 $("#proj").addEventListener("change",async e=>{state.pid=e.target.value;localStorage.setItem("evk.pid",state.pid);await loadStatus();route()});
 $("#addp").addEventListener("click",()=>{const inp=h("input",{placeholder:"/absolute/path/to/your/repo"});modal("Add a project",h("div",null,h("p",{class:"mut"},"Any folder. If it has no .agentlearn/ yet, the Overview will walk you through setting it up. Adding a project only remembers its path in ~/.evolvekit/projects.json."),inp),close=>[h("button",{onclick:close},"Cancel"),h("button",{class:"pri",onclick:async()=>{try{const r=await api("/api/projects/add",{body:{path:inp.value.trim()}});state.pid=r.project.id;close();await boot()}catch(e){toast(e.message,"bad")}}},"Add")])});
 $("#rmp").addEventListener("click",async()=>{if(!state.pid||!confirm("Forget this project in the UI? Its files are not touched."))return;await api("/api/projects/remove",{body:{id:state.pid}});state.pid=null;await boot()});
-window.addEventListener("hashchange",()=>{loadStatus();route()});
+window.addEventListener("hashchange",async()=>{try{await loadStatus()}catch{}route()});
 
 async function route(soft){
   stopOrgPoll();
   const main=$("#main");const parts=location.hash.replace(/^#\//,"").split("?")[0].split("/");const view=parts[0]||"overview";
   if(!state.pid){main.replaceChildren(h("h1",null,"No project yet"),h("p",{class:"sub"},"Add a project folder to get started."));return}
+  if(!state.status)return;
   if(!state.status.initialized&&view!=="overview"){location.hash="#/overview";return}
   try{const f=({overview:vOverview,trajectories:vTraj,lessons:vLessons,skills:vSkills,evaluations:vEvals,orgs:vOrgs,audit:vAudit})[view]||vOverview;const node=await f(parts.slice(1));main.replaceChildren(node)}
   catch(e){main.replaceChildren(h("div",{class:"note bad"},e.message))}
