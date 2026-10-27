@@ -56,6 +56,9 @@ export function initAgentLearn(root: string, projectName = basename(resolve(root
       "logs/",
       "backups/",
       "attach-*.json",
+      "reuse-*.json",
+      "evaluations/",
+      "promotions.jsonl",
       "",
     ].join("\n"),
   );
@@ -286,6 +289,45 @@ export class Store {
     return { lesson: out, created };
   }
 
+  getLesson(id: string): LessonT | undefined {
+    const row = this.db.prepare("SELECT json FROM lessons WHERE id=?").get(id) as { json: string } | undefined;
+    return row ? Lesson.parse(JSON.parse(row.json)) : undefined;
+  }
+
+  /** Replaces a stored lesson as-is (no reinforcement). Used by promotion, review and import. */
+  putLesson(l: LessonT): LessonT {
+    const out = Lesson.parse(l);
+    this.db
+      .prepare(
+        `INSERT INTO lessons(id,fingerprint,status,confidence,json,updated_at) VALUES(?,?,?,?,?,?)
+         ON CONFLICT(fingerprint) DO UPDATE SET status=excluded.status, confidence=excluded.confidence, json=excluded.json, updated_at=excluded.updated_at`,
+      )
+      .run(
+        out.id,
+        out.fingerprint,
+        out.validation.status,
+        out.confidence,
+        JSON.stringify(out),
+        new Date().toISOString(),
+      );
+    const file = join(this.dir, LAYOUT.lessons, `${out.id}.json`);
+    writeFileSync(file + ".tmp", JSON.stringify(out, null, 2) + "\n");
+    renameSync(file + ".tmp", file);
+    return out;
+  }
+
+  /** Rebuilds the lessons table from `lessons/*.json` (files are the source of truth for lessons). */
+  reindexLessons(): number {
+    const dir = join(this.dir, LAYOUT.lessons);
+    let n = 0;
+    if (!existsSync(dir)) return 0;
+    for (const f of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
+      this.putLesson(Lesson.parse(JSON.parse(readFileSync(join(dir, f), "utf8"))));
+      n++;
+    }
+    return n;
+  }
+
   lessons(): LessonT[] {
     const rows = this.db.prepare("SELECT json FROM lessons ORDER BY confidence DESC, id").all() as { json: string }[];
     return rows.map((r) => JSON.parse(r.json) as LessonT);
@@ -299,3 +341,4 @@ export class Store {
     }
   }
 }
+export * from "./artifacts.js";

@@ -37,6 +37,19 @@ export const Provenance = z.object({
   /** Event ids (evt_*) that justify this artifact. */
   evidence: z.array(z.string()).min(1),
   createdAt: z.string().datetime(),
+  /**
+   * Set when this artifact arrived from another machine/bundle. Its evidence ids need not resolve
+   * locally, and its original trust/validation are NOT inherited (see `evolve import`).
+   */
+  imported: z
+    .object({
+      from: z.string(),
+      bundleId: z.string(),
+      importedAt: z.string().datetime(),
+      originalStatus: z.string().optional(),
+      originalTrust: z.string().optional(),
+    })
+    .optional(),
 });
 export type Provenance = z.infer<typeof Provenance>;
 
@@ -48,6 +61,11 @@ export const Validation = z.object({
   status: ValidationStatus,
   evaluatedAt: z.string().datetime().optional(),
   notes: z.string().optional(),
+  /** Evaluations (evl_*) that moved this artifact's status. */
+  evaluationIds: z.array(z.string()).optional(),
+  /** Human review (who/when), set only by an explicit `evolve review`. */
+  reviewedBy: z.string().optional(),
+  reviewedAt: z.string().datetime().optional(),
 });
 
 export const Decay = z.object({
@@ -103,3 +121,134 @@ export function isCompatibleSchemaVersion(v: string): boolean {
   if (maj === undefined || min === undefined || Number.isNaN(maj) || Number.isNaN(min)) return false;
   return maj === cmaj && min <= (cmin ?? 0);
 }
+
+// ───────────────────────── skills, evaluations, promotions, bundles ─────────────────────────
+// Additive artifacts within the 0.1 draft (see docs/protocol-agentlearn.md, "Amendments").
+
+export const SKILL_NAME_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** Sidecar `skill.agentlearn.json` next to a portable `SKILL.md` (frontmatter: name + description only). */
+export const Skill = z.object({
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  kind: z.literal("skill"),
+  id: z.string().regex(/^skl_[a-z0-9]+$/),
+  /** Directory name and SKILL.md `name`; unique within a project. */
+  name: z.string().regex(SKILL_NAME_RE).max(64),
+  description: z.string().min(10).max(1024),
+  /** Hash of the sorted lesson fingerprints this skill was synthesised from. */
+  fingerprint: z.string().min(8),
+  lessonIds: z.array(z.string()).min(1),
+  tier: PrecedenceTier.default("learned"),
+  scope: Scope,
+  provenance: Provenance,
+  trust: Trust.default("untrusted"),
+  privacy: Privacy.default("private"),
+  validation: Validation,
+  /** sha256 of the SKILL.md bytes at synthesis/last approved edit. Used to detect tampering. */
+  contentHash: z.string().length(64),
+});
+export type Skill = z.infer<typeof Skill>;
+
+export const ArmStats = z.object({
+  trials: z.number().int().nonnegative(),
+  passes: z.number().int().nonnegative(),
+  meanTurns: z.number().nonnegative().nullable(),
+  meanCostUsd: z.number().nonnegative().nullable(),
+  meanDurationMs: z.number().nonnegative().nullable(),
+  /** Trials in which the skill was actually loaded (treatment arm only). */
+  skillInvoked: z.number().int().nonnegative().optional(),
+});
+export type ArmStats = z.infer<typeof ArmStats>;
+
+export const TrialRecord = z.object({
+  taskId: z.string(),
+  arm: z.enum(["baseline", "treatment"]),
+  trial: z.number().int().nonnegative(),
+  passed: z.boolean(),
+  turns: z.number().nullable(),
+  costUsd: z.number().nullable(),
+  durationMs: z.number().nullable(),
+  skillInvoked: z.boolean().optional(),
+  /** Names of tools the agent called, never their content or any model reasoning. */
+  toolNames: z.array(z.string()).default([]),
+  verifierOutput: z.string().optional(),
+  error: z.string().optional(),
+});
+export type TrialRecord = z.infer<typeof TrialRecord>;
+
+export const Evaluation = z.object({
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  kind: z.literal("evaluation"),
+  id: z.string().regex(/^evl_[a-z0-9]+$/),
+  createdAt: z.string().datetime(),
+  subject: z.object({ kind: z.enum(["skill", "lesson"]), id: z.string(), contentHash: z.string().optional() }),
+  harness: z.object({
+    name: z.string(),
+    version: z.string(),
+    /** `real` runners drive an actual agent; `scripted` runners exist for unit tests and can never promote. */
+    runner: z.object({ kind: z.enum(["real", "scripted"]), name: z.string(), model: z.string().optional() }),
+  }),
+  suite: z.object({
+    name: z.string(),
+    primaryTasks: z.array(z.string()).min(1),
+    guardTasks: z.array(z.string()).default([]),
+    trialsPerArm: z.number().int().positive(),
+  }),
+  safety: z.object({ passed: z.boolean(), findings: z.array(z.string()) }),
+  baseline: ArmStats,
+  treatment: ArmStats,
+  guard: z.object({ baselinePasses: z.number().int(), treatmentPasses: z.number().int(), trials: z.number().int() }),
+  stats: z.object({
+    passRateDelta: z.number().nullable(),
+    turnsRelativeChange: z.number().nullable(),
+    costRelativeChange: z.number().nullable(),
+    /** Fisher exact, one-sided (treatment better), on pass counts; null if undefined. */
+    fisherP: z.number().nullable(),
+  }),
+  trials: z.array(TrialRecord),
+  decision: z.object({
+    verdict: z.enum(["promote", "hold", "reject"]),
+    rule: z.string(),
+    reasons: z.array(z.string()),
+  }),
+});
+export type Evaluation = z.infer<typeof Evaluation>;
+
+export const TRUST_LADDER = ["untrusted", "reviewed", "trusted"] as const;
+
+export const PromotionRecord = z.object({
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  kind: z.literal("promotion"),
+  id: z.string().regex(/^prm_[a-z0-9]+$/),
+  ts: z.string().datetime(),
+  subject: z.object({ kind: z.enum(["skill", "lesson"]), id: z.string() }),
+  field: z.enum(["validation", "trust"]),
+  from: z.string(),
+  to: z.string(),
+  /** `gate:<policy>` for automatic decisions; `human:<name>` for review/trust; `decay`/`conflict` for demotions. */
+  actor: z.string(),
+  evaluationId: z.string().optional(),
+  reasons: z.array(z.string()),
+});
+export type PromotionRecord = z.infer<typeof PromotionRecord>;
+
+export const BundleFile = z.object({
+  /** POSIX relative path inside the bundle; validated to stay inside it. */
+  path: z.string().min(1),
+  sha256: z.string().length(64),
+  content: z.string(),
+});
+
+export const Bundle = z.object({
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  kind: z.literal("agentlearn-bundle"),
+  id: z.string().regex(/^bnd_[a-z0-9]+$/),
+  createdAt: z.string().datetime(),
+  generator: z.string(),
+  audience: z.enum(["self", "team", "public"]),
+  source: z.object({ project: z.string() }),
+  files: z.array(BundleFile),
+  /** sha256 over the sorted `path:sha256` lines: tamper evidence for the whole bundle. */
+  digest: z.string().length(64),
+});
+export type Bundle = z.infer<typeof Bundle>;
