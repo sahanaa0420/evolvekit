@@ -121,6 +121,21 @@ importers:
         specifier: workspace:*
         version: link:../trajectory
 
+  packages/portability:
+    dependencies:
+      '@evolvekit/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@evolvekit/skillforge':
+        specifier: workspace:*
+        version: link:../skillforge
+      '@evolvekit/store':
+        specifier: workspace:*
+        version: link:../store
+      '@evolvekit/trajectory':
+        specifier: workspace:*
+        version: link:../trajectory
+
   packages/promote:
     dependencies:
       '@evolvekit/evaluate':

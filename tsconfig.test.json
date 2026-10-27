@@ -45,6 +45,9 @@
       ],
       "@evolvekit/reuse": [
         "./packages/reuse/src/index.ts"
+      ],
+      "@evolvekit/portability": [
+        "./packages/portability/src/index.ts"
       ]
     }
   },

@@ -38,6 +38,9 @@
       "path": "packages/reuse"
     },
     {
+      "path": "packages/portability"
+    },
+    {
       "path": "packages/cli"
     }
   ]
