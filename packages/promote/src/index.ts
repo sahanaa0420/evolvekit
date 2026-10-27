@@ -102,7 +102,14 @@ export function applyEvaluation(root: string, skillRef: string, evaluationId?: s
     record(
       root,
       next,
-      { field: "validation", from, to, actor: "gate:v1", evaluationId: ev.id, reasons: ev.decision.reasons },
+      {
+        field: "validation",
+        from,
+        to,
+        actor: `gate:${/^gate\/(v\d+)/.exec(ev.decision.rule)?.[1] ?? "unknown"}`,
+        evaluationId: ev.id,
+        reasons: ev.decision.reasons,
+      },
       now,
     );
   return { skill: s.skill.name, verdict: v, from, to, changed, reasons: ev.decision.reasons };
