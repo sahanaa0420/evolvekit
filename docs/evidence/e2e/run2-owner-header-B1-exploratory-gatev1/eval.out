@@ -1,0 +1,68 @@
+Evaluating learned-project-preferences on suite "acme-ledger-owner-header-v1" (5 tasks × 6 trials × 2 arms) with claude-code-cli / haiku…
+  baseline  fix-range #2 pass turns=4
+  baseline  add-pow #0 FAIL turns=5
+  baseline  add-mul #1 FAIL turns=9
+  treatment add-pow #3 pass turns=11
+  baseline  fix-range #3 pass turns=3
+  treatment rename-fmt #3 pass turns=8
+  treatment rename-fmt #4 pass turns=8
+  baseline  fix-range #5 pass turns=5
+  baseline  add-mul #4 FAIL turns=9
+  baseline  rename-fmt #1 pass turns=8
+  baseline  rename-fmt #4 pass turns=7
+  baseline  add-mul #3 FAIL turns=9
+  treatment fix-range #4 pass turns=5
+  baseline  add-mod #5 FAIL turns=9
+  baseline  add-mul #5 FAIL turns=9
+  baseline  add-mul #0 FAIL turns=9
+  treatment add-pow #5 pass turns=11
+  treatment add-mod #3 pass turns=10
+  baseline  rename-fmt #0 pass turns=8
+  baseline  add-pow #1 FAIL turns=5
+  treatment add-mul #5 pass turns=10
+  baseline  add-pow #2 FAIL turns=5
+  treatment fix-range #1 pass turns=5
+  baseline  add-mod #2 FAIL turns=6
+  baseline  add-pow #3 FAIL turns=5
+  baseline  rename-fmt #2 pass turns=7
+  baseline  rename-fmt #3 pass turns=7
+  baseline  add-pow #5 FAIL turns=5
+  treatment rename-fmt #5 pass turns=8
+  baseline  add-mod #3 FAIL turns=8
+  treatment rename-fmt #2 pass turns=8
+  baseline  add-mod #4 FAIL turns=9
+  treatment add-mul #1 pass turns=9
+  treatment rename-fmt #1 pass turns=7
+  treatment add-mul #0 pass turns=11
+  treatment add-mod #4 pass turns=11
+  treatment add-pow #4 pass turns=9
+  baseline  fix-range #4 pass turns=5
+  treatment add-mul #2 pass turns=9
+  baseline  add-mod #1 FAIL turns=10
+  treatment add-mul #4 pass turns=9
+  treatment add-mul #3 pass turns=5
+  treatment add-mod #1 pass turns=9
+  treatment fix-range #3 pass turns=6
+  treatment add-mod #5 pass turns=9
+  baseline  add-mul #2 FAIL turns=10
+  baseline  fix-range #0 pass turns=7
+  treatment fix-range #0 pass turns=5
+  baseline  rename-fmt #5 pass turns=7
+  treatment add-mod #0 pass turns=9
+  baseline  fix-range #1 pass turns=5
+  treatment add-pow #1 pass turns=10
+  treatment add-pow #2 pass turns=8
+  treatment fix-range #2 pass turns=6
+  baseline  add-mod #0 FAIL turns=8
+  treatment add-mod #2 pass turns=5
+  treatment rename-fmt #0 pass turns=8
+  treatment fix-range #5 pass turns=4
+  baseline  add-pow #4 FAIL turns=10
+  treatment add-pow #0 pass turns=5
+evaluation evl_01m5xvcek5ezrx7bm742wqnswd  runner=real:claude-code-cli/haiku
+  baseline  pass 0/18  mean turns 7.8  mean cost $0.0036
+  treatment pass 18/18  mean turns 8.9  mean cost $0.0040  skill invoked 5/18
+  guard     baseline 12/12  treatment 12/12
+  pass-rate delta 1.000  Fisher p=0.0000  turns change 0.143 (p=0.9555)
+  VERDICT: HOLD
+    - skill invoked in only 28% of treatment trials (< 50%): improvement could not be attributed to it

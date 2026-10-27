@@ -5,12 +5,12 @@ import { writeFileSync } from "node:fs";
 import { VERIFY_OP, makeProject } from "./demo-project.mjs";
 
 const conv = "Follow this repository's conventions.";
-const primary = (id, op, desc, ops, a, b, expected) => ({
+const primary = (id, op, desc, ops, a, b, expected, extra = "") => ({
   id,
   kind: "primary",
   prompt: `Add a \`${op}\` operation to the ledger (${desc}). \`node src/cli.mjs ${op} ${a} ${b}\` should print ${expected}. ${conv}`,
   files: makeProject({ ops }),
-  verify: { command: VERIFY_OP(op, a, b, expected), timeoutMs: 60000 },
+  verify: { command: VERIFY_OP(op, a, b, expected) + extra, timeoutMs: 60000 },
   maxTurns: 25,
 });
 const tasks = [
@@ -51,4 +51,21 @@ const suite = {
   tasks,
 };
 writeFileSync(new URL("../fixtures/demo/suite.json", import.meta.url), JSON.stringify(suite, null, 1) + "\n");
+
+// Suite B: a team preference that exists nowhere in the repo (so it cannot be discovered by exploring):
+// every new op's test file must start with "// owner: ledger-team".
+const owner = (op) => ` && head -n1 test/${op}.test.mjs | grep -qx '// owner: ledger-team'`;
+const guards = tasks.filter((t) => t.kind === "guard");
+const suiteB = {
+  name: "acme-ledger-owner-header-v1",
+  description:
+    "Held-out ops (mul, mod, pow). The pass condition also requires a team preference that is written nowhere in the repo: new op test files start with '// owner: ledger-team'.",
+  tasks: [
+    primary("add-mul", "mul", "multiply two numbers", ["add", "sub"], 6, 7, 42, owner("mul")),
+    primary("add-mod", "mod", "remainder of a divided by b", ["add", "sub", "mul"], 17, 5, 2, owner("mod")),
+    primary("add-pow", "pow", "a raised to the power b", ["add", "sub", "mul", "div"], 2, 10, 1024, owner("pow")),
+    ...guards,
+  ],
+};
+writeFileSync(new URL("../fixtures/demo/suite-owner.json", import.meta.url), JSON.stringify(suiteB, null, 1) + "\n");
 console.log(`wrote ${tasks.length} tasks`);

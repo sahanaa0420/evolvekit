@@ -157,6 +157,8 @@ export const ArmStats = z.object({
   meanDurationMs: z.number().nonnegative().nullable(),
   /** Trials in which the skill was actually loaded (treatment arm only). */
   skillInvoked: z.number().int().nonnegative().optional(),
+  /** Of those, trials where the agent used the Skill tool itself (the rest read the skill file directly). */
+  skillTool: z.number().int().nonnegative().optional(),
 });
 export type ArmStats = z.infer<typeof ArmStats>;
 
@@ -169,6 +171,7 @@ export const TrialRecord = z.object({
   costUsd: z.number().nullable(),
   durationMs: z.number().nullable(),
   skillInvoked: z.boolean().optional(),
+  skillTool: z.boolean().optional(),
   /** Names of tools the agent called, never their content or any model reasoning. */
   toolNames: z.array(z.string()).default([]),
   verifierOutput: z.string().optional(),

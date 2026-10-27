@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "0.1",
+  "kind": "agentlearn-manifest",
+  "createdAt": "2026-10-27T04:51:10.540Z",
+  "project": {
+    "name": "ledger"
+  },
+  "privacy": {
+    "recordReasoning": false,
+    "maxFieldBytes": 8000
+  }
+}

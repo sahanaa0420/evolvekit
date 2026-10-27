@@ -14,6 +14,7 @@ export interface RunnerOutcome {
   costUsd: number | null;
   durationMs: number | null;
   skillInvoked?: boolean;
+  skillTool?: boolean;
   /** Tool NAMES only: never their inputs/outputs, never model reasoning. */
   toolNames: string[];
   /** Infrastructure failure (timeout, crash, auth). Not a task failure. */
@@ -87,13 +88,15 @@ export class ClaudeAgentRunner implements Runner {
     return new Promise((resolve) => {
       const child = spawn(this.o.command ?? "claude", args, {
         cwd: ctx.workdir,
-        env: { ...process.env, ...this.o.env },
+        // Auto-memory is disabled so trials neither read nor write ~/.claude/projects (confound + isolation).
+        env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", ...this.o.env },
         stdio: ["ignore", "pipe", "pipe"],
       });
       let buf = "";
       let stderr = "";
       const toolNames: string[] = [];
       let skillInvoked = false;
+      let skillTool = false;
       let result:
         | { num_turns?: number; total_cost_usd?: number; duration_ms?: number; is_error?: boolean; subtype?: string }
         | undefined;
@@ -108,8 +111,11 @@ export class ClaudeAgentRunner implements Runner {
           for (const b of j.message!.content as { type?: string; name?: string; input?: unknown }[]) {
             if (b.type !== "tool_use" || typeof b.name !== "string") continue; // thinking/text blocks are never read
             toolNames.push(b.name);
-            if (b.name === "Skill" && ctx.skillName && JSON.stringify(b.input ?? {}).includes(ctx.skillName))
-              skillInvoked = true;
+            if (!ctx.skillName) continue;
+            // Only a boolean is derived from the tool input; the input itself is never stored.
+            const input = JSON.stringify(b.input ?? {});
+            if (b.name === "Skill" && input.includes(ctx.skillName)) skillInvoked = skillTool = true;
+            else if (input.includes(`skills/${ctx.skillName}`)) skillInvoked = true; // read the installed skill file directly
           }
         } else if (j.type === "result") {
           result = j as typeof result;
@@ -148,6 +154,7 @@ export class ClaudeAgentRunner implements Runner {
           costUsd: result.total_cost_usd ?? null,
           durationMs,
           skillInvoked,
+          skillTool,
           toolNames,
           ...(infra ? { error: `claude reported error (${result.subtype ?? "unknown"})` } : {}),
         });

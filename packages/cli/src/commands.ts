@@ -296,7 +296,7 @@ export function formatEvaluation(ev: Evaluation): string {
   return [
     `evaluation ${ev.id}  runner=${ev.harness.runner.kind}:${ev.harness.runner.name}${ev.harness.runner.model ? "/" + ev.harness.runner.model : ""}`,
     `  baseline  pass ${rate(ev.baseline)}  mean turns ${f(ev.baseline.meanTurns, 1)}  mean cost $${f(ev.baseline.meanCostUsd, 4)}`,
-    `  treatment pass ${rate(ev.treatment)}  mean turns ${f(ev.treatment.meanTurns, 1)}  mean cost $${f(ev.treatment.meanCostUsd, 4)}  skill invoked ${ev.treatment.skillInvoked ?? 0}/${ev.treatment.trials}`,
+    `  treatment pass ${rate(ev.treatment)}  mean turns ${f(ev.treatment.meanTurns, 1)}  mean cost $${f(ev.treatment.meanCostUsd, 4)}  skill consulted ${ev.treatment.skillInvoked ?? 0}/${ev.treatment.trials}${ev.treatment.skillTool === undefined ? "" : ` (Skill tool ${ev.treatment.skillTool})`}`,
     `  guard     baseline ${ev.guard.baselinePasses}/${ev.guard.trials}  treatment ${ev.guard.treatmentPasses}/${ev.guard.trials}`,
     `  pass-rate delta ${f(ev.stats.passRateDelta)}  Fisher p=${f(ev.stats.fisherP, 4)}  turns change ${f(ev.stats.turnsRelativeChange)} (p=${f(ev.stats.turnsP, 4)})`,
     `  VERDICT: ${ev.decision.verdict.toUpperCase()}`,

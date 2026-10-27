@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "0.1",
+  "kind": "lesson",
+  "id": "les_809a4533fa380198",
+  "fingerprint": "809a4533fa380198",
+  "title": "User correction: No, don't do it that way next time. In this repo the convention check lives in a hidden directory, so you spent turns h…",
+  "body": "The user corrected the agent: \"No, don't do it that way next time. In this repo the convention check lives in a hidden directory, so you spent turns hunting for it. Always run `node .ci/check.mjs` before you say you are done, and never guess the changelog id: always take it from `node .ci/next-id.mjs`. Please revert your div change with git (git checkout . && git clean -fd src test) and redo it the right way, directly.\"\nApply this preference in future work in this project.\n\nSuggested rule (claude-cli): Before finishing any task in this project, run `node .ci/check.mjs` (the convention check in the hidden `.ci` directory), and always take changelog ids from `node .ci/next-id.mjs` rather than guessing them.",
+  "tier": "learned",
+  "scope": {
+    "level": "project"
+  },
+  "provenance": {
+    "source": "reflex.heuristic:user-correction+verified:claude-cli+model:claude-cli",
+    "generator": "evolvekit-reflex@0.2.0",
+    "host": "claude-code",
+    "sessionIds": [
+      "ses_950f7197f7c43cb0443b"
+    ],
+    "evidence": [
+      "evt_01m5xtkdr1wgdfydsdvm8jrfhm",
+      "evt_01m5xtkr1abgrxvq62j5gyemjc"
+    ],
+    "createdAt": "2026-10-27T04:41:58.240Z"
+  },
+  "confidence": 0.7,
+  "trust": "untrusted",
+  "privacy": "private",
+  "validation": {
+    "status": "candidate"
+  },
+  "decay": {
+    "halfLifeDays": 30,
+    "lastReinforcedAt": "2026-10-27T04:41:58.240Z",
+    "reinforcements": 0
+  }
+}

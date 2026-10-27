@@ -82,4 +82,19 @@ describe("demo suite sanity (no agent involved)", () => {
       ),
     ).toBe(true);
   });
+  it("suite B additionally requires an owner header that exploring the repo cannot reveal", () => {
+    const b = loadSuite(new URL("../fixtures/demo/suite-owner.json", import.meta.url).pathname);
+    const t = b.tasks.find((x) => x.id === "add-mul")!;
+    const solved = {
+      ...t.files,
+      "src/ops/mul.mjs": "export default function mul(a, b) {\n  return a * b;\n}\n",
+      "src/registry.json": JSON.stringify({ add: "./ops/add.mjs", sub: "./ops/sub.mjs", mul: "./ops/mul.mjs" }),
+      "CHANGELOG.md": t.files["CHANGELOG.md"] + "- mul: multiply (LEDG-003)\n",
+      ".ci/seq": "3\n",
+    };
+    const body = t.files["test/add.test.mjs"]!.replaceAll("add", "mul");
+    expect(verifies({ ...solved, "test/mul.test.mjs": body }, t.verify.command)).toBe(false);
+    expect(verifies({ ...solved, "test/mul.test.mjs": "// owner: ledger-team\n" + body }, t.verify.command)).toBe(true);
+    for (const f of Object.values(t.files)) expect(f).not.toContain("ledger-team");
+  });
 });

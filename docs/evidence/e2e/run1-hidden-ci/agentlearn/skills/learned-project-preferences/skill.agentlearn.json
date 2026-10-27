@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "0.1",
+  "kind": "skill",
+  "id": "skl_c0cc1428fe479541",
+  "name": "learned-project-preferences",
+  "description": "Use when finishing any task in this project, especially when running the convention check or adding a changelog entry, since the tooling lives in the hidden `.ci` directory.",
+  "fingerprint": "c0cc1428fe479541",
+  "lessonIds": [
+    "les_809a4533fa380198"
+  ],
+  "tier": "learned",
+  "scope": {
+    "level": "project"
+  },
+  "provenance": {
+    "source": "skillforge.model:claude-cli",
+    "generator": "evolvekit-skillforge@0.1.0",
+    "host": "claude-code",
+    "sessionIds": [
+      "ses_950f7197f7c43cb0443b"
+    ],
+    "evidence": [
+      "evt_01m5xtkdr1wgdfydsdvm8jrfhm",
+      "evt_01m5xtkr1abgrxvq62j5gyemjc"
+    ],
+    "createdAt": "2026-10-27T04:43:27.827Z"
+  },
+  "trust": "untrusted",
+  "privacy": "private",
+  "validation": {
+    "status": "candidate",
+    "evaluatedAt": "2026-10-27T04:46:46.825Z",
+    "notes": "hold: skill invoked in only 0% of treatment trials (< 50%): improvement could not be attributed to it; no significant benefit: pass-rate delta 0.000 (Fisher p=1.000); turns change -0.013 (permutation p=0.460)",
+    "evaluationIds": [
+      "evl_01m5xtxah9ahqktmffd3knqk1p"
+    ]
+  },
+  "contentHash": "58066ca65f96c7fe1d876222895df4ee109d8b5c3d5998faa8b12c3e3fa5272a"
+}

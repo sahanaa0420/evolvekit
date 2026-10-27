@@ -113,7 +113,7 @@ export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
         turns: out.turns,
         costUsd: out.costUsd,
         durationMs: out.durationMs,
-        ...(arm === "treatment" ? { skillInvoked: out.skillInvoked ?? false } : {}),
+        ...(arm === "treatment" ? { skillInvoked: out.skillInvoked ?? false, skillTool: out.skillTool ?? false } : {}),
         toolNames: out.toolNames,
         ...(v ? { verifierOutput: v.output } : {}),
         ...(out.error ? { error: out.error } : {}),
@@ -137,7 +137,9 @@ export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
       meanTurns: mean(nums(rs, (r) => r.turns)),
       meanCostUsd: mean(nums(rs, (r) => r.costUsd)),
       meanDurationMs: mean(nums(rs, (r) => r.durationMs)),
-      ...(a === "treatment" ? { skillInvoked: rs.filter((r) => r.skillInvoked).length } : {}),
+      ...(a === "treatment"
+        ? { skillInvoked: rs.filter((r) => r.skillInvoked).length, skillTool: rs.filter((r) => r.skillTool).length }
+        : {}),
     };
   };
   const baseline = arm("baseline");
