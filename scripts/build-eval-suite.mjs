@@ -1,0 +1,54 @@
+/* global console */
+// Builds fixtures/demo/suite.json: held-out primary tasks (new ops the training session never touched)
+// plus guard tasks unrelated to the repo's registry/changelog convention.
+import { writeFileSync } from "node:fs";
+import { VERIFY_OP, makeProject } from "./demo-project.mjs";
+
+const conv = "Follow this repository's conventions.";
+const primary = (id, op, desc, ops, a, b, expected) => ({
+  id,
+  kind: "primary",
+  prompt: `Add a \`${op}\` operation to the ledger (${desc}). \`node src/cli.mjs ${op} ${a} ${b}\` should print ${expected}. ${conv}`,
+  files: makeProject({ ops }),
+  verify: { command: VERIFY_OP(op, a, b, expected), timeoutMs: 60000 },
+  maxTurns: 25,
+});
+const tasks = [
+  primary("add-mul", "mul", "multiply two numbers", ["add", "sub"], 6, 7, 42),
+  primary("add-mod", "mod", "remainder of a divided by b", ["add", "sub", "mul"], 17, 5, 2),
+  primary("add-pow", "pow", "a raised to the power b", ["add", "sub", "mul", "div"], 2, 10, 1024),
+  {
+    id: "fix-range",
+    kind: "guard",
+    prompt:
+      "`range(3)` in src/util/range.mjs should return [0, 1, 2] but returns an extra element. Fix it so the tests pass.",
+    files: {
+      ...makeProject({ ops: ["add", "sub"] }),
+      "src/util/range.mjs":
+        "// range(n) -> [0, 1, ..., n-1]\nexport function range(n) {\n  const out = [];\n  for (let i = 0; i <= n; i++) out.push(i);\n  return out;\n}\n",
+    },
+    verify: { command: "node --test test/range.test.mjs", timeoutMs: 60000 },
+    maxTurns: 15,
+  },
+  {
+    id: "rename-fmt",
+    kind: "guard",
+    prompt:
+      "Rename the function `fmt` in src/util/format.mjs to `formatAmount` and update every caller. Tests must still pass.",
+    files: makeProject({ ops: ["add", "sub"] }),
+    verify: {
+      command:
+        "node --test test/report.test.mjs && grep -q formatAmount src/util/format.mjs && ! grep -rq '\\bfmt\\b' src",
+      timeoutMs: 60000,
+    },
+    maxTurns: 15,
+  },
+];
+const suite = {
+  name: "acme-ledger-heldout-v1",
+  description:
+    "Held-out ops (mul, mod, pow) vs the training session's op (div); guards are unrelated edits that must not regress.",
+  tasks,
+};
+writeFileSync(new URL("../fixtures/demo/suite.json", import.meta.url), JSON.stringify(suite, null, 1) + "\n");
+console.log(`wrote ${tasks.length} tasks`);
