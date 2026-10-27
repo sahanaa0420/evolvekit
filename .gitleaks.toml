@@ -4,4 +4,4 @@ useDefault = true
 
 [allowlist]
 description = "redaction test vectors"
-paths = ['''packages/trajectory/src/redact\.test\.ts''']
+paths = ['''packages/trajectory/src/redact\.test\.ts''', '''packages/org/src/org\.test\.ts''']
