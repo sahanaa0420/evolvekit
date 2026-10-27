@@ -30,6 +30,9 @@
       ],
       "@evolvekit/providers": [
         "./packages/providers/src/index.ts"
+      ],
+      "@evolvekit/skillforge": [
+        "./packages/skillforge/src/index.ts"
       ]
     }
   },

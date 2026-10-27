@@ -23,6 +23,9 @@
       "path": "packages/providers"
     },
     {
+      "path": "packages/skillforge"
+    },
+    {
       "path": "packages/cli"
     }
   ]
