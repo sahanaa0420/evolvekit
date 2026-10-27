@@ -86,8 +86,17 @@ Corollaries:
 - **Reasoning-like keys** (`thinking`, `reasoning`, `chain_of_thought`, `redacted_thinking`, …) are dropped wherever they appear in a payload.
 - **Sensitive paths:**
   - `.agentlearnignore` plus built-ins: `.env*`, keys/certs, `id_*` SSH keys, `.npmrc`, `.pypirc`, `.netrc`, `.git-credentials`, `.aws/`, `.ssh/`, `.gnupg/`, docker/kube configs, `.agentlearn/`.
-  - If a tool's file path *or a shell command* references such a path, input/output/error are replaced with an omission marker.
+  - If a tool's file path _or a shell command_ references such a path, input/output/error are replaced with an omission marker.
   - For results, the adapter passes the call input as a non-persisted `filterContext`.
   - Built-ins also apply outside the project root.
 - Files are created owner-only (`0700` dirs, `0600` JSONL).
 - Redaction is best-effort pattern matching. Treat trajectories as sensitive regardless (hence private by default).
+
+## Amendments (still schema 0.1 draft; all additive)
+
+- **Skill** (`.agentlearn/skills/<name>/{SKILL.md, skill.agentlearn.json}`): `SKILL.md` has exactly `name` and `description` in its frontmatter (portable to Claude and Codex). The sidecar holds `id` (`skl_…`), `contentHash`, derived-from `lessons[]`, `provenance`, `trust` (default `untrusted`), `privacy` (default `private`), `validation` and `evaluationIds[]`. A changed `contentHash` re-enters as `candidate`.
+- **Evaluation** (`.agentlearn/evaluations/evl_….json`): subject skill + hash, harness (runner kind/name/model, seed), suite, safety lint result, per-arm stats (trials, passes, mean turns/cost/duration, `skillInvoked`, `skillTool`), guard stats, tests (Fisher, reverse Fisher, permutation), every trial (tool _names_ only, verifier output), and the `decision` with the full rule text (`gate/v1`, `gate/v2`).
+- **Promotion record** (`.agentlearn/promotions.jsonl`): append-only audit of every state change `{field, from, to, actor, evaluationId?, reasons}`. Holds change nothing and are not logged.
+- **Bundle** (`*.agentlearn.json`): `{audience, source, files[{path, sha256, content}], digest}`. Import treats everything as untrusted (ADR-0009).
+- **Reuse manifest** (`.agentlearn/reuse-claude.json`) and **injection state** (`.agentlearn/inject-claude.json`): see ADR-0008.
+- **Trust ladder:** `untrusted → reviewed → trusted` is human-only and requires a named reviewer; the evaluation gate only moves `validation` (`candidate → validated`).

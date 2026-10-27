@@ -23,6 +23,13 @@ EvolveKit is a local-first capability layer that sits _beside_ an agent host (Cl
 | `@evolvekit/observer`       | normalize → ignore-filter → redact → id/seq → validate → persist. **Record-only.**                                              | store, trajectory                    |
 | `@evolvekit/adapter-claude` | hook payload → observation mapping; reversible attach/detach of project-local hooks                                             | trajectory, protocol                 |
 | `@evolvekit/reflex`         | deterministic heuristics → candidate lessons; `ModelProvider` interface + mock                                                  | protocol, trajectory                 |
+| `@evolvekit/adapter-codex`  | Codex hook mapping (real-payload verified) + reversible project-local attach                                                    | trajectory, protocol                 |
+| `@evolvekit/providers`      | `ModelProvider`s: Claude CLI, OpenAI-compatible, mock, redacting wrapper (opt-in, redacted inputs only)                         | protocol, trajectory                 |
+| `@evolvekit/skillforge`     | lessons → clustered candidate skills; safety lint (secrets, dangerous commands, policy conflicts); grounded model polish        | store, providers, protocol           |
+| `@evolvekit/evaluate`       | A/B harness, mechanical verifiers, real Claude runner, Fisher/permutation stats, pre-registered gate                            | store, protocol                      |
+| `@evolvekit/promote`        | evaluation-gated `candidate → validated`; human-only review/trust; decay/conflict demotion; audit log                           | store, evaluate                      |
+| `@evolvekit/reuse`          | reversible install of validated skills into `.claude/skills/`; opt-in SessionStart injection                                    | store                                |
+| `@evolvekit/portability`    | audience-filtered export; untrusted-by-default import                                                                           | store, skillforge                    |
 | `@evolvekit/cli`            | `evolve` binary                                                                                                                 | all                                  |
 
 Dependency rule: host adapters depend on core; core never imports an adapter. Reflex never touches the host.
@@ -60,6 +67,14 @@ Measured cost: ≈150 ms per hook process on the box (Node start + SQLite open).
 - **Raw data is private by default.** `.agentlearn/.gitignore` excludes trajectories/index/logs/backups. Lessons and skills are the shareable artifacts.
 - **Attach is reversible.** It only touches `.claude/settings.local.json`, backs up any prior file, identifies its hooks by a marker, and detach restores byte-for-byte (tested).
 
-## Not in v0.1
+- **Nothing learned is trusted automatically.** The gate can only produce `validated`; `reviewed`/`trusted` need a named human. Imported artifacts are always `candidate`/`untrusted`.
+- **Reuse is reversible and project-local** (manifest with sha256; never overwrites unmanaged files; no `~/.claude` writes).
+- **The gate rule is fixed in code and recorded verbatim** in every evaluation; a rule change is a new version (`gate/v2`, ADR-0007), never a silent edit.
 
-Skill synthesis, evaluation/replay, promotion, injection back into the host (reuse), Codex adapter, model-backed reflection, OTel export, MCP server. See `roadmap.md`.
+## Loop as built
+
+`observe → record → reflect (heuristics, semantic failures, optional verified model pass) → forge (cluster + lint + grounded polish) → evaluate (A/B, real runner) → promote (gate) → reuse (install / inject) → export/import`.
+
+## Not built
+
+OTel export, MCP server, `evolve import gstack`, Codex skill reuse (`.agents/skills`), retention/pruning, hook latency work. See `roadmap.md`.

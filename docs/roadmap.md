@@ -14,24 +14,24 @@ Environment audit, verified interop research, protocol 0.1, ADRs, monorepo, CI.
 - 🔶 Exit-code blind spots for piped shell commands (Q3)
 - 🔶 Retention: max size/age for trajectories, `evolve prune`
 
-## M2: Reflex 🔶 (started)
+## M2: Reflex ✅ (2026-10-27)
 
-- ✅ Heuristics: failure→success, user corrections, repeated failures; evidence ids and scope; dedup and reinforcement
-- ✅ `ModelProvider` interface + `MockProvider`; `evolve reflect --provider mock`
-- ⏭ Real providers (Anthropic, OpenAI, local via OpenAI-compatible) behind the same interface, opt-in, with redacted inputs only
-- ⏭ Heuristics: edit→test-pass procedures, "same file edited N times", tool-permission denials, long-running commands
-- ⏭ Correction precision: the regex detector has false positives on prompts that merely start with "Actually"; add a model-scored second pass
+- ✅ Heuristics: failure→success, user corrections, repeated failures, fix-procedure; evidence ids, scope, dedup/reinforcement
+- ✅ Semantic failure detection for piped commands and hosts without exit codes (Q3)
+- ✅ Providers: Claude CLI, OpenAI-compatible, mock, redacting wrapper; `reflect --provider X --verify` (correction verification)
+- ⏭ More heuristics (edit→test-pass procedures, edit churn tuning, permission denials), correction precision on organic prompts (Q2)
 
-## M3: skills & evaluation
+## M3: skills & evaluation ✅ (2026-10-27)
 
-- Lesson clustering → SKILL.md synthesis (portable subset valid for both Claude and Codex)
-- Evaluate: replay held-out fixture tasks with/without a lesson; reuse agent-org gates/reward as an evaluator
-- Promotion ladder: candidate → validated (eval) → reviewed (human) → trusted; demotion via decay and contradiction
+- ✅ SkillForge: clustering, deterministic synthesis, grounded model polish, safety lint (secrets, dangerous commands incl. destructive git/rm, injection phrases, URLs, policy conflicts), rule-level dropping
+- ✅ Evaluate: A/B with mechanical verifiers, seeded order, real Claude runner, Fisher/permutation stats, guard tasks
+- ✅ Promotion: gate/v2 (ADR-0007), human-only review/trust, decay/conflict demotion, audit log
+- ⏭ Larger, multi-project suites; model-diverse evaluation; a judge for non-mechanical tasks
 
-## M4: reuse & portability
+## M4: reuse & portability ✅ (2026-10-27)
 
-- Claude reuse: write promoted skills to `.claude/skills/`, plus a `SessionStart` hook that injects the top-k lessons (stdout → context)
-- Codex adapter (`evolve attach codex`, `.codex/hooks.json`, `.agents/skills`), built against a live payload probe
-- `evolve import gstack` (learnings.jsonl), `evolve export --otel`
-- `evolve share`: export lessons honouring `privacy` (private never leaves the machine), with a final redaction pass
-- MCP server exposing lessons and skills
+- ✅ Claude reuse: reversible `.claude/skills/` install; opt-in capped SessionStart injection (live verified)
+- ✅ Codex adapter built against a live payload probe (record only)
+- ✅ `evolve share`, audience-filtered `export`, untrusted-by-default `import`
+- ⏭ Codex skill reuse (`.agents/skills`), `evolve import gstack`, `evolve export --otel`, MCP server, retention/pruning, hook latency
+- ⏭ Move `ci/github-actions-ci.yml` to `.github/workflows/` (needs a token with `workflow` scope: owner action)

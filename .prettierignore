@@ -4,3 +4,5 @@ pnpm-lock.yaml
 fixtures/*.jsonl
 .agentlearn
 demo
+docs/evidence
+fixtures/demo/suite*.json
