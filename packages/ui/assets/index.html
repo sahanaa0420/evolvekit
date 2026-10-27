@@ -392,7 +392,38 @@ function liveBody(id,d){
     h("div",{class:"card stat"},h("div",{class:"v"},`${d.tally.deny||0} deny`),h("div",{class:"l"},`${d.tally.allow||0} allow · ${d.tally["needs-approval"]||0} needs approval · ${d.tally.granted||0} granted`))),
    d.summary.state!=="active"&&h("div",{class:"note "+(d.summary.state==="killed"?"bad":"warn")},d.summary.state==="killed"?"This org was killed: every tool call is denied until you resume it.":"This org is stopped: running agents finish, no new ones start."),
    h("div",{class:"grid g2",style:"margin-top:14px"},agentsCard(id,d),approvalsCard(id,pending,past)),
-   feedCard(d),learningCard(id,d))
+   boardCard(id,d),feedCard(d),learningCard(id,d))
+}
+const TASK_CLS={todo:"",running:"b-info",done:"b-ok",failed:"b-bad",blocked:"b-warn"};
+function boardPlanDialog(id,d){
+  const goal=h("textarea",{rows:3,id:"board-goal",placeholder:"What should the team get done? The lead splits it into tasks for the org's roles."});
+  const lead=h("select",null,h("option",{value:""},"default (orchestrator or first role)"),d.org.roles.map(r=>h("option",{value:r.id},r.title||r.id)));
+  const ck=h("input",{type:"checkbox"}),cap=d.startCapUsd;
+  modal("Plan with the lead",h("div",null,field("Goal",goal),field("Lead role",lead),
+    h("div",{class:"note warn"},`This runs one real ${d.org.model} agent that only proposes tasks (up to $${cap.toFixed(4)}). The proposal is checked by code (known roles, at most 8 tasks, dependencies point backwards) before anything is added. Nothing runs until you press “Run board”.`),
+    h("label",{class:"ck"},ck,"I approve spending up to this cap.")),
+   close=>[h("button",{onclick:close},"Cancel"),h("button",{class:"pri",id:"board-plan-go",onclick:async()=>{if(!ck.checked){toast("Tick the cost confirmation first.","warn");return}if(!goal.value.trim()){toast("Describe the goal.","warn");return}
+     try{await orgAction(id,"board-plan",{goal:goal.value.trim(),lead:lead.value||undefined,confirmCost:true,confirmedCapUsd:cap});close()}catch{}}},"Plan")])}
+function boardRunDialog(id,d){
+  const m=d.board.run,ck=h("input",{type:"checkbox"});
+  modal("Run the board",h("div",null,h("div",{class:"note warn"},`This runs up to ${m.open} real ${d.org.model} agent(s), two at a time, each capped at $${m.capUsd.toFixed(4)} — at most $${m.maxUsd.toFixed(4)} in all. Each task runs as an ordinary agent with its role's permissions; a task that needs another's work starts from that task's branch.`),
+    h("label",{class:"ck"},ck,"I approve spending up to this amount.")),
+   close=>[h("button",{onclick:close},"Cancel"),h("button",{class:"pri",id:"board-run-go",onclick:async()=>{if(!ck.checked){toast("Tick the cost confirmation first.","warn");return}
+     try{await orgAction(id,"board-run",{confirmCost:true,confirmedMaxUsd:m.maxUsd});close()}catch{}}},"Run board")])}
+function boardCard(id,d){
+  const b=d.board,open=b.tasks.some(t=>t.status==="todo"),busy=b.tasks.some(t=>t.status==="running");
+  return h("div",{class:"card",style:"margin-top:14px",id:"board-card"},
+   h("div",{class:"row"},h("h2",{style:"margin:0"},"Task board"),h("span",{class:"sp"}),
+    h("button",{class:"sm",id:"btn-board-plan",onclick:()=>boardPlanDialog(id,d)},"Plan with lead…"),
+    h("button",{class:"sm pri",id:"btn-board-run",disabled:!open||busy,onclick:()=>boardRunDialog(id,d)},"Run board"),
+    b.tasks.length>0&&!busy&&h("button",{class:"sm",onclick:()=>orgAction(id,"board-clear").catch(()=>{})},"Clear")),
+   h("p",{class:"mut"},"A lead role proposes tasks for the org's roles; code validates them and runs them in dependency order. A task that depends on another starts from that task's branch and receives its report. Every assignment and handoff is logged."),
+   b.tasks.length?h("table",null,h("thead",null,h("tr",null,["Task","Status","Role","Title","After","Agent","Cost","Handoff"].map(x=>h("th",null,x)))),
+    h("tbody",null,b.tasks.map(t=>h("tr",{"data-task":t.id},h("td",{class:"mono"},t.id),h("td",null,h("span",{class:"badge "+(TASK_CLS[t.status]||"")},t.status)),h("td",null,t.role),h("td",null,t.title,t.error&&h("div",{class:"mut"},oneLine(t.error,120))),h("td",{class:"mono"},t.dependsOn.join(", ")||"–"),h("td",{class:"mono"},t.agent||"–"),
+      h("td",null,t.costUsd!=null?money(t.costUsd)+(t.costKind&&t.costKind!=="actual"?" ("+t.costKind+")":""):"–"),h("td",{class:"mono mut"},t.branch?"commits on "+t.branch.split("/").slice(-1)[0]:(t.status==="done"?"no commit":"–"))))))
+   :h("div",{class:"empty"},"The board is empty. Press “Plan with lead…”."),
+   b.log.length>0&&h("details",{id:"board-log"},h("summary",{class:"mut"},`Assignments & handoffs (${b.log.length})`),
+    h("div",{class:"mono",style:"font-size:12px;max-height:260px;overflow:auto"},b.log.map(e=>h("div",null,`${e.ts.slice(11,19)} ${e.kind.padEnd(8)} ${(e.task||"–").padEnd(3)} ${e.by}  ${oneLine(e.detail,200)}`)))))
 }
 function agentsCard(id,d){
   return h("div",{class:"card",id:"agents-card"},h("h2",null,"Agents"),d.agents.length?d.agents.slice().reverse().map(a=>h("details",{class:"ev",style:"border-bottom:1px solid var(--line);padding:8px 0",open:a.status==="running"||a.status==="starting"},

@@ -9,6 +9,8 @@ import {
   dockerStatus,
   bwrapStatus,
   isApprovalId,
+  loadBoard,
+  readBoardLog,
   listAgents,
   listApprovals,
   listOrgs,
@@ -124,6 +126,16 @@ export function startCap(root: string, id: string, requested?: number): number {
   return Math.round(cap * 1e4) / 1e4;
 }
 
+/** Upper bound of what a board run can reserve: every open task at the per-agent cap, limited by the org's room. */
+export function boardRunMax(root: string, id: string): { open: number; capUsd: number; maxUsd: number } {
+  const open = loadBoard(root, id).tasks.filter((t) => t.status === "todo").length;
+  const org = loadOrg(root, id);
+  const capUsd = startCap(root, id);
+  const sp = spendOf(root, id);
+  const room = Math.max(0, org.budget.orgUsd - sp.actualUsd - sp.reservedUsd);
+  return { open, capUsd, maxUsd: Math.round(Math.min(open * org.budget.agentUsd, room) * 1e4) / 1e4 };
+}
+
 /** Everything the live org view needs, in one poll. */
 export function orgDetail(root: string, id: string, auditLimit = 80) {
   const org = loadOrg(root, id);
@@ -152,6 +164,7 @@ export function orgDetail(root: string, id: string, auditLimit = 80) {
     spend,
     startCapUsd: startCap(root, id),
     learning: orgLearning(root, id),
+    board: { ...loadBoard(root, id), log: readBoardLog(root, id).slice(-60), run: boardRunMax(root, id) },
   };
 }
 
@@ -307,6 +320,46 @@ export function planOrgAction(root: string, id: string, name: string, b: Body): 
           );
         return { args: ["org", "start", id, "--role", role, "--task", task, "--max-budget-usd", String(capped)] };
       }
+      case "board-plan": {
+        const goal = (s(b["goal"]) ?? "").trim();
+        if (!goal) throw new ActionError("Describe what the lead should plan.");
+        if (goal.length > 2000) throw new ActionError("The goal is too long (max 2000 characters).");
+        if (goal.startsWith("-")) throw new ActionError("Start the goal with a word, not a dash.");
+        const lead = s(b["lead"]);
+        if (lead && !org.roles.some((r) => r.id === lead)) throw new ActionError("Unknown lead role.");
+        const capped = startCap(root, id);
+        if (!(capped > 0)) throw new ActionError("The org budget is exhausted.", 409);
+        if (b["confirmCost"] !== true || Number(b["confirmedCapUsd"]) !== capped)
+          throw new ActionError(
+            `This runs one real ${org.model} lead agent that can spend up to $${capped.toFixed(4)}. Confirm to proceed.`,
+            428,
+          );
+        return {
+          args: [
+            "org",
+            "board",
+            id,
+            "plan",
+            goal,
+            "--max-budget-usd",
+            String(capped),
+            ...(lead ? ["--lead", lead] : []),
+          ],
+        };
+      }
+      case "board-run": {
+        const m = boardRunMax(root, id);
+        if (!m.open) throw new ActionError("No open tasks on the board.", 409);
+        if (!(m.capUsd > 0)) throw new ActionError("The org budget is exhausted.", 409);
+        if (b["confirmCost"] !== true || Number(b["confirmedMaxUsd"]) !== m.maxUsd)
+          throw new ActionError(
+            `This runs up to ${m.open} real ${org.model} agent(s), each capped at $${m.capUsd.toFixed(4)}, at most $${m.maxUsd.toFixed(4)} in all. Confirm to proceed.`,
+            428,
+          );
+        return { args: ["org", "board", id, "run", "--max-budget-usd", String(m.capUsd)] };
+      }
+      case "board-clear":
+        return { args: ["org", "board", id, "clear"] };
       case "stop":
         return { args: ["org", "stop", id] };
       case "resume":

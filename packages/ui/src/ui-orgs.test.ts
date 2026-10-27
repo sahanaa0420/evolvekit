@@ -255,4 +255,39 @@ describe("org actions", () => {
     expect(after).toMatchObject({ status: "rejected", resolvedBy: "Sahana PS", note: "fine" });
     expect((await act({ by: "Sahana PS", confirm: true })).status).toBe(409); // already resolved
   });
+
+  it("task board: the detail carries it, plan/run need cost confirmation, and nothing runs without it", async () => {
+    await create({ id: "acme", templates: ["orchestrator", "backend-engineer"], budget: { orgUsd: 1, agentUsd: 0.2 } });
+    const d0 = (await j(await get(api("orgs/acme")))).detail ?? (await j(await get(api("orgs/acme"))));
+    expect(d0.board).toMatchObject({ tasks: [], log: [], run: { open: 0 } });
+    const act = (name: string, body: Record<string, unknown> = {}) => post(api(`orgs/acme/actions/${name}`), body);
+    expect((await act("board-plan", { goal: "" })).status).toBe(400);
+    expect((await act("board-plan", { goal: "--evil" })).status).toBe(400);
+    expect((await act("board-plan", { goal: "do it", lead: "ceo" })).status).toBe(400);
+    expect((await act("board-plan", { goal: "do it" })).status).toBe(428); // not confirmed
+    expect((await act("board-plan", { goal: "do it", confirmCost: true, confirmedCapUsd: 99 })).status).toBe(428);
+    expect((await act("board-run")).status).toBe(409); // nothing open
+    execFileSync(
+      process.execPath,
+      [
+        REAL_CLI,
+        "org",
+        "board",
+        "acme",
+        "add",
+        JSON.stringify({ tasks: [{ title: "a", role: "backend-engineer", instructions: "do" }] }),
+      ],
+      { cwd: root },
+    );
+    const d1 = await j(await get(api("orgs/acme")));
+    const board = (d1.detail ?? d1).board;
+    expect(board.tasks).toHaveLength(1);
+    expect(board.run).toMatchObject({ open: 1, capUsd: 0.2, maxUsd: 0.2 });
+    expect((await act("board-run")).status).toBe(428);
+    expect((await act("board-run", { confirmCost: true, confirmedMaxUsd: 5 })).status).toBe(428);
+    const clear = await act("board-clear");
+    expect(clear.status).toBe(202);
+    const job = await ui.jobs.wait((await j(clear)).job.id);
+    expect(job?.status, job?.output).toBe("done");
+  });
 });

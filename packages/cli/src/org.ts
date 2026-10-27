@@ -8,6 +8,12 @@ import {
   dockerStatus,
   bwrapStatus,
   isolationSelfTest,
+  addTasks,
+  loadBoard,
+  planBoard,
+  readBoardLog,
+  resetBoard,
+  runBoard,
   collectBranch,
   guardDecision,
   killOrg,
@@ -29,6 +35,7 @@ import {
   type ApprovalStatus,
   type CliRef,
 } from "@evolvekit/org";
+import { readFileSync } from "node:fs";
 import { ORG_TYPES, ROLE_TEMPLATES, type OrgType } from "@evolvekit/policy";
 import type { IO } from "./main.js";
 import type { Values } from "./commands.js";
@@ -69,6 +76,11 @@ const USAGE = `Usage: evolve org <command>
   learn <id> [--role R]                    reflect and forge from this org's sessions only
   clean <id> [--agent A]                   remove sandboxes (branches are kept) | delete <id> removes the org
   collect <id> --agent A                   bring an isolated agent's git branch home (a fetch; review before merging)
+  board <id> [show]                        the task board: tasks, owners, status, handoffs
+  board <id> plan "GOAL" [--lead ROLE]     the lead role proposes tasks (validated, then applied)
+  board <id> add --file plan.json | JSON   add tasks yourself ({"tasks":[{title,role,instructions,dependsOn}]})
+  board <id> run [--concurrency N] [--max-budget-usd N] [--model M]   run ready tasks in dependency order
+  board <id> log | clear                   the assignment/handoff log | empty the board
   doctor [--probe]                         bubblewrap / docker / claude availability; --probe attacks a throwaway sandbox`;
 
 const money = (n: number) => `$${n.toFixed(4)}`;
@@ -288,6 +300,76 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
           values["wait"] === true
             ? `agent ${rec.id} ${rec.status}  cost ${money(rec.costUsd ?? 0)}  turns ${rec.turns ?? "?"}\n${rec.summary ?? ""}`
             : `Started agent ${rec.id} (role ${rec.role}, cap ${money(rec.reservedUsd)}, sandbox ${rec.sandbox.mode}${rec.isolation ? " + bwrap" : ""}).\nWatch: evolve org audit ${id}   Kill: evolve org kill ${id}`,
+        );
+      return 0;
+    }
+    case "board": {
+      const id = need(0, "org id");
+      const act = rest[1] ?? "show";
+      const model = str(values["model"]);
+      const budget = numOpt(values["max-budget-usd"], "max-budget-usd");
+      const hostOpts = { cli: cli(), ...(model ? { model } : {}) };
+      if (act === "plan") {
+        const goal = rest.slice(2).join(" ").trim();
+        if (!goal) throw new OrgError('Usage: evolve org board <id> plan "what to get done" [--lead ROLE]');
+        const r = await planBoard(root, id, goal, {
+          ...hostOpts,
+          ...(str(values["lead"]) ? { lead: str(values["lead"])! } : {}),
+          ...(budget ? { maxBudgetUsd: budget } : {}),
+        });
+        out(
+          `Lead ${r.agent.id} (${r.agent.role}) planned ${r.tasks.length} task(s), cost ${money(r.agent.costUsd ?? 0)}:\n` +
+            r.tasks
+              .map(
+                (t) =>
+                  `  ${t.id}  ${t.role.padEnd(22)} ${t.title}${t.dependsOn.length ? `  (after ${t.dependsOn.join(", ")})` : ""}`,
+              )
+              .join("\n") +
+            `\nRun them: evolve org board ${id} run`,
+        );
+        return 0;
+      }
+      if (act === "add") {
+        const f = str(values["file"]);
+        const raw = f ? readFileSync(f, "utf8") : rest.slice(2).join(" ");
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          throw new OrgError("board add needs JSON: --file plan.json or inline");
+        }
+        const made = addTasks(root, id, parsed, "human");
+        out(`Added ${made.length} task(s): ${made.map((t) => t.id).join(", ")}`);
+        return 0;
+      }
+      if (act === "run") {
+        const r = await runBoard(root, id, {
+          ...hostOpts,
+          ...(str(values["concurrency"]) ? { concurrency: Number(str(values["concurrency"])) } : {}),
+          ...(budget ? { maxBudgetUsd: budget } : {}),
+        });
+        out(
+          `Board run finished: done ${r.done.join(",") || "-"}  failed ${r.failed.join(",") || "-"}  blocked ${r.blocked.join(",") || "-"}${r.halted ? `  (halted: ${r.halted})` : ""}`,
+        );
+        return r.failed.length || r.blocked.length ? 1 : 0;
+      }
+      if (act === "clear") {
+        resetBoard(root, id);
+        out("Board cleared.");
+        return 0;
+      }
+      if (act === "log") {
+        for (const e of readBoardLog(root, id))
+          out(`${e.ts.slice(11, 19)} ${e.kind.padEnd(8)} ${(e.task ?? "-").padEnd(3)} ${e.by.padEnd(18)} ${e.detail}`);
+        return 0;
+      }
+      if (act !== "show") throw new OrgError(`Unknown board action "${act}".\n\n${USAGE}`);
+      const b = loadBoard(root, id);
+      if (json) out(JSON.stringify(b));
+      else if (!b.tasks.length) out(`The board is empty. Plan it: evolve org board ${id} plan "…"`);
+      for (const t of b.tasks)
+        out(
+          `${t.id}  ${t.status.padEnd(8)} ${t.role.padEnd(22)} ${t.title}${t.dependsOn.length ? `  (after ${t.dependsOn.join(", ")})` : ""}${t.agent ? `  [${t.agent}${t.costUsd !== undefined ? ` ${money(t.costUsd)} ${t.costKind ?? ""}` : ""}]` : ""}${t.branch ? `  branch ${t.branch}` : ""}${t.error ? `  ! ${t.error}` : ""}`,
         );
       return 0;
     }

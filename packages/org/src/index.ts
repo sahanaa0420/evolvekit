@@ -13,3 +13,4 @@ export * from "./isolation-check.js";
 export * from "./meter.js";
 export * from "./learn.js";
 export * from "./runner.js";
+export * from "./board.js";
