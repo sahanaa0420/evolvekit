@@ -11,8 +11,10 @@ import {
   buildSettings,
   createOrg,
   getAgent,
+  isStopped,
   killOrg,
   listApprovals,
+  recordSpend,
   loadOrg,
   paths,
   readAudit,
@@ -40,7 +42,12 @@ const root = process.env.EVOLVEKIT_ROOT;
 writeFileSync(join(root, "fake-out-" + process.env.EVOLVEKIT_AGENT + ".json"), JSON.stringify({ args, env: process.env, cwd: process.cwd(), task }));
 const out = (o) => console.log(JSON.stringify(o));
 out({ type: "system", subtype: "init", session_id: "11111111-2222-3333-4444-" + process.env.EVOLVEKIT_AGENT.padEnd(12, "0").slice(0, 12) });
-if (task.includes("SLEEP")) { setInterval(() => {}, 1000); }
+if (task.includes("BURN")) {
+  // spends like a runaway agent: a new assistant message with real-looking usage every 80 ms, forever
+  let n = 0;
+  setInterval(() => out({ type: "assistant", message: { id: "msg_" + ++n, model: "claude-haiku-5-5", usage: { input_tokens: 50000, output_tokens: 10 }, content: [{ type: "text", text: "working" }] } }), 80);
+}
+else if (task.includes("SLEEP")) { setInterval(() => {}, 1000); }
 else {
   const settings = JSON.parse(readFileSync(args[args.indexOf("--settings") + 1], "utf8"));
   const cmd = settings.hooks.PreToolUse[0].hooks[0].command;
@@ -258,5 +265,55 @@ describe("host arguments and environment", () => {
     expect(s.hooks.PreToolUse![0]!.hooks[0]!.command).toContain("org guard");
     expect(s.hooks.PreToolUse![1]!.hooks[0]!.command).toContain("hook claude");
     mkdirSync(join(root, "x"), { recursive: true });
+  });
+});
+
+describe("live budget metering", () => {
+  const pidAlive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  it("stops an agent whose own estimated spend crosses its cap, books the estimate, and says why", async () => {
+    mkOrg({ orgUsd: 1, agentUsd: 0.03 });
+    const rec = await start("BURN", { timeoutMs: 60_000 });
+    expect(rec.status).toBe("budget");
+    expect(rec.error).toMatch(/budget meter: per-agent budget reached/);
+    expect(rec.costKind).toBe("estimated");
+    // each message is $0.0055 with the margin; the stop lands within a couple of messages of the cap
+    expect(rec.costUsd!).toBeGreaterThanOrEqual(0.03);
+    expect(rec.costUsd!).toBeLessThan(0.03 + 3 * 0.0056);
+    expect(spendOf(root, "r").actualUsd).toBeCloseTo(rec.costUsd!, 6);
+    expect(spendOf(root, "r").reservedUsd).toBe(0);
+    const row = readFileSync(paths(root, "r").spend, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as { kind: string });
+    expect(row.at(-1)!.kind).toBe("estimated");
+    expect(pidAlive(rec.agentPid!)).toBe(false);
+  });
+
+  it("stops an agent when the org as a whole would cross its budget, and stops the org", async () => {
+    mkOrg({ orgUsd: 0.05, agentUsd: 0.05 });
+    const p = start("BURN", { timeoutMs: 60_000 });
+    // another agent finishes elsewhere and books real spend while this one runs
+    await new Promise((r) => setTimeout(r, 700));
+    recordSpend(root, "r", "someone-else", 0.035);
+    const rec = await p;
+    expect(rec.status).toBe("budget");
+    expect(rec.error).toMatch(/org budget reached/);
+    expect(isStopped(root, "r")).toBe(true);
+    expect(rec.costUsd!).toBeLessThan(0.05); // it was cut before its own cap
+  });
+
+  it("records the live estimate on a completed run next to the host's exact cost", async () => {
+    mkOrg();
+    const rec = await start("plain");
+    expect(rec.costKind).toBe("actual");
+    expect(rec.costUsd).toBeCloseTo(0.02, 6);
   });
 });

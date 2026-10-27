@@ -7,6 +7,7 @@ import {
   assertHumanName,
   createOrg,
   dockerStatus,
+  bwrapStatus,
   isApprovalId,
   listAgents,
   listApprovals,
@@ -28,6 +29,7 @@ import {
   ORG_TYPES,
   ROLE_TEMPLATES,
   SANDBOX_MODES,
+  ISOLATION_MODES,
   SLUG_RE,
   archetypePolicy,
   lintPolicy,
@@ -72,6 +74,8 @@ export function templatesView() {
     defaults: DEFAULT_TEMPLATES,
     orgTypes: ORG_TYPES,
     sandboxModes: SANDBOX_MODES,
+    isolationModes: ISOLATION_MODES,
+    bwrap: bwrapStatus(),
     approvalClasses: APPROVAL_CLASSES,
     docker: dockerStatus(),
   };
@@ -205,6 +209,8 @@ export function createOrgFromBody(root: string, b: Body) {
     const sandbox = s(b["sandbox"]);
     if (sandbox && !(SANDBOX_MODES as readonly string[]).includes(sandbox))
       throw new ActionError("Unknown sandbox mode.");
+    const isolation = s(b["isolation"]) ?? "auto";
+    if (!(ISOLATION_MODES as readonly string[]).includes(isolation)) throw new ActionError("Unknown isolation mode.");
     const scope = scopeOf(b["scope"]);
     const budget = budgetOf(b["budget"]);
     const org = createOrg(root, {
@@ -215,7 +221,7 @@ export function createOrgFromBody(root: string, b: Body) {
       ...(templates ? { templates } : {}),
       ...(scope ? { scope: scope as never } : {}),
       ...(budget ? { budget: budget as never } : {}),
-      ...(sandbox ? { sandbox: { mode: sandbox as never } } : {}),
+      sandbox: { mode: (sandbox ?? "auto") as never, isolation: isolation as never },
       ...(s(b["model"]) ? { model: s(b["model"])! } : {}),
     });
     logUi(root, { action: "org.create", org: org.id, type: org.type, roles: org.roles.map((r) => r.id) });
@@ -235,10 +241,14 @@ export function updateOrgFromBody(root: string, id: string, b: Body) {
     if (scope) patch.scope = { ...loadOrg(root, id).scope, ...scope } as never;
     const budget = budgetOf(b["budget"]);
     if (budget) patch.budget = { ...loadOrg(root, id).budget, ...budget } as never;
-    if (b["sandbox"] !== undefined) {
-      const m = s(b["sandbox"]);
+    if (b["sandbox"] !== undefined || b["isolation"] !== undefined) {
+      const cur = loadOrg(root, id).sandbox;
+      const m = b["sandbox"] === undefined ? cur.mode : s(b["sandbox"]);
+      const iso = b["isolation"] === undefined ? cur.isolation : s(b["isolation"]);
       if (!m || !(SANDBOX_MODES as readonly string[]).includes(m)) throw new ActionError("Unknown sandbox mode.");
-      patch.sandbox = { mode: m as never };
+      if (!iso || !(ISOLATION_MODES as readonly string[]).includes(iso))
+        throw new ActionError("Unknown isolation mode.");
+      patch.sandbox = { mode: m as never, isolation: iso as never };
     }
     const org = updateOrg(root, id, patch);
     logUi(root, { action: "org.update", org: id, fields: Object.keys(patch) });

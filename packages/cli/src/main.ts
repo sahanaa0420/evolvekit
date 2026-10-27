@@ -207,6 +207,7 @@ export async function main(argv: string[], io: IO): Promise<number> {
       effect: { type: "string" },
       network: { type: "string" },
       sandbox: { type: "string" },
+      isolation: { type: "string" },
       "budget-org": { type: "string" },
       "budget-agent": { type: "string" },
       wait: { type: "boolean" },

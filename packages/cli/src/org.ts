@@ -6,6 +6,8 @@ import {
   createOrg,
   deleteOrg,
   dockerStatus,
+  bwrapStatus,
+  collectBranch,
   guardDecision,
   killOrg,
   learnOrg,
@@ -55,7 +57,7 @@ export interface OrgCtx {
 const USAGE = `Usage: evolve org <command>
   templates [--type T]                     list role templates (25 from agent-org plus marketing roles)
   create <name> --type engineering|marketing|testing|custom [--goal TEXT] [--id ID] [--roles a,b,c]
-         [--budget-org USD] [--budget-agent USD] [--network host,host] [--sandbox auto|worktree|copy|empty]
+         [--budget-org USD] [--budget-agent USD] [--network host,host] [--sandbox auto|worktree|copy|empty] [--isolation auto|bwrap|none]
   list | show <id> | validate <id> | agents <id> | audit <id> [--effect deny|needs-approval|allow] [--limit N]
   start <id> --role ROLE --task TEXT [--wait] [--model M] [--max-budget-usd N]
   stop <id>                                no new agents; running agents finish
@@ -65,7 +67,8 @@ const USAGE = `Usage: evolve org <command>
   approve|reject <id> <approval> --by NAME [--note TEXT]
   learn <id> [--role R]                    reflect and forge from this org's sessions only
   clean <id> [--agent A]                   remove sandboxes (branches are kept) | delete <id> removes the org
-  doctor                                   docker / claude availability for sandboxes`;
+  collect <id> --agent A                   bring an isolated agent's git branch home (a fetch; review before merging)
+  doctor                                   bubblewrap / docker / claude availability for sandboxes`;
 
 const money = (n: number) => `$${n.toFixed(4)}`;
 
@@ -118,25 +121,31 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
     }
     case "doctor": {
       const d = dockerStatus();
+      const bw = bwrapStatus(true);
       const claude = (await import("node:child_process")).spawnSync("claude", ["--version"], {
         encoding: "utf8",
         timeout: 15_000,
       });
       const info = {
         docker: d,
+        bwrap: bw,
         claude: { available: claude.status === 0, detail: claude.status === 0 ? claude.stdout.trim() : "not found" },
         sandboxes: {
           worktree: "available (needs git)",
           copy: "available",
           empty: "available",
-          container: d.available
-            ? "docker present, but container mode is not implemented yet"
-            : `unavailable: ${d.detail}`,
+          container: "not implemented (docker/podman); use isolation bwrap",
+        },
+        isolation: {
+          bwrap: bw.available
+            ? "available: private fs, no network except an allowlisting proxy, hooks served from outside"
+            : `unavailable: ${bw.detail}`,
         },
       };
       if (json) out(JSON.stringify(info));
       else {
-        out(`docker:  ${d.available ? "yes" : "no"} (${d.detail})`);
+        out(`bwrap:   ${bw.available ? "yes" : "no"} (${bw.detail})`);
+        out(`docker:  ${d.available ? "yes" : "no"} (${d.detail}) [not used: container mode is not implemented]`);
         out(`claude:  ${info.claude.available ? "yes" : "no"} (${info.claude.detail})`);
         for (const [k, v] of Object.entries(info.sandboxes)) out(`sandbox ${k.padEnd(10)} ${v}`);
       }
@@ -157,6 +166,8 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
       const ba = numOpt(values["budget-agent"], "budget-agent");
       const net = list(values["network"]);
       const sandbox = str(values["sandbox"]);
+      const isolation = str(values["isolation"]) ?? "auto";
+      if (!["auto", "bwrap", "none"].includes(isolation)) throw new OrgError("--isolation must be auto, bwrap or none");
       const roles = list(values["roles"]);
       const org = createOrg(root, {
         name,
@@ -166,7 +177,7 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
         ...(roles ? { templates: roles } : {}),
         ...(bo || ba ? { budget: { ...(bo ? { orgUsd: bo } : {}), ...(ba ? { agentUsd: ba } : {}) } } : {}),
         ...(net ? { scope: { network: net } } : {}),
-        ...(sandbox ? { sandbox: { mode: sandbox as "auto" } } : {}),
+        sandbox: { mode: (sandbox ?? "auto") as "auto", isolation: isolation as "auto" },
         ...(str(values["model"]) ? { model: str(values["model"])! } : {}),
       });
       out(
@@ -193,7 +204,7 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
         return 0;
       }
       out(
-        `${org.name} (${org.id})  type=${org.type}  state=${s.state}  model=${org.model}  sandbox=${org.sandbox.mode}`,
+        `${org.name} (${org.id})  type=${org.type}  state=${s.state}  model=${org.model}  sandbox=${org.sandbox.mode}  isolation=${org.sandbox.isolation}`,
       );
       out(`goal: ${org.goal}`);
       out(
@@ -266,8 +277,18 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
         out(
           values["wait"] === true
             ? `agent ${rec.id} ${rec.status}  cost ${money(rec.costUsd ?? 0)}  turns ${rec.turns ?? "?"}\n${rec.summary ?? ""}`
-            : `Started agent ${rec.id} (role ${rec.role}, cap ${money(rec.reservedUsd)}, sandbox ${rec.sandbox.mode}).\nWatch: evolve org audit ${id}   Kill: evolve org kill ${id}`,
+            : `Started agent ${rec.id} (role ${rec.role}, cap ${money(rec.reservedUsd)}, sandbox ${rec.sandbox.mode}${rec.isolation ? " + bwrap" : ""}).\nWatch: evolve org audit ${id}   Kill: evolve org kill ${id}`,
         );
+      return 0;
+    }
+    case "collect": {
+      const id = need(0, "org id");
+      const agent = str(values["agent"]);
+      if (!agent) throw new OrgError("Usage: evolve org collect <id> --agent A");
+      const r = collectBranch(root, loadOrg(root, id), agent);
+      out(
+        `Branch ${r.branch} is now in this repository at ${r.head.slice(0, 10)}. Review it (git log/diff) before merging; treat it as untrusted code.`,
+      );
       return 0;
     }
     case "stop":

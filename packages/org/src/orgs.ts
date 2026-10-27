@@ -1,3 +1,4 @@
+import { bwrapStatus } from "./isolation.js";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -181,8 +182,18 @@ export function validateOrg(root: string, id: string): Validation {
     if (!p.startsWith(resolve(root))) errors.push(`scope.repos "${repo}" is outside the project`);
     else if (!existsSync(p)) errors.push(`scope.repos "${repo}" does not exist`);
   }
-  if (org.sandbox.mode === "container" && !dockerStatus().available)
-    errors.push("sandbox.mode is container but docker is not available on this machine");
+  if (org.sandbox.mode === "container")
+    errors.push(
+      "sandbox.mode: container (docker/podman) is not implemented; use sandbox.isolation: bwrap for kernel-level containment",
+    );
+  if (org.sandbox.isolation === "bwrap" && !bwrapStatus().available)
+    errors.push(`sandbox.isolation is bwrap but it is unavailable here: ${bwrapStatus().detail}`);
+  if (org.sandbox.isolation === "none")
+    w(
+      "sandbox.isolation is none: agents run as your OS user in a plain directory sandbox (policy only, no containment)",
+    );
+  if (org.sandbox.isolation !== "none" && org.type === "marketing")
+    w("marketing orgs have no shell or files to contain; isolation adds nothing there");
   if (org.type === "marketing" && org.sandbox.mode === "worktree") errors.push("marketing orgs have no repo sandbox");
   if (org.type === "marketing" && org.sandbox.mode === "container")
     errors.push("marketing orgs run without a shell; container mode does not apply");

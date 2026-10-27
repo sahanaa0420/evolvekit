@@ -74,6 +74,8 @@ export const Budget = z
 export type Budget = z.infer<typeof Budget>;
 
 export const SANDBOX_MODES = ["auto", "worktree", "copy", "empty", "container"] as const;
+/** `bwrap` = kernel namespaces (see docs/orgs.md). `auto` uses it when it works. `none` = directory sandbox only. */
+export const ISOLATION_MODES = ["none", "auto", "bwrap"] as const;
 
 export const Org = z.object({
   version: z.literal(ORG_SCHEMA_VERSION),
@@ -85,7 +87,9 @@ export const Org = z.object({
   budget: Budget,
   /** Model alias passed to the host (cheap by default). */
   model: z.string().max(60).default("haiku"),
-  sandbox: z.object({ mode: z.enum(SANDBOX_MODES).default("auto") }).default({}),
+  sandbox: z
+    .object({ mode: z.enum(SANDBOX_MODES).default("auto"), isolation: z.enum(ISOLATION_MODES).default("none") })
+    .default({}),
   /** `waitSeconds` > 0 makes an agent's action wait (blocked) for a human decision instead of failing at once. */
   approvals: z.object({ waitSeconds: z.number().int().min(0).max(900).default(0) }).default({}),
   roles: z

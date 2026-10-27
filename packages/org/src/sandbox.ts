@@ -5,9 +5,10 @@ import { HARD_READ_DENY, SECRET_PATHS, matchPathGlob, type Org } from "@evolveki
 import { OrgError, ensureDir, paths } from "./layout.js";
 import { dockerStatus } from "./orgs.js";
 
-export type SandboxMode = "worktree" | "copy" | "empty" | "container";
+export type SandboxMode = "worktree" | "clone" | "copy" | "empty" | "container";
 
 export interface SandboxInfo {
+  /** `clone` = a self-contained git clone (used with kernel isolation: the main repo's .git is never mounted). */
   mode: Exclude<SandboxMode, "container">;
   dir: string;
   branch?: string;
@@ -77,16 +78,29 @@ export function pruneSandbox(dir: string, patterns: string[], worktree: boolean)
   return hit;
 }
 
-export function createSandbox(root: string, org: Org, agentId: string, roleId: string): SandboxInfo {
-  const mode = resolveMode(org);
+export interface SandboxOptions {
+  /** Kernel isolation will be applied: git work happens in a standalone clone instead of a linked worktree. */
+  isolated?: boolean;
+  /** Start from this ref instead of HEAD (task handoff). */
+  base?: string;
+}
+
+export function createSandbox(
+  root: string,
+  org: Org,
+  agentId: string,
+  roleId: string,
+  opts: SandboxOptions = {},
+): SandboxInfo {
+  let mode = resolveMode(org);
   if (mode === "container") {
     const d = dockerStatus();
     throw new OrgError(
-      d.available
-        ? "container sandboxes are not implemented yet; use worktree or copy"
-        : `container mode needs docker, which is unavailable here (${d.detail}). Use sandbox.mode: worktree or copy.`,
+      `sandbox.mode: container (docker/podman) is not implemented${d.available ? "" : " and docker is not available here"}. ` +
+        `For real containment set sandbox.isolation: bwrap (kernel namespaces) with mode worktree, copy or empty.`,
     );
   }
+  if (mode === "worktree" && opts.isolated) mode = "clone";
   const dir = join(paths(root, org.id).sandboxes, agentId);
   if (existsSync(dir)) throw new OrgError(`sandbox ${dir} already exists`);
   const repoRel = org.scope.repos[0] ?? ".";
@@ -112,8 +126,23 @@ export function createSandbox(root: string, org: Org, agentId: string, roleId: s
   if (!isGitRepoWithCommit(repo))
     throw new OrgError("the repository has no commits yet; commit once or use sandbox.mode: copy");
   const branch = `evolvekit/org/${org.id}/${agentId}`;
+  const base = opts.base ?? "HEAD";
   ensureDir(paths(root, org.id).sandboxes);
-  const r = git(repo, ["worktree", "add", "-q", "-b", branch, dir, "HEAD"]);
+  if (mode === "clone") {
+    const c = git(root, ["-c", "protocol.file.allow=always", "clone", "-q", "--no-hardlinks", "--no-tags", repo, dir]);
+    if (c.status !== 0) throw new OrgError(`git clone failed: ${c.stderr.trim().split("\n")[0]}`);
+    // No way back to the real repository from inside: the branch is brought home with `evolve org collect`.
+    git(dir, ["remote", "remove", "origin"]);
+    if (base !== "HEAD") {
+      const f = git(dir, ["fetch", "-q", repo, `${base}:refs/heads/evk-base`]);
+      if (f.status !== 0) throw new OrgError(`cannot start from ${base}: ${f.stderr.trim().split("\n")[0]}`);
+    }
+    const b = git(dir, ["checkout", "-q", "-b", branch, base === "HEAD" ? "HEAD" : "evk-base"]);
+    if (b.status !== 0) throw new OrgError(`git checkout failed: ${b.stderr.trim().split("\n")[0]}`);
+    if (base !== "HEAD") git(dir, ["branch", "-q", "-D", "evk-base"]);
+    return { mode, dir, branch, pruned: pruneSandbox(dir, patterns, true) };
+  }
+  const r = git(repo, ["worktree", "add", "-q", "-b", branch, dir, base]);
   if (r.status !== 0) throw new OrgError(`git worktree add failed: ${r.stderr.trim().split("\n")[0]}`);
   return { mode, dir, branch, pruned: pruneSandbox(dir, patterns, true) };
 }
@@ -138,11 +167,27 @@ function copyTree(src: string, dst: string, base: string): void {
 export function removeSandbox(root: string, org: Org, agentId: string, deleteBranch = false): void {
   const dir = join(paths(root, org.id).sandboxes, agentId);
   const repo = resolve(root, org.scope.repos[0] ?? ".");
-  if (existsSync(join(dir, ".git"))) {
+  if (existsSync(join(dir, ".git")) && lstatSync(join(dir, ".git")).isFile()) {
     git(repo, ["worktree", "remove", "--force", dir]);
     if (deleteBranch) git(repo, ["branch", "-D", `evolvekit/org/${org.id}/${agentId}`]);
   }
   rmSync(dir, { recursive: true, force: true });
   git(repo, ["worktree", "prune"]);
   mkdirSync(paths(root, org.id).sandboxes, { recursive: true });
+}
+
+/** Brings a clone-sandbox branch home as an ordinary local branch (a fetch: nothing from the clone is executed). */
+export function collectBranch(root: string, org: Org, agentId: string): { branch: string; head: string } {
+  const dir = join(paths(root, org.id).sandboxes, agentId);
+  const branch = `evolvekit/org/${org.id}/${agentId}`;
+  const repo = resolve(root, org.scope.repos[0] ?? ".");
+  if (!existsSync(join(dir, ".git"))) throw new OrgError(`No sandbox for ${agentId} (already cleaned?)`);
+  const isWorktree = lstatSync(join(dir, ".git")).isFile();
+  if (isWorktree) {
+    const h = git(repo, ["rev-parse", branch]);
+    return { branch, head: h.stdout.trim() };
+  }
+  const f = git(repo, ["-c", "protocol.file.allow=always", "fetch", "-q", "--no-tags", dir, `+${branch}:${branch}`]);
+  if (f.status !== 0) throw new OrgError(`collect failed: ${f.stderr.trim().split("\n")[0]}`);
+  return { branch, head: git(repo, ["rev-parse", branch]).stdout.trim() };
 }

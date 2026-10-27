@@ -23,6 +23,17 @@ import { installOrgSkills } from "./learn.js";
 import { loadOrg } from "./orgs.js";
 import { redactText, redactValue } from "./redact.js";
 import { createSandbox } from "./sandbox.js";
+import {
+  IN_GUARD_COMMAND,
+  IN_RECORD_COMMAND,
+  buildBwrapArgs,
+  createRuntime,
+  resolveIsolation,
+  runInBwrapAsync,
+  startGuardServer,
+  startProxy,
+} from "./isolation.js";
+import { Meter } from "./meter.js";
 
 export interface CliRef {
   node: string;
@@ -45,16 +56,17 @@ const RECORD_EVENTS: { event: string; matcher?: string }[] = [
 ];
 
 /** Hook settings handed to the host with `--settings`. They live outside the sandbox, so the agent cannot edit them. */
-export function buildSettings(cli: CliRef, org: Org): Record<string, unknown> {
+export function buildSettings(cli: CliRef, org: Org, isolated = false): Record<string, unknown> {
+  const guardCmd = isolated ? IN_GUARD_COMMAND : guardCommand(cli);
+  const recordCmd = isolated ? IN_RECORD_COMMAND : recordCommand(cli);
   const hooks: Record<string, unknown[]> = {};
   const timeout = 30 + org.approvals.waitSeconds;
   for (const { event, matcher } of RECORD_EVENTS) {
     const groups: unknown[] = [];
-    if (event === "PreToolUse")
-      groups.push({ matcher: "*", hooks: [{ type: "command", command: guardCommand(cli), timeout }] });
+    if (event === "PreToolUse") groups.push({ matcher: "*", hooks: [{ type: "command", command: guardCmd, timeout }] });
     groups.push({
       ...(matcher ? { matcher } : {}),
-      hooks: [{ type: "command", command: recordCommand(cli), timeout: 30 }],
+      hooks: [{ type: "command", command: recordCmd, timeout: 30 }],
     });
     hooks[event] = groups;
   }
@@ -144,6 +156,8 @@ export interface StartOptions {
   /** Override the host executable (tests). */
   claudeCommand?: string;
   timeoutMs?: number;
+  /** Start from this git ref instead of HEAD (task handoff). */
+  base?: string;
 }
 
 /** Verifies the very hook command the host will run: a malformed deploy must fail closed, not open. */
@@ -194,7 +208,11 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
   const cap = Math.min(o.maxBudgetUsd ?? org.budget.agentUsd, org.budget.agentUsd, remaining);
 
   const id = nextAgentId(root, orgId, role.id);
-  const sandbox = createSandbox(root, org, id, role.id);
+  const isolation = resolveIsolation(org);
+  const sandbox = createSandbox(root, org, id, role.id, {
+    isolated: isolation === "bwrap",
+    ...(o.base ? { base: o.base } : {}),
+  });
   const model = o.model ?? org.model;
   const rec: AgentRecord = {
     id,
@@ -206,14 +224,26 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
     startedAt: now(),
     sandbox: { mode: sandbox.mode, dir: sandbox.dir, ...(sandbox.branch ? { branch: sandbox.branch } : {}) },
     reservedUsd: cap,
+    ...(isolation === "bwrap"
+      ? {
+          isolation: {
+            kind: "bwrap" as const,
+            network: "proxy" as const,
+            allowHosts: ["api.anthropic.com (agent host)", ...org.scope.network],
+          },
+        }
+      : {}),
   };
   saveAgent(root, rec);
   try {
     const env = agentEnv(process.env, { org: orgId, role: role.id, agent: id, root, sandbox: sandbox.dir });
     const settings = settingsPath(root, orgId, id);
-    writeAtomic(settings, JSON.stringify(buildSettings(o.cli, org), null, 2) + "\n");
-    const pf = preflight(o.cli, env, sandbox.dir);
-    if (!pf.ok) throw new OrgError(`Guard pre-flight failed, refusing to start: ${pf.detail}`);
+    writeAtomic(settings, JSON.stringify(buildSettings(o.cli, org, isolation === "bwrap"), null, 2) + "\n");
+    // Isolated agents are pre-flighted by the supervisor, against the live guard socket, inside the sandbox.
+    if (isolation !== "bwrap") {
+      const pf = preflight(o.cli, env, sandbox.dir);
+      if (!pf.ok) throw new OrgError(`Guard pre-flight failed, refusing to start: ${pf.detail}`);
+    }
     installOrgSkills(root, org, role.id, sandbox.dir);
   } catch (e) {
     updateAgent(root, orgId, id, { status: "failed", endedAt: now(), error: (e as Error).message.slice(0, 300) });
@@ -221,6 +251,7 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
   }
   if (o.wait)
     return superviseAgent(root, orgId, id, {
+      cli: o.cli,
       ...(o.claudeCommand ? { claudeCommand: o.claudeCommand } : {}),
       ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}),
     });
@@ -249,11 +280,11 @@ interface ResultEvent {
 }
 
 /** The detached worker: runs the host agent, streams a redacted run log, books the cost, records the outcome. */
-export function superviseAgent(
+export async function superviseAgent(
   root: string,
   orgId: string,
   agentId: string,
-  opts: { claudeCommand?: string; timeoutMs?: number } = {},
+  opts: { claudeCommand?: string; timeoutMs?: number; cli?: CliRef } = {},
 ): Promise<AgentRecord> {
   const org = loadOrg(root, orgId);
   const rec = getAgent(root, orgId, agentId);
@@ -294,9 +325,110 @@ export function superviseAgent(
   const command = opts.claudeCommand ?? process.env["EVOLVEKIT_CLAUDE"] ?? "claude";
   const timeoutMs = opts.timeoutMs ?? Number(process.env["EVOLVEKIT_AGENT_TIMEOUT_MS"] || 900_000);
 
+  // ── kernel isolation (bwrap): sockets served from here, the host agent runs inside the namespaces ──
+  const cli = opts.cli ?? { node: process.execPath, bin: process.argv[1] ?? "" };
+  let spawnCmd = command;
+  let spawnArgs = args;
+  let spawnEnv: NodeJS.ProcessEnv = env;
+  const closers: (() => void)[] = [];
+  const closeAll = () => {
+    for (const c of closers.splice(0)) {
+      try {
+        c();
+      } catch {
+        /* best effort */
+      }
+    }
+  };
+  if (rec.isolation) {
+    try {
+      const rt = createRuntime();
+      closers.push(() => rt.cleanup());
+      const guardEnv = {
+        EVOLVEKIT_ORG: orgId,
+        EVOLVEKIT_ROLE: role.id,
+        EVOLVEKIT_AGENT: agentId,
+        EVOLVEKIT_ROOT: root,
+        EVOLVEKIT_SANDBOX: rec.sandbox.dir,
+      };
+      const gs = startGuardServer(rt.guardSock, {
+        env: guardEnv,
+        record: (payload) =>
+          new Promise((res) => {
+            const r = spawn(cli.node, [cli.bin, "hook", "claude"], {
+              cwd: rec.sandbox.dir,
+              stdio: ["pipe", "pipe", "ignore"],
+            });
+            let out = "";
+            r.stdout.on("data", (d: Buffer) => (out += d.toString("utf8")));
+            r.on("error", () => res(""));
+            r.on("close", () => res(out));
+            r.stdin.on("error", () => undefined);
+            r.stdin.end(payload);
+            setTimeout(() => r.kill("SIGKILL"), 25_000).unref();
+          }),
+      });
+      closers.push(() => gs.close());
+      const px = startProxy(rt.proxySock, { root, org, agent: agentId, role: role.id, sandbox: rec.sandbox.dir });
+      closers.push(() => px.close());
+      const settingsFile = settingsPath(root, orgId, agentId);
+      const plan = buildBwrapArgs({
+        rt,
+        sandbox: rec.sandbox.dir,
+        settingsFile,
+        command,
+        commandArgs: args.map((a) => (a === settingsFile ? "/evolvekit/settings.json" : a)),
+        env: Object.fromEntries(
+          Object.entries(env).filter(([k, v]) => v !== undefined && !k.startsWith("EVOLVEKIT_")),
+        ) as Record<string, string>,
+        network: "proxy",
+      });
+      // Pre-flight inside the sandbox, against the live socket: a secret read must come back as exit 2,
+      // and the sandbox must not see the project's .agentlearn.
+      const probe = buildBwrapArgs({
+        rt,
+        sandbox: rec.sandbox.dir,
+        settingsFile,
+        command: "node",
+        commandArgs: ["/evolvekit/guard-client.cjs", "guard"],
+        env: { EVK_PROBE: "1" },
+        network: "none",
+      });
+      const pf = await runInBwrapAsync(probe, {
+        input: JSON.stringify({
+          hook_event_name: "PreToolUse",
+          tool_name: "Read",
+          tool_input: { file_path: ".env" },
+          cwd: rec.sandbox.dir,
+        }),
+      });
+      if (pf.status !== 2)
+        throw new OrgError(`isolated guard pre-flight failed (exit ${String(pf.status)}): ${pf.stderr.slice(0, 200)}`);
+      spawnCmd = "bwrap";
+      spawnArgs = plan.args;
+      spawnEnv = { PATH: process.env["PATH"] ?? "/usr/bin:/bin" };
+    } catch (e) {
+      closeAll();
+      updateAgent(root, orgId, agentId, {
+        status: "failed",
+        endedAt: now(),
+        error: (e as Error).message.slice(0, 300),
+      });
+      return Promise.reject(e instanceof Error ? e : new Error(String(e)));
+    }
+  }
+  const meter = new Meter();
+  let lastLive = 0;
+  let lastWrite = 0;
+
   return new Promise((resolveRun) => {
     updateAgent(root, orgId, agentId, { status: "running", workerPid: process.pid });
-    const child = spawn(command, args, { cwd: rec.sandbox.dir, env, detached: true, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(spawnCmd, spawnArgs, {
+      cwd: rec.isolation ? "/" : rec.sandbox.dir,
+      env: spawnEnv,
+      detached: true,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
     // The task goes over stdin: no argv length limit and no flag-injection through a leading dash.
     child.stdin.on("error", () => undefined);
     child.stdin.end(rec.task);
@@ -306,6 +438,7 @@ export function superviseAgent(
     let result: ResultEvent | undefined;
     let sessionId: string | undefined;
     let outcome: AgentStatus | undefined;
+    let budgetWhy = "";
     let lastText = "";
     const killGroup = (sig: NodeJS.Signals) => {
       try {
@@ -331,6 +464,15 @@ export function superviseAgent(
         for (const b of content ?? []) if (b.type === "text" && b.text) lastText = b.text;
       }
       if (j["type"] === "result") result = j as unknown as ResultEvent;
+      if (meter.add(j)) {
+        const usd = meter.usd;
+        if (usd !== lastLive && Date.now() - lastWrite > 500) {
+          lastLive = usd;
+          lastWrite = Date.now();
+          updateAgent(root, orgId, agentId, { liveUsd: usd, liveMessages: meter.messages });
+        }
+        enforceBudget();
+      }
       if (j["type"] !== "system" || j["subtype"] === "init")
         appendFileSync(runLog, JSON.stringify(redactValue({ ts: now(), ...j })).slice(0, 20_000) + "\n");
     };
@@ -343,7 +485,31 @@ export function superviseAgent(
       }
     });
     child.stderr.on("data", (d: Buffer) => (stderr = (stderr + d.toString("utf8")).slice(-400)));
+    /** Stops this agent when its own cap or the org budget is crossed, judged on live estimates. */
+    const enforceBudget = () => {
+      if (outcome) return;
+      const own = meter.usd;
+      let why: string | undefined;
+      if (own >= rec.reservedUsd)
+        why = `per-agent budget reached (estimated $${own.toFixed(4)} of $${rec.reservedUsd})`;
+      else {
+        const sp = spendOf(root, orgId);
+        const others = listAgents(root, orgId)
+          .filter((a) => a.id !== agentId && ACTIVE.includes(a.status))
+          .reduce((s, a) => s + (a.liveUsd ?? 0), 0);
+        const total = sp.actualUsd + others + own;
+        if (total >= org.budget.orgUsd)
+          why = `org budget reached (estimated $${total.toFixed(4)} of $${org.budget.orgUsd})`;
+      }
+      if (!why) return;
+      outcome = "budget";
+      budgetWhy = why;
+      if (why.startsWith("org")) stopOrg(root, orgId, "budget-meter");
+      killGroup("SIGTERM");
+      setTimeout(() => killGroup("SIGKILL"), 2_000).unref();
+    };
     const watch = setInterval(() => {
+      enforceBudget();
       if (isKilled(root, orgId) && !outcome) {
         outcome = "killed";
         killGroup("SIGTERM");
@@ -366,17 +532,29 @@ export function superviseAgent(
       process.removeListener("SIGTERM", onSignal);
       process.removeListener("SIGINT", onSignal);
       if (buf.trim()) handle(buf);
-      // Claude reports its cost only in the final result. If none arrived (kill, timeout, crash) the real
-      // spend is unknown, so book the agent's cap as an upper bound: the kill switch can never hide spend.
+      // The host reports its exact cost only in the final result. If none arrived (kill, timeout, crash, budget
+      // stop) the live token-usage estimate stands in and is labelled as such; if not even one usage event was
+      // seen the agent's cap is booked as an upper bound. A kill can never hide spend.
       let cost = typeof result?.total_cost_usd === "number" ? result.total_cost_usd : 0;
+      let costKind: "actual" | "estimated" | "upper-bound" = "actual";
+      const estimate = meter.usd;
       if (cost > 0) recordSpend(root, orgId, agentId, cost);
-      else if (!result && !spawnError) {
-        cost = getAgent(root, orgId, agentId)?.reservedUsd ?? 0;
-        if (cost > 0) recordSpend(root, orgId, agentId, cost, "upper-bound");
+      else if (!result && !spawnError && code !== 126 && code !== 127) {
+        // 126/127 = the shell could not execute the host at all: nothing ran, so nothing was spent.
+        if (meter.messages > 0) {
+          cost = estimate;
+          costKind = "estimated";
+        } else {
+          cost = getAgent(root, orgId, agentId)?.reservedUsd ?? 0;
+          costKind = "upper-bound";
+        }
+        if (cost > 0) recordSpend(root, orgId, agentId, cost, costKind);
       }
+      closeAll();
       const cur = getAgent(root, orgId, agentId);
       let status: AgentStatus;
       if (cur?.status === "killed" || outcome === "killed") status = "killed";
+      else if (outcome === "budget") status = "budget";
       else if (outcome === "timeout") status = "timeout";
       else if (!result) status = "failed";
       else if (result.subtype === "error_max_budget_usd") status = "budget";
@@ -384,13 +562,17 @@ export function superviseAgent(
       else status = "done";
       const error =
         spawnError ??
-        (!result
-          ? `no result from host (exit ${String(code)}) ${stderr.replace(/\s+/g, " ")}`.slice(0, 300)
-          : undefined);
+        (outcome === "budget"
+          ? `stopped by the budget meter: ${budgetWhy}`
+          : !result
+            ? `no result from host (exit ${String(code)}) ${stderr.replace(/\s+/g, " ")}`.slice(0, 300)
+            : undefined);
       const done = updateAgent(root, orgId, agentId, {
         status,
         endedAt: now(),
         costUsd: cost,
+        costKind,
+        ...(meter.messages ? { liveUsd: estimate, liveMessages: meter.messages } : {}),
         ...(result?.num_turns !== undefined ? { turns: result.num_turns } : {}),
         ...(result?.subtype ? { resultSubtype: result.subtype } : {}),
         ...(error ? { error: redactText(error, 300) } : {}),

@@ -10,7 +10,6 @@ import {
   buildOrg,
   createOrg,
   createSandbox,
-  dockerStatus,
   getAgent,
   guardDecision,
   killOrg,
@@ -110,7 +109,7 @@ describe("org store", () => {
     const v = validateOrg(root, "a");
     expect(v.ok).toBe(false);
     expect(v.errors.join("\n")).toMatch(/does not exist/);
-    if (!dockerStatus().available) expect(v.errors.join("\n")).toMatch(/docker is not available/);
+    expect(v.errors.join("\n")).toMatch(/container .* is not implemented/);
   });
   it("a corrupt org.yaml is reported, not crashed on", () => {
     createOrg(root, { name: "A", goal: "g", type: "custom" });
@@ -379,8 +378,7 @@ describe("sandboxes", () => {
       sandbox: { mode: "container" },
       templates: ["backend-engineer"],
     });
-    if (!dockerStatus().available)
-      expect(() => createSandbox(root, c, "k1", "backend-engineer")).toThrow(/needs docker/);
+    expect(() => createSandbox(root, c, "k1", "backend-engineer")).toThrow(/not implemented/);
     const w = createOrg(root, { name: "Wt", goal: "g", type: "engineering", templates: ["backend-engineer"] });
     expect(() => createSandbox(root, w, "w1", "backend-engineer")).toThrow(/not a git repository|no commits/);
   });

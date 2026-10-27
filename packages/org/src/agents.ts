@@ -17,6 +17,13 @@ export interface AgentRecord {
   workerPid?: number;
   agentPid?: number;
   sandbox: { mode: string; dir: string; branch?: string };
+  /** Kernel isolation applied to this agent (absent = directory sandbox only). */
+  isolation?: { kind: "bwrap"; network: "proxy" | "none"; allowHosts: string[] };
+  /** Live cost estimate from the host's token usage (see meter.ts), updated while the agent runs. */
+  liveUsd?: number;
+  liveMessages?: number;
+  /** How `costUsd` was obtained. */
+  costKind?: "actual" | "estimated" | "upper-bound";
   /** Per-agent spend cap reserved from the org budget at start. */
   reservedUsd: number;
   costUsd?: number;
@@ -74,8 +81,8 @@ export interface SpendRow {
   ts: string;
   agent: string;
   usd: number;
-  /** "actual" = cost reported by the host; "upper-bound" = no result arrived (killed, timed out, crashed), so the agent's cap is booked. */
-  kind: "actual" | "upper-bound";
+  /** "actual" = cost reported by the host; "estimated" = no result arrived (killed, timed out, crashed) so the live token-usage estimate is booked; "upper-bound" = not even one usage event was seen, so the agent's cap is booked. */
+  kind: "actual" | "estimated" | "upper-bound";
 }
 
 export const recordSpend = (
