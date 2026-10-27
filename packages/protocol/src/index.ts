@@ -75,6 +75,19 @@ export const Decay = z.object({
 });
 export type Decay = z.infer<typeof Decay>;
 
+/**
+ * Amendment: org-scoped learning. A lesson or skill learned by an org's agents carries this tag and stays
+ * inside that org (and role) unless explicitly exported with `--org`. Importing always strips it.
+ */
+export const OrgTag = z.object({
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/),
+  role: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,47}$/)
+    .optional(),
+});
+export type OrgTag = z.infer<typeof OrgTag>;
+
 export const Lesson = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   kind: z.literal("lesson"),
@@ -92,6 +105,7 @@ export const Lesson = z.object({
   privacy: Privacy.default("private"),
   validation: Validation,
   decay: Decay,
+  org: OrgTag.optional(),
 });
 export type Lesson = z.infer<typeof Lesson>;
 
@@ -146,6 +160,7 @@ export const Skill = z.object({
   validation: Validation,
   /** sha256 of the SKILL.md bytes at synthesis/last approved edit. Used to detect tampering. */
   contentHash: z.string().length(64),
+  org: OrgTag.optional(),
 });
 export type Skill = z.infer<typeof Skill>;
 

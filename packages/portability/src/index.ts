@@ -43,6 +43,11 @@ export class BundleError extends Error {}
 
 export interface ExportOptions {
   audience?: Audience;
+  /**
+   * Org-scoped artifacts never leave through a normal export. `org` exports exactly that org's lessons
+   * and skills (and nothing else).
+   */
+  org?: string;
   project?: string;
   now?: Date;
 }
@@ -51,6 +56,12 @@ export interface ExportResult {
   lessons: number;
   skills: number;
   omitted: { kind: string; id: string; reason: string }[];
+}
+
+/** Returns the reason an artifact must be left out, or undefined if it may be exported. */
+function orgFilter(artifactOrg: string | undefined, wanted: string | undefined): string | undefined {
+  if (wanted) return artifactOrg === wanted ? undefined : `not part of org "${wanted}"`;
+  return artifactOrg ? `org-scoped (${artifactOrg}): export with --org ${artifactOrg}` : undefined;
 }
 
 export function exportBundle(store: Store, o: ExportOptions = {}): ExportResult {
@@ -68,6 +79,11 @@ export function exportBundle(store: Store, o: ExportOptions = {}): ExportResult 
 
   let lessons = 0;
   for (const l of store.lessons()) {
+    const scoped = orgFilter(l.org?.id, o.org);
+    if (scoped) {
+      omitted.push({ kind: "lesson", id: l.id, reason: scoped });
+      continue;
+    }
     if (!visible(l.privacy, audience)) {
       omitted.push({
         kind: "lesson",
@@ -81,6 +97,11 @@ export function exportBundle(store: Store, o: ExportOptions = {}): ExportResult 
   }
   let skills = 0;
   for (const s of listSkills(store.root)) {
+    const scoped = orgFilter(s.skill.org?.id, o.org);
+    if (scoped) {
+      omitted.push({ kind: "skill", id: s.skill.id, reason: scoped });
+      continue;
+    }
     if (!visible(s.skill.privacy, audience)) {
       omitted.push({
         kind: "skill",
@@ -196,8 +217,10 @@ export function importBundle(store: Store, raw: unknown, o: ImportOptions = {}):
       res.lessons.skipped.push({ id, reason: "already present (same id or fingerprint)" });
       continue;
     }
+    const { org: _orgTag, ...lessonBody } = l;
+    void _orgTag; // an imported artifact belongs to the importing project, never to the exporter's org
     const safe: LessonT = {
-      ...l,
+      ...lessonBody,
       trust: "untrusted",
       validation: { status: "candidate", notes: `imported from ${b.source.project}; must be re-validated locally` },
       provenance: { ...l.provenance, imported: imported({ status: l.validation.status, trust: l.trust }) },
@@ -244,8 +267,10 @@ export function importBundle(store: Store, raw: unknown, o: ImportOptions = {}):
       );
       continue;
     }
+    const { org: _skillOrg, ...skillBody } = s;
+    void _skillOrg;
     const safe: SkillT = {
-      ...s,
+      ...skillBody,
       trust: "untrusted",
       validation: { status: "candidate", notes: `imported from ${b.source.project}; must be evaluated locally` },
       provenance: { ...s.provenance, imported: imported({ status: s.validation.status, trust: s.trust }) },

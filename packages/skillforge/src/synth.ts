@@ -30,6 +30,13 @@ export function skillName(c: Cluster): string {
   return `learned-${base}`.slice(0, 64).replace(/-+$/g, "");
 }
 
+/** Org skills are namespaced `<org>-<role>-<base>` so they can never collide with project-level skills. */
+export function orgSkillName(org: { id: string; role?: string }, base: string): string {
+  const full = [org.id, org.role, base].filter(Boolean).join("-");
+  if (full.length <= 64) return full.replace(/-+$/g, "");
+  return `${full.slice(0, 55).replace(/-+$/g, "")}-${fingerprint("name", full).slice(0, 8)}`;
+}
+
 export function describe(c: Cluster): string {
   const triggers = [...new Set(c.lessons.map((l) => l.trigger).filter((t): t is string => !!t))];
   if (c.key === "prefs")
@@ -131,8 +138,15 @@ export async function modelDraft(c: Cluster, provider: ModelProvider): Promise<{
   }
 }
 
-export function buildSkill(c: Cluster, name: string, md: string, draft: Draft, now: Date): Skill {
-  const fp = fingerprint("skill", c.key);
+export function buildSkill(
+  c: Cluster,
+  name: string,
+  md: string,
+  draft: Draft,
+  now: Date,
+  org?: { id: string; role?: string },
+): Skill {
+  const fp = org ? fingerprint("skill", c.key, "org", org.id, org.role ?? "") : fingerprint("skill", c.key);
   const iso = now.toISOString();
   const evidence = [...new Set(c.lessons.flatMap((l) => l.provenance.evidence))];
   const tools = [...new Set(c.lessons.flatMap((l) => l.scope.tools ?? []))];
@@ -164,5 +178,6 @@ export function buildSkill(c: Cluster, name: string, md: string, draft: Draft, n
         : "public",
     validation: { status: "candidate" },
     contentHash: sha256(md),
+    ...(org ? { org: { id: org.id, ...(org.role ? { role: org.role } : {}) } } : {}),
   };
 }

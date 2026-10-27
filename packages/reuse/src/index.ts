@@ -53,6 +53,7 @@ export interface InstallResult {
 
 function eligible(s: StoredSkill, o: InstallOptions): string | undefined {
   const st = s.skill.validation.status;
+  if (s.skill.org) return `org-scoped (${s.skill.org.id}): installed only into that org's sandboxes`;
   if (o.names && !o.names.includes(s.skill.name)) return "not requested";
   if (st === "rejected" || st === "deprecated") return `status is ${st}`;
   if (st === "candidate" && !o.includeCandidates) return "candidate: not yet validated by the evaluation gate";

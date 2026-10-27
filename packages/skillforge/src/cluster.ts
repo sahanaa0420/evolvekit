@@ -11,6 +11,11 @@ export interface ClusterOptions {
   /** Minimum decayed confidence for a lesson to participate. */
   minWeight?: number;
   now?: Date;
+  /**
+   * Org mode: consider ONLY lessons tagged with this org (and role, if given). Without it, org-tagged
+   * lessons are never used, so an org's learning cannot leak into project-level skills.
+   */
+  org?: { id: string; role?: string };
 }
 
 /** `Bash:npm install` / `Bash:pnpm install` → `Bash:pm install` so runner swaps cluster together. */
@@ -23,6 +28,9 @@ export function triggerIntent(trigger: string | undefined): string | undefined {
 
 /** Only live, non-rejected lessons whose decayed weight is meaningful are eligible. */
 export function eligible(l: Lesson, o: ClusterOptions = {}): boolean {
+  if (o.org) {
+    if (!l.org || l.org.id !== o.org.id || (o.org.role !== undefined && l.org.role !== o.org.role)) return false;
+  } else if (l.org) return false;
   if (l.validation.status === "rejected" || l.validation.status === "deprecated") return false;
   return decayedConfidence(l, o.now) >= (o.minWeight ?? 0.25);
 }

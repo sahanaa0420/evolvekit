@@ -5,7 +5,7 @@ import { Store, listSkills, readSkill, writeSkill } from "@evolvekit/store";
 import type { ModelProvider } from "@evolvekit/providers";
 import { clusterLessons, type ClusterOptions } from "./cluster.js";
 import { lintSkill, ruleFindings } from "./lint.js";
-import { buildSkill, deterministicDraft, modelDraft, renderSkillMd, skillName } from "./synth.js";
+import { buildSkill, deterministicDraft, modelDraft, orgSkillName, renderSkillMd, skillName } from "./synth.js";
 
 /** Reads the repo's own instruction files: precedence says these outrank learned guidance. */
 export function readPolicyTexts(root: string): string[] {
@@ -39,7 +39,7 @@ export async function forgeSkills(store: Store, o: ForgeOptions = {}): Promise<F
   const policy = readPolicyTexts(store.root);
   const out: ForgeEntry[] = [];
   for (const c of clusterLessons(all, o)) {
-    const name = skillName(c);
+    const name = o.org ? orgSkillName(o.org, skillName(c)) : skillName(c);
     const notes: string[] = [];
     let draft = deterministicDraft(c);
     if (o.provider) {
@@ -66,7 +66,7 @@ export async function forgeSkills(store: Store, o: ForgeOptions = {}): Promise<F
     const md = renderSkillMd(name, c, draft);
     const lint = lintSkill(md, { expectedName: name, policyTexts: policy });
     const existing = readSkill(store.root, name);
-    const skill: Skill = buildSkill(c, name, md, draft, now);
+    const skill: Skill = buildSkill(c, name, md, draft, now, o.org);
     if (!lint.passed) {
       out.push({
         name,
