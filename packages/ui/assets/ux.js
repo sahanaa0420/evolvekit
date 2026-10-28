@@ -256,7 +256,7 @@ function startWatch(info){
      pend.length>0&&h("div",{class:"card",style:"margin-top:14px"},h("h2",null,"It is waiting for you"),h("div",{class:"grid"},pend.map(p=>approvalCard(p,{onDone:()=>setTimeout(draw,400)})))),
      finished&&h("div",{class:"card",style:"margin-top:14px",id:"watch-done"},h("h2",null,a.status==="done"?"✓ Done":"Run ended"),
        a.summary&&h("div",null,h("b",null,"What the agent said"),h("pre",null,a.summary)),
-       a.status==="done"&&a.branch||a.sandbox&&a.sandbox.branch?h("div",{class:"note ok"},h("b",null,"Its work is on a separate branch: "),h("code",null,(a.branch||a.sandbox.branch)),". Nothing in your project was changed. Review it with ",h("code",null,`git diff HEAD...${a.branch||a.sandbox.branch}`),a.sandbox&&a.sandbox.mode==="clone"?" (first bring it home: press “Collect branch” on the run page).":"."):a.sandbox&&a.sandbox.mode==="copy"?h("div",{class:"note"},"It worked in a plain copy of your folder, so your own files were not changed."):null,
+       a.status==="done"&&a.branch||a.sandbox&&a.sandbox.branch?h("div",{class:"note ok"},h("b",null,"Its work is on a separate branch: "),h("code",null,(a.branch||a.sandbox.branch)),". Nothing in your project was changed. Review it with ",h("code",null,`git diff HEAD...${a.branch||a.sandbox.branch}`),a.sandbox&&a.sandbox.mode==="clone"?[" — first bring it into your project: ",h("button",{class:"sm",id:"watch-collect",title:"A git fetch only: it adds the branch to your repository and merges nothing.",onclick:async e=>{e.target.setAttribute("aria-busy","true");try{await orgAction(ob.org,"collect",{agent:a.id})}catch{}e.target.removeAttribute("aria-busy")}},"Bring it into my project (review only)")]:"."):a.sandbox&&a.sandbox.mode==="copy"?h("div",{class:"note"},"It worked in a plain copy of your folder, so your own files were not changed."):null,
        h("p",{class:"mut"},"Real cost: ",h("b",null,a.costUsd!=null?money(a.costUsd):"measuring…"),a.costKind&&a.costKind!=="actual"?` (${a.costKind})`:"",". Total spent by this team: "+money(d.spend.actualUsd)+" of $"+d.org.budget.orgUsd+"."),
        h("div",{class:"row"},h("a",{class:"badge b-acc",style:"font-size:13px;padding:5px 14px",href:"#/traces/org/"+ob.org+"/"+a.id},"See exactly what it did"),h("a",{class:"badge b-acc",style:"font-size:13px;padding:5px 14px",href:"#/orgs/"+ob.org},"Open the team page"),h("span",{class:"sp"}),h("button",{class:"pri",id:"start-again",onclick:()=>{ob.org=ob.agent=null;ob.task="";obSave();route()}},"Give it another task")))];
     if(!focusKeep){wrap.replaceChildren(...parts.filter(Boolean));wrap.dataset.sig=sig;a11yFix(wrap)}
@@ -365,4 +365,12 @@ function uxInit(){
   document.querySelector(".scrim")?.addEventListener("click",()=>toggle(false));
   window.addEventListener("hashchange",()=>toggle(false));
   startPolling();
+}
+
+/* a job's command line in words, for toasts */
+function plainJob(cmd){
+  const c=String(cmd);
+  const m=[[/org collect/,"The agent's branch is now in your project for review"],[/org start/,"The agent was started"],[/org stop/,"The team will stop after its current task"],[/org kill/,"Everything was stopped"],[/org clean/,"Clean-up finished"],[/org approve/,"Approval recorded"],[/org reject/,"Rejection recorded"],[/(^|\s)init(\s|$)/,"The project is set up"]];
+  for(const[r,t]of m)if(r.test(c))return t;
+  return c.length>60?c.slice(0,60)+"…":c;
 }

@@ -121,7 +121,7 @@ async function runAction(name,body,{quiet}={}){
 function trackJob(job){state.jobs=[job,...state.jobs.filter(j=>j.id!==job.id)];renderJobs();pollJob(job.id)}
 async function pollJob(id){
   for(;;){await new Promise(r=>setTimeout(r,1200));const{job}=await api(`/api/jobs/${id}`).catch(()=>({}));if(!job)return;state.jobs=state.jobs.map(j=>j.id===id?job:j);renderJobs();
-    if(job.status!=="running"){if(job.status==="failed"){jobsOpen=true;renderJobs()}toast(job.status==="done"?`${job.command} — done`:`${job.command} failed (exit ${job.exitCode}): ${String(job.output||"").trim().split("\n").slice(-1)[0].slice(0,200)}`,job.status==="done"?"ok":"bad");await loadStatus();route(true);return}}
+    if(job.status!=="running"){if(job.status==="failed"){jobsOpen=true;renderJobs()}toast(job.status==="done"?`${plainJob(job.command)}.`:`${job.command} failed (exit ${job.exitCode}): ${String(job.output||"").trim().split("\n").slice(-1)[0].slice(0,200)}`,job.status==="done"?"ok":"bad");await loadStatus();route(true);return}}
 }
 let jobsOpen=false; // collapsed by default: the output panel used to cover buttons in the bottom-right corner
 function renderJobs(){

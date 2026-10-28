@@ -58,15 +58,20 @@ async function settle(page) {
   await page.locator("#addp").click();
   await settle(page);
   await shot(page, "add-project-dialog");
-  await page.locator(".modal input").fill(fresh);
-  await page.locator(".modal button", { hasText: /^Add/ }).click();
+  await page.locator(".modal input").first().fill(fresh);
+  if (await page.locator("#pick-use").count()) {
+    // the guided folder picker (after): type the path, open it, use it
+    await page.locator(".modal input").first().press("Enter");
+    await settle(page);
+    await page.locator("#pick-use").click();
+  } else await page.locator(".modal button", { hasText: /^Add/ }).click();
   await settle(page);
   await shot(page, "project-added-not-set-up");
-  const init = page.getByRole("button", { name: /Initiali[sz]e|Set up|Start/i }).first();
+  const init = page.getByRole("button", { name: /Initiali[sz]e|Set up this folder|Set up/i }).first();
   await init.click().catch(() => {});
   await page.waitForTimeout(2500);
   await shot(page, "after-setup-overview", true);
-  for (const v of ["trajectories", "lessons", "skills", "evaluations", "orgs", "traces", "audit"]) {
+  for (const v of ["start", "inbox", "trajectories", "lessons", "skills", "evaluations", "orgs", "traces", "audit"]) {
     await page.goto(ui.url + "#/" + v);
     await settle(page);
     await shot(page, `empty-${v}`);
@@ -74,7 +79,9 @@ async function settle(page) {
   // org wizard
   await page.goto(ui.url + "#/orgs");
   await settle(page);
-  const create = page.getByRole("button", { name: /New org|Create your first org/i }).first();
+  const create = page
+    .getByRole("button", { name: /New (org|team)|Create your first (org|team)|Build a custom team/i })
+    .first();
   await create.click().catch(() => {});
   await settle(page);
   await shot(page, "orgs-create-wizard-step1");
@@ -102,6 +109,15 @@ if (pop) {
   await page.goto(ui.url + "#/traces");
   await settle(page);
   await shot(page, "populated-traces");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto(ui.url + "#/orgs/" + org);
+  await settle(page);
+  await page.waitForTimeout(1000);
+  await shot(page, "populated-org-dark", true);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(ui.url + "#/inbox");
+  await settle(page);
+  await shot(page, "populated-inbox");
   await page.close();
   // mobile
   const m = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -113,6 +129,15 @@ if (pop) {
   await settle(m);
   await m.waitForTimeout(1000);
   await shot(m, "mobile-org", true);
+  await m.goto(ui.url + "#/start");
+  await settle(m);
+  await shot(m, "mobile-start");
+  await m
+    .locator("#menu")
+    .click()
+    .catch(() => {});
+  await settle(m);
+  await shot(m, "mobile-menu-drawer");
   await m.close();
   await ui.close();
 }
