@@ -12,7 +12,7 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import type { Org } from "@evolvekit/policy";
-import { getAgent, type AgentRecord } from "./agents.js";
+import { getAgent, recordSpend, spendOf, type AgentRecord } from "./agents.js";
 import { appendJsonl, now, OrgError, paths, readJson, readJsonl, writeAtomic } from "./layout.js";
 import { loadOrg } from "./orgs.js";
 import { redactText } from "./redact.js";
@@ -531,12 +531,26 @@ async function runTask(
       }
       // L3: an independent critic on the CHANGE. Only for roles that write, and only on a finished run.
       if (!(critic.enabled && rec.status === "done" && writes)) break;
+      const left = o.taskBudgetUsd === undefined ? undefined : Math.round((o.taskBudgetUsd - spent) * 1e6) / 1e6;
+      if (left !== undefined && left < 0.004) {
+        budgetOut = true;
+        break;
+      }
       round++;
       const author = rec.id;
       let v: Verdict;
       let costUsd = 0;
       let dsha = "none";
       let dbytes = 0;
+      if (branch) {
+        // The critic's spend is the org's spend: refuse a review the org budget could not pay for.
+        const sp = spendOf(root, orgId);
+        if (sp.actualUsd + sp.reservedUsd + Math.min(critic.maxUsd, left ?? Infinity) > org.budget.orgUsd) {
+          budgetOut = true;
+          round--;
+          break;
+        }
+      }
       if (!branch) {
         v = {
           verdict: "revise",
@@ -549,10 +563,12 @@ async function runTask(
         const run = await runCritic(root, org, criticPrompt(t.title, t.instructions, diff, round), {
           ...(o.claudeCommand ? { claudeCommand: o.claudeCommand } : {}),
           ...(o.model && !critic.model ? { model: o.model } : {}),
+          ...(left !== undefined ? { maxUsd: left } : {}),
         });
         v = run.verdict;
         costUsd = run.costUsd;
         spent += costUsd;
+        if (costUsd > 0) recordSpend(root, orgId, `critic-${t.id}`, costUsd);
       }
       const row: ReviewRow = {
         ts: now(),
@@ -594,7 +610,7 @@ async function runTask(
     const summary = redactText(finalMessage(root, orgId, rec.id), 1500);
     const rejected = last?.verdict === "revise";
     const ran = rec.status === "done";
-    let ok = ran && !rejected && !budgetOut;
+    const ok = ran && !rejected && !budgetOut;
     let status: TaskStatus = ok ? "done" : "failed";
     let error: string | undefined = !ran
       ? `agent ${rec.status}${rec.error ? `: ${rec.error}` : ""}`.slice(0, 300)
@@ -608,10 +624,12 @@ async function runTask(
           : undefined;
     // Curation: whose failure was it? Learning and the supervisor only count the agent's own.
     let cls: FailureClass | undefined;
+    // "Succeeded" for curation and the metric: the run finished, nobody rejected it, and a writer actually changed something.
+    const clean = ok && (!writes || !!branch);
     if (org.curation.enabled) {
       const facts = collectFacts(root, orgId, rec.id, summary, reviews, !!branch);
       if (facts) {
-        if (ok) {
+        if (clean) {
           const row = recordCuration(root, orgId, {
             agent: rec.id,
             task: t.id,
@@ -674,8 +692,13 @@ async function runTask(
           ? `${branch ? `committed on ${branch}; ` : "no commit; "}$${spent.toFixed(4)} ${rec.costKind ?? ""}${round ? ` · ${round} review(s), last ${last?.verdict}` : ""}`.trim()
           : (error ?? "").slice(0, 300),
     });
-    ok = status === "done";
-    await feedSupervisor(root, orgId, org, t, rec.id, { ok, cls, spent, firstVerdict, reviewed: round > 0 });
+    await feedSupervisor(root, orgId, org, t, rec.id, {
+      ok: clean && status === "done",
+      cls,
+      spent,
+      firstVerdict,
+      reviewed: round > 0,
+    });
   } catch (e) {
     const msg = (e as Error).message.slice(0, 300);
     patchTask(root, orgId, t.id, { status: "failed", endedAt: now(), error: msg });

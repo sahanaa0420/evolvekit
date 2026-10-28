@@ -205,6 +205,10 @@ export function assertNoEscalation(before: Org, after: Org): void {
   const strip = (o: Org): string => JSON.stringify({ ...o, roles: undefined });
   if (strip(before) !== strip(after)) throw new Error("a team change may not touch anything but the roles list");
   const was = new Map(before.roles.map((r) => [r.id, r]));
+  const now = new Set(after.roles.map((r) => r.id));
+  for (const r of before.roles)
+    if (!now.has(r.id) && !r.template?.startsWith("supervisor:"))
+      throw new Error(`a team change may not remove "${r.id}" (only roles the supervisor added)`);
   for (const r of after.roles) {
     const old = was.get(r.id);
     if (old) {

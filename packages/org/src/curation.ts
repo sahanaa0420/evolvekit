@@ -93,10 +93,16 @@ export function classifyFailure(f: RunFacts): Omit<CurationRow, "ts" | "agent" |
 
   // 2. The world was broken: errors from the tooling itself, not from the code under test.
   const results = f.events.filter((e) => e.kind === "tool_result");
+  // A module the AGENT itself wrote into the code is its own mistake, not a missing dependency.
+  const written = f.events
+    .filter((e) => e.kind === "tool_call" && /^(Edit|Write|MultiEdit)$/.test(e.tool ?? ""))
+    .map((e) => JSON.stringify(e.input ?? ""))
+    .join("\n");
   const envHits = new Map<string, number>();
   for (const e of results)
     for (const [re, why] of ENV_PATTERNS) {
       const m = re.exec(text(e));
+      if (m && /Cannot find module/.test(re.source) && m[1] && written.includes(m[1])) continue;
       if (m)
         envHits.set(`${why}${m[1] ? ` (${m[1]})` : ""}`, (envHits.get(`${why}${m[1] ? ` (${m[1]})` : ""}`) ?? 0) + 1);
     }
@@ -222,6 +228,9 @@ export interface Similar {
   tools: string[];
 }
 
+/** Below this Jaccard overlap a "similar" task is mostly shared boilerplate words; give nothing instead. */
+export const MIN_SIMILARITY = 0.25;
+
 export function retrieveSimilar(root: string, orgId: string, taskText: string, k: number, exclude?: string): Similar[] {
   if (k <= 0) return [];
   const q = tokens(taskText);
@@ -229,7 +238,7 @@ export function retrieveSimilar(root: string, orgId: string, taskText: string, k
   for (const r of readCuration(root, orgId)) {
     if (r.class !== "success" || !r.taskText || r.agent === exclude) continue;
     const sim = jaccard(q, tokens(r.taskText));
-    if (sim < 0.12) continue;
+    if (sim < MIN_SIMILARITY) continue;
     best.set(r.agent, {
       agent: r.agent,
       ...(r.task ? { task: r.task } : {}),

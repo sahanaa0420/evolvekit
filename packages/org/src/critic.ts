@@ -133,7 +133,7 @@ export function runCritic(
   root: string,
   org: Org,
   prompt: string,
-  o: { claudeCommand?: string; timeoutMs?: number; model?: string } = {},
+  o: { claudeCommand?: string; timeoutMs?: number; model?: string; maxUsd?: number } = {},
 ): Promise<CriticRun> {
   const model = o.model ?? org.verify.critic.model ?? org.model;
   const cmd = o.claudeCommand ?? process.env["EVOLVEKIT_CLAUDE"] ?? "claude";
@@ -152,7 +152,7 @@ export function runCritic(
     "--max-turns",
     "2",
     "--max-budget-usd",
-    String(org.verify.critic.maxUsd),
+    String(Math.min(org.verify.critic.maxUsd, o.maxUsd ?? Infinity)),
     "--model",
     model,
   ];
