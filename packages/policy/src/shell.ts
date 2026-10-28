@@ -13,6 +13,17 @@ export interface Word {
   glob: boolean;
   /** Some part of the word was quoted. */
   quoted: boolean;
+  /** Plain `$NAME` / `${NAME}` references inside `text` (positions are offsets into `text`). Lets a `for` loop bind them. */
+  refs?: VarRef[];
+  /** Contains an expansion that is not a plain variable reference (`$(…)`, `$1`, `${x:-y}`, `~user`, brace list…). */
+  opaque?: boolean;
+}
+export interface VarRef {
+  at: number;
+  len: number;
+  name: string;
+  /** The reference sits inside double quotes (so its value is not word-split or globbed). */
+  dq: boolean;
 }
 export interface Redirect {
   op: string;
@@ -60,10 +71,21 @@ interface WordBuilder {
   dynamic: boolean;
   glob: boolean;
   quoted: boolean;
+  refs: VarRef[];
+  opaque: boolean;
   assignName?: string;
   started: boolean;
 }
-const newWord = (): WordBuilder => ({ text: "", dynamic: false, glob: false, quoted: false, started: false });
+const newWord = (): WordBuilder => ({
+  text: "",
+  dynamic: false,
+  glob: false,
+  quoted: false,
+  refs: [],
+  opaque: false,
+  started: false,
+});
+const VAR_RE = /^(?:([A-Za-z_][A-Za-z0-9_]*)|\{([A-Za-z_][A-Za-z0-9_]*)\})/;
 const emptyCmd = (): SimpleCommand => ({ assignments: [], words: [], redirects: [] });
 
 /** Reads `$( … )` starting just after the opening parenthesis. */
@@ -151,7 +173,14 @@ export function parseShell(src: string, depth = 0): ParsedShell {
     }
     const b = word;
     word = undefined;
-    const done: Word = { text: b.text, dynamic: b.dynamic, glob: b.glob, quoted: b.quoted };
+    const done: Word = {
+      text: b.text,
+      dynamic: b.dynamic,
+      glob: b.glob,
+      quoted: b.quoted,
+      ...(b.refs.length ? { refs: b.refs } : {}),
+      ...(b.opaque ? { opaque: true } : {}),
+    };
     if (pending) {
       pending.target = done;
       if (pending.op === ">&" || pending.op === "<&") pending.fdDup = /^(\d+-?|-)$/.test(done.text);
@@ -239,6 +268,7 @@ export function parseShell(src: string, depth = 0): ParsedShell {
           }
           merge(sub.inner);
           b.dynamic = true;
+          b.opaque = true;
           b.text += "$(…)";
           i = sub.end;
           continue;
@@ -251,11 +281,27 @@ export function parseShell(src: string, depth = 0): ParsedShell {
           }
           merge(sub.inner);
           b.dynamic = true;
+          b.opaque = true;
           b.text += "`…`";
           i = sub.end;
           continue;
         }
-        if (d === "$" && /[A-Za-z_{0-9?$!@#*-]/.test(src[i + 1] ?? "")) b.dynamic = true;
+        if (d === "$") {
+          const m = VAR_RE.exec(src.slice(i + 1, i + 90));
+          if (m) {
+            const len = 1 + m[0].length;
+            b.refs.push({ at: b.text.length, len, name: (m[1] ?? m[2])!, dq: true });
+            b.text += src.slice(i, i + len);
+            b.dynamic = true;
+            i += len;
+            continue;
+          }
+          if (/[{0-9?$!@#*-]/.test(src[i + 1] ?? "")) {
+            b.dynamic = true;
+            b.opaque = true;
+            b.opaque = true;
+          }
+        }
         b.text += d;
         i++;
       }
@@ -275,6 +321,7 @@ export function parseShell(src: string, depth = 0): ParsedShell {
       }
       merge(sub.inner);
       b.dynamic = true;
+      b.opaque = true;
       b.text += "`…`";
       i = sub.end;
       continue;
@@ -295,25 +342,40 @@ export function parseShell(src: string, depth = 0): ParsedShell {
         }
         merge(sub.inner);
         b.dynamic = true;
+        b.opaque = true;
         b.text += "$(…)";
         i = sub.end;
         continue;
       }
       if (n === "'" || n === '"') {
         b.dynamic = true;
+        b.opaque = true;
         b.text += "$";
         i++;
+        continue;
+      }
+      const vm = VAR_RE.exec(src.slice(i + 1, i + 90));
+      if (vm) {
+        const len = 1 + vm[0].length;
+        b.refs.push({ at: b.text.length, len, name: (vm[1] ?? vm[2])!, dq: false });
+        b.text += src.slice(i, i + len);
+        b.dynamic = true;
+        i += len;
         continue;
       }
       if (n === "{") {
         const e = src.indexOf("}", i + 2);
         b.dynamic = true;
+        b.opaque = true;
         b.text += e < 0 ? src.slice(i) : src.slice(i, e + 1);
         i = e < 0 ? src.length : e + 1;
         continue;
       }
       b.text += "$";
-      if (/[A-Za-z_0-9?$!@#*-]/.test(n)) b.dynamic = true;
+      if (/[A-Za-z_0-9?$!@#*-]/.test(n)) {
+        b.dynamic = true;
+        b.opaque = true;
+      }
       i++;
       continue;
     }
@@ -397,8 +459,14 @@ export function parseShell(src: string, depth = 0): ParsedShell {
     )
       b.assignName = b.text;
     if (c === "*" || c === "?" || c === "[") b.glob = true;
-    if (c === "{" && /[,]|\.\./.test(src.slice(i, src.indexOf("}", i) < 0 ? i : src.indexOf("}", i)))) b.dynamic = true;
-    if (c === "~" && b.text === "" && !/[/\s;&|)]|^$/.test(src[i + 1] ?? "")) b.dynamic = true; // ~user
+    if (c === "{" && /[,]|\.\./.test(src.slice(i, src.indexOf("}", i) < 0 ? i : src.indexOf("}", i)))) {
+      b.dynamic = true;
+      b.opaque = true;
+    }
+    if (c === "~" && b.text === "" && !/[/\s;&|)]|^$/.test(src[i + 1] ?? "")) {
+      b.dynamic = true; // ~user
+      b.opaque = true;
+    }
     b.text += c;
     i++;
   }

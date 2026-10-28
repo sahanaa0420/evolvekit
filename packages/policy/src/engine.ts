@@ -399,6 +399,81 @@ function gitSub(args: Word[]): { sub: string; rest: Word[] } {
   return { sub: args[k]?.text ?? "", rest: args.slice(k + 1) };
 }
 
+/**
+ * Git commands that destroy or rewrite state that other worktrees and agents share (stash, reflog, other branches,
+ * the object store, remotes) or the work tree itself. They need human approval for every role that lists the
+ * "delete" (or, for remotes, "push") class; a role that lists neither cannot run them at all (not in shell.allow).
+ */
+export function classifyGit(args: Word[]): ApprovalClass | undefined {
+  const g = gitSub(args);
+  const rest = g.rest.map((x) => x.text);
+  const flags = rest.filter((x) => x.startsWith("-"));
+  const first = rest.find((x) => !x.startsWith("-")) ?? "";
+  const anyFlag = (...xs: string[]) =>
+    flags.some((f) => xs.includes(f) || xs.some((x) => x.startsWith("--") && f.startsWith(x + "=")));
+  switch (g.sub) {
+    case "push":
+      return "push";
+    case "clean":
+    case "rm":
+    case "gc":
+    case "prune":
+    case "prune-packed":
+    case "repack":
+    case "filter-branch":
+    case "filter-repo":
+    case "replace":
+    case "update-ref":
+    case "fast-import":
+    case "replay":
+      return "delete";
+    // `git stash` lives in refs/stash, shared by every worktree of the repository: only reading it is free.
+    case "stash":
+      return first === "list" || first === "show" ? undefined : "delete";
+    case "worktree":
+      return ["prune", "remove", "move", "lock", "unlock", "repair"].includes(first) ? "delete" : undefined;
+    case "reflog":
+      return ["expire", "delete"].includes(first) ? "delete" : undefined;
+    case "notes":
+      return ["list", "show", ""].includes(first) ? undefined : "delete";
+    case "remote":
+      if (["remove", "rm", "prune"].includes(first)) return "delete";
+      return ["add", "set-url", "rename", "set-head", "set-branches"].includes(first) ? "push" : undefined;
+    case "branch":
+      return anyFlag(
+        "-D",
+        "-d",
+        "--delete",
+        "-M",
+        "-m",
+        "--move",
+        "-f",
+        "--force",
+        "-C",
+        "-c",
+        "--copy",
+        "--set-upstream-to",
+        "-u",
+        "--unset-upstream",
+        "--edit-description",
+      )
+        ? "delete"
+        : undefined;
+    case "tag":
+      return anyFlag("-d", "--delete", "-f", "--force") ? "delete" : undefined;
+    case "reset":
+      return anyFlag("--hard", "--merge", "--keep") ? "delete" : undefined;
+    case "checkout":
+      return anyFlag("-f", "--force", "-B", "--ours", "--theirs") || (rest.includes("--") && rest.includes("."))
+        ? "delete"
+        : undefined;
+    case "switch":
+      return anyFlag("-f", "--force", "--discard-changes", "-C", "--force-create") ? "delete" : undefined;
+    default:
+      return undefined;
+  }
+}
+
 /** Which approval class (if any) a normalised command belongs to. */
 export function classifyCommand(name: string, args: Word[]): ApprovalClass | undefined {
   const t = args.map((x) => x.text);
@@ -410,16 +485,8 @@ export function classifyCommand(name: string, args: Word[]): ApprovalClass | und
     case "unlink":
     case "shred":
       return "delete";
-    case "git": {
-      const g = gitSub(args);
-      if (g.sub === "push") return "push";
-      if (g.sub === "clean") return "delete";
-      const rest = g.rest.map((x) => x.text);
-      if (g.sub === "branch" && rest.some((x) => x === "-D" || x === "-d" || x === "--delete")) return "delete";
-      if (g.sub === "reset" && rest.includes("--hard")) return "delete";
-      if (g.sub === "tag" && rest.some((x) => x === "-d" || x === "--delete")) return "delete";
-      return undefined;
-    }
+    case "git":
+      return classifyGit(args);
     case "find":
       return has("-delete") ? "delete" : undefined;
     case "gh":
@@ -677,8 +744,8 @@ function evalSimple(p: Principal, sc: SimpleCommand, env: EvalEnv, depth: number
       if (d.effect === "deny") return { ...d, action: a, resource: show || d.resource };
     }
   }
-  for (const ex of n.extras) {
-    const d = evalSimple(p, ex, env, depth + 1);
+  if (n.extras.length) {
+    const d = evalList(p, n.extras, env, depth + 1);
     if (d.effect === "deny") return d;
     consider(d);
   }
@@ -688,7 +755,10 @@ function evalSimple(p: Principal, sc: SimpleCommand, env: EvalEnv, depth: number
   }
   const name = n.name;
   if (SHELL_KEYWORDS.has(name))
-    return D(`shell control flow (${name}) is not supported; run one command at a time`, "invariant: no control flow");
+    return D(
+      `shell construct "${name}" is not supported (supported: && || ; | ( ), cd inside the sandbox, simple for…in, while, until and if)`,
+      "invariant: no control flow",
+    );
   if (HARD_DENY_COMMANDS.has(name)) return D(`${name} is not permitted`, "invariant: command");
   for (const w of n.args)
     if (w.dynamic)
@@ -789,25 +859,246 @@ function evalSimple(p: Principal, sc: SimpleCommand, env: EvalEnv, depth: number
   return worst ?? out;
 }
 
+// ───────────────── compound commands: cd, for / while / until / if, groups ─────────────────
+
+const MAX_LOOP_VALUES = 100;
+const MAX_VARIANTS = 200;
+const MAX_CWDS = 16;
+/** A value that would be word-split, globbed or re-parsed when substituted unquoted. */
+const UNSAFE_UNQUOTED = /[\s*?[\]{}~$`\\"'!&|;<>()#=]/;
+
+interface Frame {
+  kind: "for" | "while" | "if" | "brace";
+  name?: string;
+  values?: string[];
+}
+
+/** Replaces the loop variables that are bound in `b` inside a word. Unbound references stay dynamic (and are denied). */
+function substituteWord(w: Word, b: Record<string, string>): Word | string {
+  if (!w.refs?.length) return w;
+  if (w.opaque) return w;
+  let text = "";
+  let pos = 0;
+  let unresolved = false;
+  for (const r of w.refs) {
+    text += w.text.slice(pos, r.at);
+    const v = b[r.name];
+    if (v === undefined) {
+      unresolved = true;
+      text += w.text.slice(r.at, r.at + r.len);
+    } else {
+      if (v.includes("\0") || (!r.dq && UNSAFE_UNQUOTED.test(v)))
+        return `loop value "${v.slice(0, 40)}" is not safe to use unquoted; quote it ("$${r.name}")`;
+      text += v;
+    }
+    pos = r.at + r.len;
+  }
+  text += w.text.slice(pos);
+  return { ...w, text, dynamic: unresolved, ...(unresolved ? {} : { refs: [] }) };
+}
+
+function substituteCommand(sc: SimpleCommand, b: Record<string, string>): SimpleCommand | string {
+  const words: Word[] = [];
+  for (const w of sc.words) {
+    const r = substituteWord(w, b);
+    if (typeof r === "string") return r;
+    words.push(r);
+  }
+  const assignments: SimpleCommand["assignments"] = [];
+  for (const a of sc.assignments) {
+    const r = substituteWord(a.value, b);
+    if (typeof r === "string") return r;
+    assignments.push({ name: a.name, value: r });
+  }
+  const redirects: SimpleCommand["redirects"] = [];
+  for (const rd of sc.redirects) {
+    if (!rd.target) {
+      redirects.push(rd);
+      continue;
+    }
+    const r = substituteWord(rd.target, b);
+    if (typeof r === "string") return r;
+    redirects.push({ ...rd, target: r });
+  }
+  return { assignments, words, redirects };
+}
+
+const usesVar = (sc: SimpleCommand, names: Set<string>): boolean =>
+  [
+    ...sc.words,
+    ...sc.assignments.map((a) => a.value),
+    ...sc.redirects.flatMap((r) => (r.target ? [r.target] : [])),
+  ].some((w) => w.refs?.some((r) => names.has(r.name)));
+
+/**
+ * Evaluates a list of simple commands, understanding the structure the parser flattened away:
+ *  - `cd DIR` with a literal directory inside the sandbox. Because the parser does not keep `&&`/`||`/subshell
+ *    structure, every later command is checked in EVERY directory it could be running in (the starting one plus
+ *    each `cd` target so far). A command is allowed only if it is allowed in all of them.
+ *  - `for NAME in WORDS; do …; done` with a static list (globs are expanded now): the body is checked once per
+ *    value with `$NAME` replaced. `while`/`until`/`if`/`{ }` only group commands; their conditions are real commands
+ *    that are checked like any other. `cd` inside a loop, `case`, `select`, `[[`, functions are still refused.
+ * Everything else about each simple command is unchanged: this only decides WHICH commands are checked and in WHICH
+ * working directory; the per-command analysis (flags, paths, secrets, network, approvals) is `evalSimple`.
+ */
+function evalList(p: Principal, cmds: SimpleCommand[], env: EvalEnv, depth: number): Decision {
+  const a: ActionName = "shell:exec";
+  const show = (sc: SimpleCommand) => sc.words.map((w) => w.text).join(" ");
+  const frames: Frame[] = [];
+  let cwds: string[] = [env.cwd ?? env.root];
+  let pending: Decision | undefined;
+  let last: Decision | undefined;
+  let count = 0;
+  const bad = (sc: SimpleCommand, reason: string, rule = "invariant: no control flow") =>
+    deny(a, show(sc), reason, rule);
+
+  const variants = (): Record<string, string>[] | undefined => {
+    let acc: Record<string, string>[] = [{}];
+    for (const f of frames) {
+      if (f.kind !== "for") continue;
+      const next: Record<string, string>[] = [];
+      for (const b of acc) for (const v of f.values ?? []) next.push({ ...b, [f.name!]: v });
+      acc = next;
+      if (acc.length > MAX_VARIANTS) return undefined;
+    }
+    return acc;
+  };
+
+  for (const orig of cmds) {
+    let sc = orig;
+    let words = sc.words;
+    // leading keywords of compound commands
+    for (let guard = 0; guard < 8 && words.length; guard++) {
+      const w0 = words[0]!;
+      if (w0.dynamic || w0.quoted) break;
+      const k = w0.text;
+      if (k === "for") {
+        if (sc.redirects.length || sc.assignments.length)
+          return bad(sc, "a redirect on a for loop head is not supported");
+        const nm = words[1];
+        if (
+          !nm ||
+          nm.dynamic ||
+          !/^[A-Za-z_][A-Za-z0-9_]*$/.test(nm.text) ||
+          words[2]?.text !== "in" ||
+          words[2]?.quoted
+        )
+          return bad(sc, "only `for NAME in WORD…` loops are supported");
+        if (isDangerousEnvName(nm.text))
+          return bad(sc, `loop variable ${nm.text} can redirect or hijack commands`, "invariant: environment");
+        const values: string[] = [];
+        for (const lw of words.slice(3)) {
+          if (lw.dynamic)
+            return bad(sc, `loop list item "${lw.text}" is not known statically`, "invariant: no expansion");
+          const found = new Set<string>();
+          for (const c of cwds) {
+            const ex = expandGlobWord(lw.text, { ...env, cwd: c });
+            if (!ex) return bad(sc, `loop glob "${lw.text}" matches too many files to check`);
+            for (const x of ex) found.add(x);
+          }
+          values.push(...found);
+          if (values.length > MAX_LOOP_VALUES)
+            return bad(sc, `loop has more than ${MAX_LOOP_VALUES} items; split it up`);
+        }
+        frames.push({ kind: "for", name: nm.text, values });
+        if (!variants()) return bad(sc, "nested loops expand to too many iterations to check");
+        words = [];
+        break;
+      }
+      if (k === "while" || k === "until" || k === "if") {
+        frames.push({ kind: k === "if" ? "if" : "while" });
+        words = words.slice(1);
+        continue;
+      }
+      if (k === "{") {
+        frames.push({ kind: "brace" });
+        words = words.slice(1);
+        continue;
+      }
+      if (k === "do" || k === "then" || k === "else" || k === "elif" || k === "!") {
+        words = words.slice(1);
+        continue;
+      }
+      if (k === "done" || k === "fi" || k === "}") {
+        const top = frames.pop();
+        const ok =
+          k === "done"
+            ? top?.kind === "for" || top?.kind === "while"
+            : k === "fi"
+              ? top?.kind === "if"
+              : top?.kind === "brace";
+        if (!ok) return bad(sc, `unbalanced "${k}"`);
+        words = words.slice(1);
+        continue;
+      }
+      break;
+    }
+    if (words !== sc.words) sc = { assignments: sc.assignments, words, redirects: sc.redirects };
+    if (!sc.words.length && !sc.assignments.length && !sc.redirects.length) continue;
+
+    // cd
+    if (sc.words[0] && !sc.words[0].dynamic && sc.words[0].text === "cd") {
+      if (frames.some((f) => f.kind === "for" || f.kind === "while"))
+        return bad(sc, "cd inside a loop is not supported");
+      if (sc.redirects.length || sc.assignments.length || sc.words.length !== 2)
+        return bad(sc, "cd must have exactly one literal directory and no redirects");
+      const t = sc.words[1]!;
+      if (t.dynamic || t.glob || t.text.startsWith("-") || t.text.startsWith("~") || !t.text)
+        return bad(sc, `cd target "${t.text}" is not a plain directory path`, "invariant: command");
+      const next = new Set(cwds);
+      for (const c of cwds) {
+        const r = resolvePath(t.text, { ...env, cwd: c });
+        if (r.problem || !r.inside)
+          return bad(sc, `cd target "${t.text}" is outside the sandbox`, "invariant: command");
+        const rd = evalPath(p, "read", r.real, env, false);
+        if (rd.effect === "deny")
+          return bad(sc, `cd target "${t.text}": ${rd.reason}`, rd.rule ?? "invariant: command");
+        next.add(r.real);
+      }
+      if (next.size > MAX_CWDS) return bad(sc, "too many directory changes to check");
+      cwds = [...next];
+      count++;
+      continue;
+    }
+
+    const names = new Set(frames.filter((f) => f.kind === "for").map((f) => f.name!));
+    let subs: SimpleCommand[] = [sc];
+    if (names.size && usesVar(sc, names)) {
+      subs = [];
+      for (const b of variants() ?? []) {
+        const r = substituteCommand(sc, b);
+        if (typeof r === "string") return bad(sc, r, "invariant: no expansion");
+        subs.push(r);
+      }
+    }
+    for (const c of cwds)
+      for (const one of subs) {
+        const d = evalSimple(p, one, { ...env, cwd: c }, depth);
+        count++;
+        if (d.effect === "deny") return d;
+        if (d.effect === "needs-approval") pending ??= d;
+        last = d;
+      }
+  }
+  if (frames.length)
+    return deny(a, cmds.map(show).join("; "), "unterminated loop, if or group", "invariant: no control flow");
+  if (pending) return pending;
+  if (last) return last;
+  return allow(a, "(no command)", count ? "only directory changes" : "no command to run");
+}
+
 function evalShell(p: Principal, command: string, env: EvalEnv): Decision {
   const a: ActionName = "shell:exec";
   const parsed = parseShell(command);
   if (parsed.problems.length)
     return deny(a, command, `cannot analyse the command: ${parsed.problems[0]}`, "invariant: unanalysable shell");
   if (!parsed.commands.length) return deny(a, command, "empty command");
-  let pending: Decision | undefined;
-  let last: Decision | undefined;
-  for (const sc of parsed.commands) {
-    const d = evalSimple(p, sc, env, 0);
-    if (d.effect === "deny") return { ...d, resource: command };
-    if (d.effect === "needs-approval") pending ??= d;
-    last = d;
-  }
-  if (pending) return { ...pending, resource: command };
+  const d = evalList(p, parsed.commands, env, 0);
+  if (d.effect === "deny" || d.effect === "needs-approval") return { ...d, resource: command };
   return {
-    ...(last as Decision),
+    ...d,
     resource: command,
-    reason: parsed.commands.length > 1 ? `all ${parsed.commands.length} commands allowed` : (last as Decision).reason,
+    reason: parsed.commands.length > 1 ? `all ${parsed.commands.length} commands allowed` : d.reason,
   };
 }
 

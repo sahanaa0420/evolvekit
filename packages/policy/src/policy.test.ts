@@ -304,11 +304,10 @@ describe("shell: chaining, subshells and wrappers cannot smuggle a denied action
     ["alias git=rm"],
     ["trap 'rm -rf /' EXIT"],
     ["watch ls"],
-    ["if true; then ls; fi"],
-    ["for f in a b; do cat $f; done"],
-    ["while true; do ls; done"],
-    ["{ ls; }"],
     ["f() { ls; }"],
+    ["case x in x) ls;; esac"],
+    ["[[ -f a ]] && ls"],
+    ["select x in a b; do ls; done"],
   ])("denies shell features it cannot police: %s", (cmd) => {
     expect(bash(eng(), cmd).effect).toBe("deny");
   });
