@@ -60,7 +60,7 @@ roles:
 
 ## Files
 
-`.agentlearn/orgs/<id>/`: `org.yaml`, `agents/<agent>.json`, `audit.jsonl`, `approvals/<apr>.json`, `spend.jsonl`, `sessions.jsonl`, `sandboxes/<agent>/`, `runs/<agent>.jsonl` (host stream, redacted), `KILL`/`STOP` flags.
+`.agentlearn/orgs/<id>/`: `org.yaml`, `agents/<agent>.json`, `audit.jsonl`, `approvals/<apr>.json`, `spend.jsonl`, `sessions.jsonl`, `sandboxes/<agent>/`, `runs/<agent>.jsonl` (host stream, redacted), `traces/<agent>.jsonl` (normalised per-run trace, redacted before write; see [`traces.md`](traces.md)), `KILL`/`STOP` flags.
 
 ## Sandboxes
 
@@ -140,6 +140,8 @@ Real demo (3 haiku agents + a lead on a tiny text library, bwrap isolation on, r
 - **Roles & permissions** tab: checkbox matrix per role (tools; approval classes), plus an advanced editor for globs and patterns (read/write/shell/network/secrets). Edits are validated by the same zod schema as `org.yaml`, saved at once and apply to the agent's next tool call. The hard invariants (`.git`, `.claude`, `.agentlearn`, `.mcp.json`) cannot be widened here.
 - **Approvals**: a human types their own name (names like `claude`, `agent`, `bot` are refused) and approves once or rejects. A grant is one-time and bound to that role.
 - Same security as the rest of the UI: loopback only, Host/Origin checks, per-process token on every POST, CSP, textContent-only rendering, secrets redacted. Process-starting actions run the CLI with an argv array (no shell). UI changes are logged to `.agentlearn/logs/ui.log`.
+
+- **Trace** badge on every agent card (and the **Traces** tab) opens the step-by-step trace of that run: prompt, assistant text, tool calls, the policy decision and rule for each, approvals waited on, diffs, board handoffs and cost over time. Live for running agents. Guide: [`docs/traces.md`](traces.md).
 
 ## Evidence
 

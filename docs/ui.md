@@ -41,14 +41,15 @@ Options: `--port N` (default 8770; `--port 0` picks a free one), `--project DIR`
 
 ## Views
 
-| view         | shows                                                                                                                                                                                        |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview     | counts, the loop with action buttons (reflect, forge, install/uninstall, injection on/off, export), hook attach state                                                                        |
-| Trajectories | session list + event timeline (prompts, tool calls/results, failures-only filter, expandable raw event)                                                                                      |
-| Lessons      | title, body, trigger, confidence, status, and **evidence chips** that jump to the exact event in the timeline                                                                                |
-| Skills       | four columns: candidate → validated → reviewed → trusted (rejected/deprecated below); detail page with `SKILL.md`, provenance, evaluations                                                   |
-| Evaluations  | per-skill list; detail: pass-rate bars (baseline vs with skill), Fisher/permutation p-values, guard tasks, per-task and per-trial tables, and the **gate decision** with the fixed rule text |
-| Audit log    | gate and human status changes (`promotions.jsonl`) plus every action run from the UI (`.agentlearn/logs/ui.log`)                                                                             |
+| view         | shows                                                                                                                                                                                                                                   |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview     | counts, the loop with action buttons (reflect, forge, install/uninstall, injection on/off, export), hook attach state                                                                                                                   |
+| Trajectories | session list + event timeline (prompts, tool calls/results, failures-only filter, expandable raw event)                                                                                                                                 |
+| Lessons      | title, body, trigger, confidence, status, and **evidence chips** that jump to the exact event in the timeline                                                                                                                           |
+| Skills       | four columns: candidate → validated → reviewed → trusted (rejected/deprecated below); detail page with `SKILL.md`, provenance, evaluations                                                                                              |
+| Evaluations  | per-skill list; detail: pass-rate bars (baseline vs with skill), Fisher/permutation p-values, guard tasks, per-task and per-trial tables, and the **gate decision** with the fixed rule text                                            |
+| Traces       | per-run transparency: what each agent was asked, said, called, was allowed or denied, waited on, changed and cost, live (SSE) and replayable, with filters, search and JSON/HTML export. Guide: [`docs/traces.md`](traces.md), ADR-0013 |
+| Audit log    | gate and human status changes (`promotions.jsonl`) plus every action run from the UI (`.agentlearn/logs/ui.log`)                                                                                                                        |
 
 Screenshots (real, headless Chrome against real demo data): [`evidence/ui/`](evidence/ui/).
 
