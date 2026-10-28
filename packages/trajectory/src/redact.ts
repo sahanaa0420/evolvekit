@@ -24,9 +24,36 @@ export const DEFAULT_RULES: SecretRule[] = [
   { name: "huggingface-token", pattern: /\bhf_[A-Za-z0-9]{30,}/g },
   { name: "google-api-key", pattern: /\bAIza[0-9A-Za-z_-]{35}\b/g },
   { name: "jwt", pattern: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g },
+  { name: "sendgrid-key", pattern: /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g },
+  { name: "twilio-key", pattern: /\b(?:SK|AC)[0-9a-f]{32}\b/g },
+  // `curl -u user:pass`, `--user user:pass`, `--proxy-user user:pass`
+  {
+    name: "cli-credentials",
+    pattern: /((?:^|\s)(?:-u|--user|--proxy-user)(?:\s+|=)["']?[^\s:"']+:)([^\s"']+)/g,
+    group: 2,
+  },
+  // A bare AWS secret access key: exactly 40 base64 characters of mixed case with a digit (not a hex hash).
+  {
+    name: "aws-secret-key",
+    pattern:
+      /(?<![A-Za-z0-9/+=_.-])(?=[A-Za-z0-9/+]*[A-Z])(?=[A-Za-z0-9/+]*[a-z])(?=[A-Za-z0-9/+]*[0-9])[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+=_.-])/g,
+  },
   { name: "bearer", pattern: /\b(Bearer\s+)([A-Za-z0-9._~+/=-]{16,})/gi, group: 2 },
   { name: "basic-auth", pattern: /\b(Basic\s+)([A-Za-z0-9+/]{12,}={0,2})/g, group: 2 },
   { name: "url-credentials", pattern: /\b([a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)([^\s@/]+)(@)/gi, group: 2 },
+  // Quoted values run to the closing quote, so "correct horse battery staple" is redacted whole.
+  {
+    name: "secret-assignment",
+    pattern:
+      /\b([A-Z0-9_-]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY|ACCESS_KEY|CLIENT_SECRET)[A-Z0-9_-]*["']?\s*[=:]\s*")(?!\[REDACTED)([^"\n]{6,})(")/gi,
+    group: 2,
+  },
+  {
+    name: "secret-assignment",
+    pattern:
+      /\b([A-Z0-9_-]*(?:SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY|ACCESS_KEY|CLIENT_SECRET)[A-Z0-9_-]*["']?\s*[=:]\s*')(?!\[REDACTED)([^'\n]{6,})(')/gi,
+    group: 2,
+  },
   {
     name: "secret-assignment",
     pattern:

@@ -24,6 +24,37 @@ describe("redaction", () => {
     expect(rules).toContain(rule);
     expect(out).toContain(`[REDACTED:${rule}]`);
   });
+  // audit M4: formats the redactor used to miss
+  it.each([
+    ["aws-secret-key", "secret is wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY ok", "wJalrXUtnFEMI"],
+    ["aws-secret-key", "wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY12", "wJalrXUtnFEMI"],
+    ["cli-credentials", "curl -u admin:hunter2pass https://x.example.com", "hunter2pass"],
+    ["cli-credentials", "curl --user 'admin:hunter2pass' https://x", "hunter2pass"],
+    ["cli-credentials", "curl --user=admin:hunter2pass https://x", "hunter2pass"],
+    ["cli-credentials", "curl --proxy-user bob:s3cretpw http://p", "s3cretpw"],
+    ["sendgrid-key", "SG." + "AbCdEfGhIjKlMnOpQrStUv.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg", "AbCdEfGhIjKlMnOpQrStUv"],
+    ["twilio-key", "SK" + "0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef"],
+    ["twilio-key", "AC" + "fedcba9876543210fedcba9876543210", "fedcba9876543210fedcba9876543210"],
+    ["secret-assignment", '{"password": "correct horse battery staple"}', "horse"],
+    ["secret-assignment", "password='correct horse battery staple'", "staple"],
+    ["secret-assignment", 'DB_PASSWORD = "two words here"', "words"],
+  ])("redacts %s in %j", (rule, input, secret) => {
+    const { out, rules } = red(input);
+    expect(rules).toContain(rule);
+    expect(out).not.toContain(secret);
+  });
+  it("does not over-redact hashes, ids and prose", () => {
+    for (const s of [
+      "commit 0123456789abcdef0123456789abcdef01234567",
+      "sha1 da39a3ee5e6b4b0d3255bfef95601890afd80709",
+      "a/very/long/path/that/is/forty/chars/long.ts",
+      "ThisIsAnOrdinaryCamelCaseIdentifierWithNoDigits",
+      "the password field is optional",
+      "tail -u a",
+      "SKU12345 and ACME corp",
+    ])
+      expect(red(s).out).toBe(s);
+  });
   it("keeps the key name in assignments and bearer headers", () => {
     expect(red("export CLAUDE_CODE_OAUTH_TOKEN=abcdef123456").out).toBe(
       "export CLAUDE_CODE_OAUTH_TOKEN=[REDACTED:secret-assignment]",
