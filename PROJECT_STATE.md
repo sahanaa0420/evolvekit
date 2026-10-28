@@ -1,6 +1,6 @@
 # PROJECT_STATE
 
-_Last updated: 2026-10-27 (session 5: Orgs v2). Update after every major session._
+_Last updated: 2026-10-28 (session 6: audit remediation). Update after every major session._
 
 ## Status
 
@@ -12,12 +12,13 @@ _Last updated: 2026-10-27 (session 5: Orgs v2). Update after every major session
 - **Real end-to-end demo: done**, with honest results in `docs/evidence/e2e/README.md` (1 promote, 3 holds).
 
 - **Local UI: done** (`evolve ui`, `packages/ui`, ADR-0010, `docs/ui.md`): trajectories + timeline, lessons with evidence links, skills by lifecycle, A/B + gate decision, audit log, actions (init/attach/detach, reflect, forge, eval with cost confirm, promote, install/uninstall, export), typed-name review/trust, project picker + first-run onboarding. Real screenshots in `docs/evidence/ui/`.
-- **Orgs: done** (ADR-0011, `docs/orgs.md`, packages `policy` + `org`, `evolve org …`, UI **Orgs** tab): `org.yaml` (zod, v1), 25 role templates as IAM-style policies (default deny), a policy engine with a parsed-shell evaluator (167 tests incl. bypass attempts), enforcement in a per-agent PreToolUse hook (`evolve org guard`, fails closed, every decision audited), typed-name approval queue, per-type sandboxes (worktree / copy / empty; container refused without docker), budgets + kill switch, org-scoped learning that never leaks across orgs, UI wizard + permissions grid + live view. Real run and screenshots in `docs/evidence/orgs/` (one real haiku agent, $0.0031: 1 real deny, 1 real needs-approval left **pending**).
+- **Orgs: done** (ADR-0011, `docs/orgs.md`, packages `policy` + `org`, `evolve org …`, UI **Orgs** tab): `org.yaml` (zod, v1), 29 role templates (25 engineering + 4 marketing) as IAM-style policies (default deny), a policy engine with a parsed-shell evaluator (251 tests incl. bypass attempts and the audit regressions), enforcement in a per-agent PreToolUse hook (`evolve org guard`, fails closed, every decision audited), typed-name approval queue, per-type sandboxes (worktree / copy / empty; container refused without docker), budgets + kill switch, org-scoped learning that never leaks across orgs, UI wizard + permissions grid + live view. Real run and screenshots in `docs/evidence/orgs/` (one real haiku agent, $0.0031: 1 real deny, 1 real needs-approval left **pending**).
+- **Audit remediation: done** (`docs/audit-remediation.md`; full audit in `/workspace/evolvekit-audit/AUDIT.md`): 6 HIGH + the top-10 list fixed, each with a regression test: undeclared `zod` deps (+ `tests/deps.test.ts`), flag-aware shell analysis (`packages/policy/src/flags.ts`: output flags, in-place rewriters, `find -delete`, jq/awk env, `rg --pre`, `git grep -O`, `sort --compress-program`), secret paths in git arguments, canonical approval fingerprints, a stricter agent env allowlist, `guard.sock` hardening (probe token, gated `record`), human-name hardening, redactor formats, IPv6/reserved ranges, `expandGlobWord` cwd, docs. Open items are listed under Limitations.
 - **Orgs v2: done** (ADR-0012, `docs/orgs.md`, evidence `docs/evidence/orgs-v2/`): bubblewrap isolation (`evolve org doctor --probe` 8/8; real network namespace + allowlisted proxy; container mode still refused, no docker/podman), live budget metering that stops agents mid-run (calibration ±6%), Playwright e2e of the Orgs UI (`pnpm test:e2e`), experimental Codex host (real codex binary + mock model only), task board (`evolve org board`; real demo with 3 haiku agents + lead, $0.0083, all actual).
 
 ## Health
 
-- `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: see the final numbers in the session report (last full run: all green, 405 passed + 1 skipped across 27 files).
+- `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: see the final numbers in the session report (last full run: all green, 604 passed + 1 skipped across 35 files; `pnpm test:e2e` 3/3; a fresh `git clone` builds and passes the same suite).
 - gitleaks clean (full history + docs/evidence).
 - CI workflow still staged at `ci/github-actions-ci.yml`: **owner action** to move it into `.github/workflows/` (push token lacks `workflow` scope).
 
@@ -55,6 +56,7 @@ _Last updated: 2026-10-27 (session 5: Orgs v2). Update after every major session
 - **Codex host is experimental**: verified with the real binary but a mock model only (no OpenAI credentials here); `apply_patch` enforcement untested (upstream issue #27833); hosted tools (web search) bypass hooks; no bwrap; tokens not dollars; hook trust bypass flag is used.
 - **Task board**: planning quality is not evaluated; handoff = git branch + report; parallel branches are not merged; the board cannot give a role more authority than its policy. Demo scale: 3 tiny tasks.
 - Role templates are starting points, not a security audit. Org learning is deterministic over an org's own sessions; the demo produced 0 lessons.
+- **Open after the audit:** (1) CI: `ci/github-actions-ci.yml` is still staged, not active (the push token has no `workflow` scope): copy it to `.github/workflows/` yourself. (2) Git history: `git show <sha>` of a commit that once touched `.env`, and secrets under an otherwise allowed path in history, are not blocked by name; rotate anything that was ever committed. (3) The "human" check is a typed-name guard, not authentication (`isolation: none` agents can write approval files); `guard.sock` is unauthenticated against a same-user process in the sandbox (it validates and audits instead). (4) The agent host's own credential is still in the host process environment; the policy denies shell dumps of it. (5) Roles that may run code (`npm test`, `node x.js`, `make`) run that code under the sandbox, with the policy only at the hook. (6) `198.18.0.0/15` is not treated as private because fake-IP DNS (this box) resolves public hosts into it. (7) Not done: `.claude/settings.local.json` gitignore on attach (M5), UI GET endpoints without a token (L3), tiny-cap budget overshoot (L4).
 - The `slug-fixers` pending push approval (`apr_c9d4c24348`) is deliberately left for the owner to decide; the e2e test approves only throwaway data.
 - `pnpm test:e2e` needs Playwright's Chromium (`npx playwright install chromium`); it is not wired into CI.
 
