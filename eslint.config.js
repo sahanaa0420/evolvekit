@@ -13,4 +13,17 @@ export default tseslint.config(
       "no-console": "error",
     },
   },
+  {
+    // browser code shipped as plain scripts (no build step)
+    files: ["packages/ui/assets/**/*.js"],
+    languageOptions: {
+      globals: { window: "readonly", document: "readonly", setInterval: "readonly", clearInterval: "readonly" },
+    },
+  },
+  {
+    files: ["scripts/trace-evidence.mjs"],
+    languageOptions: {
+      globals: { process: "readonly", URL: "readonly", console: "readonly", document: "readonly" },
+    },
+  },
 );

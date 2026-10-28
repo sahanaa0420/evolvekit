@@ -72,6 +72,7 @@ label{display:block;font-weight:600;margin:10px 0 3px}label.ck{display:flex;gap:
 </aside>
 <main id="main"></main>
 <div id="jobs" hidden></div>
+<script>__EVOLVEKIT_TRACE_VIEW__</script>
 <script>
 "use strict";
 const TOKEN="__EVOLVEKIT_TOKEN__";
@@ -82,7 +83,7 @@ const fmtT=s=>s?new Date(s).toLocaleString():"–";
 const pct=x=>x==null?"–":(x*100).toFixed(0)+"%";
 const num=(x,d=3)=>x==null?"–":Number(x).toFixed(d);
 const state={projects:[],pid:localStorage.getItem("evk.pid")||null,status:null,jobs:[]};
-const VIEWS=[["overview","Overview"],["trajectories","Trajectories"],["lessons","Lessons"],["skills","Skills"],["evaluations","Evaluations"],["orgs","Orgs"],["audit","Audit log"]];
+const VIEWS=[["overview","Overview"],["trajectories","Trajectories"],["lessons","Lessons"],["skills","Skills"],["evaluations","Evaluations"],["orgs","Orgs"],["traces","Traces"],["audit","Audit log"]];
 const base=()=>`/api/p/${state.pid}`;
 function life(l){return({candidate:"b-info",validated:"b-ok",reviewed:"b-acc",trusted:"b-acc",rejected:"b-bad",deprecated:"b-warn"})[l]||""}
 function toast(msg,kind){const t=h("div",{class:"note "+(kind||""),style:"position:fixed;top:14px;right:14px;z-index:40;max-width:420px;box-shadow:var(--shadow)"},msg);document.body.append(t);setTimeout(()=>t.remove(),5200)}
@@ -126,7 +127,7 @@ async function route(soft){
   if(!state.pid){main.replaceChildren(h("h1",null,"No project yet"),h("p",{class:"sub"},"Add a project folder to get started."));return}
   if(!state.status)return;
   if(!state.status.initialized&&view!=="overview"){location.hash="#/overview";return}
-  try{const f=({overview:vOverview,trajectories:vTraj,lessons:vLessons,skills:vSkills,evaluations:vEvals,orgs:vOrgs,audit:vAudit})[view]||vOverview;const node=await f(parts.slice(1));main.replaceChildren(node)}
+  try{const f=({overview:vOverview,trajectories:vTraj,lessons:vLessons,skills:vSkills,evaluations:vEvals,orgs:vOrgs,traces:vTraces,audit:vAudit})[view]||vOverview;const node=await f(parts.slice(1));main.replaceChildren(node)}
   catch(e){main.replaceChildren(h("div",{class:"note bad"},e.message))}
 }
 
@@ -174,7 +175,7 @@ async function vTraj(rest){
     const draw=()=>{box.replaceChildren(h("div",{class:"tl"},r.events.filter(e=>!onlyFail||(e.type==="tool.result"&&e.data&&e.data.ok===false)).map(e=>{const fail=e.type==="tool.result"&&e.data&&e.data.ok===false;
       return h("div",{class:"ev"+(fail?" fail":"")+(e.type==="user.prompt"?" prompt":"")+(e.id===hit?" hit":""),id:"e-"+e.id},h("div",{class:"t"},`#${e.seq} · ${new Date(e.ts).toLocaleTimeString()} · `,h("span",{class:"badge"},e.type)),h("details",null,h("summary",null,evSummary(e)||"(empty)"),h("pre",null,JSON.stringify(e.data,null,2)),h("div",{class:"mut mono"},e.id)))})))};
     draw();setTimeout(()=>{const x=document.getElementById("e-"+hit);if(x){x.scrollIntoView({block:"center"});x.querySelector("details")?.setAttribute("open","")}},50);
-    right=h("div",{class:"card"},h("div",{class:"row"},h("h2",{style:"margin:0"},"Timeline"),h("span",{class:"mono mut"},sid),h("span",{class:"sp"}),h("label",{class:"ck",style:"margin:0"},h("input",{type:"checkbox",onchange:e=>{onlyFail=e.target.checked;draw()}}),"failures only")),box)}
+    right=h("div",{class:"card"},h("div",{class:"row"},h("h2",{style:"margin:0"},"Timeline"),h("span",{class:"mono mut"},sid),h("a",{class:"badge b-acc",href:`#/traces/session/${sid}`},"Open as trace"),h("span",{class:"sp"}),h("label",{class:"ck",style:"margin:0"},h("input",{type:"checkbox",onchange:e=>{onlyFail=e.target.checked;draw()}}),"failures only")),box)}
   return h("div",null,h("h1",null,"Trajectories"),h("p",{class:"sub"},"Redacted event timelines recorded by your agent hooks. Model reasoning is never stored."),h("div",{class:"split"},left,right))}
 
 /* ───────── lessons ───────── */
@@ -257,6 +258,46 @@ async function vAudit(){
    rows.length?h("div",{class:"card",style:"padding:0;overflow:auto"},h("table",null,h("thead",null,h("tr",null,["When","Actor","What","Detail"].map(x=>h("th",null,x)))),h("tbody",null,rows.map(r=>h("tr",null,h("td",null,fmtT(r.ts)),h("td",null,h("span",{class:"badge "+(r.actor.startsWith("human:")?"b-acc":r.actor.startsWith("gate")?"b-ok":"")},r.actor)),h("td",null,r.action),h("td",{class:"mut"},r.detail)))))):h("div",{class:"card empty"},"Nothing recorded yet."))}
 
 /* ───────── orgs ───────── */
+/* ───────── traces ───────── */
+const RUN_CLS={running:"b-info",starting:"b-info",done:"b-ok",ended:"b-ok",failed:"b-bad",killed:"b-bad",budget:"b-warn",timeout:"b-warn",idle:""};
+async function vTraces(rest){
+  stopOrgPoll();
+  if(rest[0]==="org"||rest[0]==="session")return traceDetail(rest);
+  const{runs}=await api(`${base()}/traces`);
+  const f=state.traceFilter||(state.traceFilter={kind:"all",q:""});const box=h("div",null);
+  const draw=()=>{const q=f.q.trim().toLowerCase();const rows=runs.filter(r=>(f.kind==="all"||r.kind===f.kind||(f.kind==="live"&&r.live))&&(!q||(r.title+" "+(r.model||"")+" "+r.status).toLowerCase().includes(q)));
+    box.replaceChildren(rows.length?h("table",null,h("thead",null,h("tr",null,["Run","Type","Status","Model","Started","Cost",""].map(x=>h("th",null,x)))),h("tbody",null,rows.map(r=>h("tr",{class:"click",onclick:()=>location.hash=`#/traces/${r.kind}/${r.ref}`},
+      h("td",null,h("b",null,r.title),r.role&&h("div",{class:"mut"},r.role)),h("td",null,h("span",{class:"badge"},r.kind==="org"?"org agent":"session")),h("td",null,h("span",{class:"badge "+(RUN_CLS[r.status]||"")},r.status),r.live&&h("span",{class:"badge b-bad",style:"margin-left:6px"},"● live")),
+      h("td",{class:"mut"},r.model||"–"),h("td",{class:"mut"},fmtT(r.startedAt)),h("td",null,r.costUsd!=null?money(r.costUsd)+(r.costKind&&r.costKind!=="actual"?" ("+r.costKind+")":""):"–"),h("td",null,r.kind==="org"&&!r.persisted?h("span",{class:"badge",title:"Recorded before traces existed; rebuilt from the run log"},"from run log"):null)))))
+      :h("div",{class:"empty"},runs.length?"Nothing matches.":"No runs yet. Start an agent in an org, or use a hooked agent, and its trace appears here."))};
+  draw();
+  const seg=h("div",{class:"row"},[["all","All"],["org","Org agents"],["session","Sessions"],["live","Live now"]].map(([k,l])=>h("button",{class:"sm"+(f.kind===k?" pri":""),onclick:e=>{f.kind=k;[...e.target.parentNode.children].forEach(b=>b.classList.remove("pri"));e.target.classList.add("pri");draw()}},l)),
+    h("input",{placeholder:"Filter runs…",value:f.q,style:"max-width:260px",oninput:e=>{f.q=e.target.value;draw()}}));
+  orgTimer=setInterval(()=>{if(!document.hidden&&!(document.activeElement&&document.activeElement.tagName==="INPUT"))route(true)},3000);
+  return h("div",null,h("h1",null,"Traces"),h("p",{class:"sub"},"How each agent thinks and works: its task, visible messages, tool calls, policy decisions, approvals, file changes and cost, live and replayable. Only what the agent host emitted is shown; secrets are redacted."),h("div",{class:"card"},seg,box))}
+async function traceDetail(rest){
+  const path=rest.map(encodeURIComponent).join("/");const u=`${base()}/traces/${path}`;
+  const d=await api(u);const r=d.run;const host=h("div",null);
+  let viewer=null;
+  const exp=fmt=>{const st=viewer?viewer.state:{kinds:new Set(),q:"",tool:"",problems:false};const p=new URLSearchParams({format:fmt});if(st.q.trim())p.set("q",st.q.trim());if(st.tool)p.set("tool",st.tool);if(st.problems)p.set("problems","1");if(st.kinds.size&&st.kinds.size<EvkTrace.KINDS.length)p.set("kinds",[...st.kinds].join(","));return `${u}/export?${p}`};
+  const mk=(fmt,label)=>{const a=h("a",{class:"badge b-acc",style:"padding:5px 12px;font-size:13px",href:exp(fmt),download:""},label);a.addEventListener("click",()=>{a.href=exp(fmt)});return a};
+  const live=r.live;
+  const head=h("div",{class:"row",style:"margin-bottom:10px"},h("a",{href:"#/traces"},"← All traces"),h("span",{class:"sp"}));
+  const title=h("h1",null,r.title);
+  const meta=h("p",{class:"sub",id:"trace-meta"});
+  const setMeta=run=>meta.replaceChildren(h("span",{class:"badge "+(RUN_CLS[run.status]||"")},run.status)," ",run.model||"",run.model?" · ":"","started ",fmtT(run.startedAt),run.endedAt?" · ended "+fmtT(run.endedAt):"",run.costUsd!=null?` · ${money(run.costUsd)}${run.costKind&&run.costKind!=="actual"?" ("+run.costKind+")":""}`:"");
+  setMeta(r);
+  viewer=EvkTrace.mount(host,{events:d.events,summary:d.summary,notes:d.notes,live,run:r,actions:[mk("json","Export JSON"),mk("html","Export HTML")]});
+  if(live&&window.EventSource){
+    const es=new EventSource(`${u}/stream`);let closed=false;
+    es.addEventListener("snapshot",ev=>{const j=JSON.parse(ev.data);viewer.set(j.events,j.summary,j.live);setMeta(j.run)});
+    es.addEventListener("trace",ev=>{const j=JSON.parse(ev.data);viewer.add(j.events,j.summary,j.live);setMeta(j.run)});
+    es.addEventListener("end",()=>{closed=true;es.close();viewer.setLive(false)});
+    es.onerror=()=>{if(closed)es.close()};
+    traceCleanup=()=>{closed=true;es.close();viewer.destroy()};
+  }else traceCleanup=()=>viewer.destroy();
+  return h("div",null,head,title,meta,host)}
+
 const ORG_TOOLS=["Read","Grep","Glob","Skill","TodoWrite","Edit","MultiEdit","Write","NotebookEdit","Bash","BashOutput","WebFetch","WebSearch","Task"];
 const APPROVAL_LABEL={push:"git push",deploy:"deploy / release",send:"send email / messages",delete:"delete (rm, branch -D, …)",publish:"publish / post publicly",install:"install packages"};
 const TYPE_INFO={engineering:"Agents work in a git worktree of your repo (one branch per agent).",testing:"Agents work in a throwaway copy of the repo; nothing touches your tree.",marketing:"No shell at all and an empty working dir: connectors and file tools only.",custom:"A throwaway copy of the repo, with the roles you choose."};
@@ -267,7 +308,8 @@ const AGENT_CLS={running:"b-info",starting:"b-info",done:"b-ok",failed:"b-bad",k
 const orgBase=id=>`${base()}/orgs/${encodeURIComponent(id)}`;
 const orgUi={by:localStorage.getItem("evk.by")||"",note:"",confirmed:{}};
 let orgTimer=null;
-function stopOrgPoll(){if(orgTimer){clearInterval(orgTimer);orgTimer=null}}
+let traceCleanup=null;
+function stopOrgPoll(){if(orgTimer){clearInterval(orgTimer);orgTimer=null}if(traceCleanup){traceCleanup();traceCleanup=null}}
 async function orgAction(id,name,body){
   try{const r=await api(`${orgBase(id)}/actions/${name}`,{body:body||{}});trackJob(r.job);return r.job}
   catch(e){toast(e.message,"bad");throw e}
@@ -427,7 +469,7 @@ function boardCard(id,d){
 }
 function agentsCard(id,d){
   return h("div",{class:"card",id:"agents-card"},h("h2",null,"Agents"),d.agents.length?d.agents.slice().reverse().map(a=>h("details",{class:"ev",style:"border-bottom:1px solid var(--line);padding:8px 0",open:a.status==="running"||a.status==="starting"},
-    h("summary",null,h("b",null,a.id)," ",h("span",{class:"badge "+(AGENT_CLS[a.status]||"")},a.status)," ",h("span",{class:"mut"},`${a.role} · ${a.costUsd!=null?money(a.costUsd)+(a.costKind&&a.costKind!=="actual"?" ("+a.costKind+")":""):(a.liveUsd!=null?"≈"+money(a.liveUsd)+" live of cap ":"cap ")+money(a.reservedUsd)}${a.isolation?" · bwrap":""}${a.turns!=null?" · "+a.turns+" turns":""}`)),
+    h("summary",null,h("b",null,a.id)," ",h("span",{class:"badge "+(AGENT_CLS[a.status]||"")},a.status)," ",h("a",{class:"badge b-acc",href:`#/traces/org/${id}/${a.id}`,title:"See how this agent thought and acted",onclick:e=>{e.preventDefault();location.hash=`#/traces/org/${id}/${a.id}`}},"Trace")," ",h("span",{class:"mut"},`${a.role} · ${a.costUsd!=null?money(a.costUsd)+(a.costKind&&a.costKind!=="actual"?" ("+a.costKind+")":""):(a.liveUsd!=null?"≈"+money(a.liveUsd)+" live of cap ":"cap ")+money(a.reservedUsd)}${a.isolation?" · bwrap":""}${a.turns!=null?" · "+a.turns+" turns":""}`)),
     h("div",{class:"mut",style:"margin:4px 0"},"Task: "+a.task),a.sandbox.branch&&h("div",{class:"mono mut"},`${a.sandbox.mode}: branch ${a.sandbox.branch}`),
     a.error&&h("div",{class:"note bad"},a.error),a.summary&&h("pre",null,a.summary),
     a.feed.length>0&&h("div",{class:"mono mut"},a.feed.map(f=>h("div",null,(f.kind==="tool"?"⚙ ":"💬 ")+oneLine(f.text,160))))))
