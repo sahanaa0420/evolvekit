@@ -264,7 +264,7 @@ describe("traces API", () => {
     const page = await (await get("/")).text();
     expect(page).toContain("EvkTrace");
     expect(page).not.toContain("__EVOLVEKIT_TRACE_VIEW__");
-    expect(page).toContain('["traces","Traces"]');
+    expect(page).toContain('["traces","Runs"]');
     // every inline script must at least parse (a syntax error here would blank the whole dashboard)
     for (const m of page.matchAll(/<script>([\s\S]*?)<\/script>/g)) expect(() => new Function(m[1]!)).not.toThrow();
   });
