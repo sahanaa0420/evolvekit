@@ -24,7 +24,7 @@ main{flex:1;min-width:0;padding:22px 28px 90px;max-width:1280px}
 h1{font-size:21px;margin:0 0 4px}h2{font-size:15px;margin:0 0 10px}h3{font-size:13px;margin:0 0 6px}
 .sub{color:var(--mut);margin:0 0 18px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow)}
-.grid{display:grid;gap:14px}.g4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}
+.grid{display:grid;gap:14px}.g4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(380px,1fr))}.g3{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .stat .v{font-size:26px;font-weight:700}.stat .l{color:var(--mut);font-size:12px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sp{flex:1}
 button{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:6px 12px;border-radius:8px;cursor:pointer}
@@ -435,7 +435,7 @@ function liveBody(id,d){
     h("div",{class:"card stat"},h("div",{class:"v"},`${d.tally.deny||0} deny`),h("div",{class:"l"},`${d.tally.allow||0} allow · ${d.tally["needs-approval"]||0} needs approval · ${d.tally.granted||0} granted`))),
    d.summary.state!=="active"&&h("div",{class:"note "+(d.summary.state==="killed"?"bad":"warn")},d.summary.state==="killed"?"This org was killed: every tool call is denied until you resume it.":"This org is stopped: running agents finish, no new ones start."),
    h("div",{class:"grid g2",style:"margin-top:14px"},agentsCard(id,d),approvalsCard(id,pending,past,d)),
-   boardCard(id,d),feedCard(d),learningCard(id,d))
+   boardCard(id,d),vceCard(id,d),feedCard(d),learningCard(id,d))
 }
 const TASK_CLS={todo:"",running:"b-info",done:"b-ok",failed:"b-bad",blocked:"b-warn"};
 function boardPlanDialog(id,d){
@@ -449,7 +449,7 @@ function boardPlanDialog(id,d){
      try{await orgAction(id,"board-plan",{goal:goal.value.trim(),lead:lead.value||undefined,confirmCost:true,confirmedCapUsd:cap});close()}catch{}}},"Plan")])}
 function boardRunDialog(id,d){
   const m=d.board.run,ck=h("input",{type:"checkbox"});
-  modal("Run the board",h("div",null,h("div",{class:"note warn"},`This runs up to ${m.open} real ${d.org.model} agent(s), two at a time, each capped at $${m.capUsd.toFixed(4)} — at most $${m.maxUsd.toFixed(4)} in all. Each task runs as an ordinary agent with its role's permissions; a task that needs another's work starts from that task's branch.`),
+  modal("Run the board",h("div",null,h("div",{class:"note warn"},`This runs up to ${m.open} real ${d.org.model} agent(s), two at a time, each capped at $${m.capUsd.toFixed(4)} — at most $${m.maxUsd.toFixed(4)} in all${d.org.verify.critic.enabled?` (the critic is on: a task may be re-run and re-reviewed up to ${d.org.verify.critic.rounds} time(s), with a $${m.perTaskUsd.toFixed(4)} total per task)`:""}. Each task runs as an ordinary agent with its role's permissions; a task that needs another's work starts from that task's branch.`),
     h("label",{class:"ck"},ck,"I approve spending up to this amount.")),
    close=>[h("button",{onclick:close},"Cancel"),h("button",{class:"pri",id:"board-run-go",onclick:async()=>{if(!ck.checked){toast("Tick the cost confirmation first.","warn");return}
      try{await orgAction(id,"board-run",{confirmCost:true,confirmedMaxUsd:m.maxUsd});close()}catch{}}},"Run board")])}
@@ -461,12 +461,50 @@ function boardCard(id,d){
     h("button",{class:"sm pri",id:"btn-board-run",disabled:!open||busy,onclick:()=>boardRunDialog(id,d)},"Run board"),
     b.tasks.length>0&&!busy&&h("button",{class:"sm",onclick:()=>orgAction(id,"board-clear").catch(()=>{})},"Clear")),
    h("p",{class:"mut"},"A lead role proposes tasks for the org's roles; code validates them and runs them in dependency order. A task that depends on another starts from that task's branch and receives its report. Every assignment and handoff is logged."),
-   b.tasks.length?h("table",null,h("thead",null,h("tr",null,["Task","Status","Role","Title","After","Agent","Cost","Handoff"].map(x=>h("th",null,x)))),
+   b.tasks.length?h("table",null,h("thead",null,h("tr",null,["Task","Status","Role","Title","After","Agent","Cost","Handoff","Verify"].map(x=>h("th",null,x)))),
     h("tbody",null,b.tasks.map(t=>h("tr",{"data-task":t.id},h("td",{class:"mono"},t.id),h("td",null,h("span",{class:"badge "+(TASK_CLS[t.status]||"")},t.status)),h("td",null,t.role),h("td",null,t.title,t.error&&h("div",{class:"mut"},oneLine(t.error,120))),h("td",{class:"mono"},t.dependsOn.join(", ")||"–"),h("td",{class:"mono"},t.agent||"–"),
-      h("td",null,t.costUsd!=null?money(t.costUsd)+(t.costKind&&t.costKind!=="actual"?" ("+t.costKind+")":""):"–"),h("td",{class:"mono mut"},t.branch?"commits on "+t.branch.split("/").slice(-1)[0]:(t.status==="done"?"no commit":"–"))))))
+      h("td",null,t.costUsd!=null?money(t.costUsd)+(t.costKind&&t.costKind!=="actual"?" ("+t.costKind+")":""):"–"),h("td",{class:"mono mut"},t.branch?"commits on "+t.branch.split("/").slice(-1)[0]:(t.status==="done"?"no commit":"–")),h("td",null,t.review&&h("span",{class:"badge "+(t.review==="accept"?"b-ok":t.review==="revise"?"b-bad":"b-warn"),title:"independent critic, last verdict"},`${t.review} ·${t.rounds||1}`)," ",t.class&&h("span",{class:"badge "+(t.class==="success"?"b-ok":t.class==="agent_fault"?"b-bad":"b-warn"),title:"curation: whose failure was it?"},t.class.replace("_"," ")))))))
    :h("div",{class:"empty"},"The board is empty. Press “Plan with lead…”."),
    b.log.length>0&&h("details",{id:"board-log"},h("summary",{class:"mut"},`Assignments & handoffs (${b.log.length})`),
     h("div",{class:"mono",style:"font-size:12px;max-height:260px;overflow:auto"},b.log.map(e=>h("div",null,`${e.ts.slice(11,19)} ${e.kind.padEnd(8)} ${(e.task||"–").padEnd(3)} ${e.by}  ${oneLine(e.detail,200)}`)))))
+}
+
+const CLS_HELP={success:"kept as an example for similar tasks",agent_fault:"the agent's own: learning and the supervisor count it",environment:"the world was broken (missing script/module, no network): not the agent's fault",harness:"our own limits stopped it (policy denials, timeout)",flaky:"the same test passed and failed with no edit between",infeasible:"the task contradicts itself",judge_noise:"the critic disagreed with itself about an identical diff"};
+function vceBars(points,target){
+  if(!points.length)return h("span",{class:"mut"},"no points yet");
+  const max=Math.max(1,...points.map(p=>p.value)),min=Math.min(0,...points.map(p=>p.value));
+  return h("div",{class:"row",style:"gap:2px;align-items:flex-end;height:44px",id:"vce-spark"},points.map(p=>h("div",{title:`${p.task||""} ${p.agent||""}: ${p.value}`,style:`width:9px;background:var(--acc);border-radius:2px 2px 0 0;height:${Math.max(3,Math.round((p.value-min)/((max-min)||1)*42))}px`})))
+}
+function vceCard(id,d){
+  const v=d.vce,c=v.config,sv=c.supervisor;
+  const save=async(patch)=>{try{await api(`${orgBase(id)}/settings`,{body:{vce:patch}});toast("Saved","ok");route(true)}catch(e){toast(e.message,"bad")}};
+  const tog=(label,key,on,help)=>h("label",{class:"ck",title:help},h("input",{type:"checkbox",id:"vce-"+key.replace(/\./g,"-"),checked:on,onchange:e=>save({[key]:e.target.checked})}),label);
+  const props=v.proposals.slice().reverse();
+  return h("div",{class:"card",style:"margin-top:14px",id:"vce-card"},
+   h("div",{class:"row"},h("h2",{style:"margin:0"},"Verify · Curate · Evolve"),h("span",{class:"sp"}),
+     h("a",{class:"mut",href:"https://github.com/sahanaa0420/humus-gent/blob/main/docs/verify-curate-evolve.md",target:"_blank",rel:"noopener"},"how it works")),
+   h("p",{class:"mut"},"A critic that never saw the author's reasoning reviews each change before a task counts as done; failed runs are classified by whose fault they were before anything learns from them; an optional supervisor watches one metric and, when it plateaus, asks you to approve a team change. Nothing here can widen any role's permissions."),
+   h("div",{class:"grid g3"},
+    h("div",{class:"card",id:"vce-verify"},h("h3",{style:"margin-top:0"},"1 · Verify (L3 critic)"),
+      tog("Critic reviews changes","verify.critic.enabled",c.verify.critic.enabled,"Runs one tool-less review call per author run"),
+      c.verify.critic.enabled&&h("div",{class:"mut"},`${c.verify.critic.rounds} round(s) max · ≤ $${c.verify.critic.maxUsd}/review`),
+      h("div",{class:"row",style:"margin:8px 0"},[1,2,3].map(n=>h("button",{class:"sm"+(c.verify.critic.rounds===n?" pri":""),onclick:()=>save({"verify.critic.rounds":n})},n+" round"+(n>1?"s":"")))),
+      h("div",{class:"mut",id:"vce-review-totals"},`${v.reviewTotals.n} review(s): ${v.reviewTotals.accept} accept · ${v.reviewTotals.revise} revise · ${v.reviewTotals.error} error · ${money(v.reviewTotals.usd)}`),
+      v.reviews.length>0&&h("details",{id:"vce-reviews"},h("summary",{class:"mut"},"Reviews"),h("div",{style:"max-height:240px;overflow:auto"},v.reviews.map(r=>h("div",{style:"border-top:1px solid var(--line);padding:4px 0"},h("span",{class:"badge "+(r.verdict==="accept"?"b-ok":r.verdict==="revise"?"b-bad":"b-warn")},r.verdict)," ",h("a",{href:`#/traces/org/${id}/${r.agent}`,class:"mono"},r.agent)," ",h("span",{class:"mut"},`${r.task} · round ${r.round} · ${money(r.costUsd)}`),r.issues.map(i=>h("div",{class:"mut"},`[${i.severity}] ${oneLine(i.text,160)}`)),r.error&&h("div",{class:"mut"},r.error)))))),
+    h("div",{class:"card",id:"vce-curate"},h("h3",{style:"margin-top:0"},"2 · Curate"),
+      tog("Classify failures, retrieve similar successes","curation.enabled",c.curation.enabled,"Deterministic rules: no model call"),
+      h("div",{class:"row",style:"margin:8px 0;gap:6px"},Object.keys(v.byClass).length?Object.entries(v.byClass).map(([k,n])=>h("span",{class:"badge "+(k==="success"?"b-ok":k==="agent_fault"?"b-bad":"b-warn"),title:CLS_HELP[k]||""},`${k.replace("_"," ")} ${n}`)):h("span",{class:"mut"},"nothing curated yet")),
+      v.curation.length>0&&h("details",{id:"vce-curation"},h("summary",{class:"mut"},"Curated runs"),h("div",{style:"max-height:240px;overflow:auto"},v.curation.map(r=>h("div",{style:"border-top:1px solid var(--line);padding:4px 0"},h("span",{class:"badge "+(r.class==="success"?"b-ok":r.class==="agent_fault"?"b-bad":"b-warn")},r.class.replace("_"," "))," ",h("a",{href:`#/traces/org/${id}/${r.agent}`,class:"mono"},r.agent)," ",h("span",{class:"mut"},`${r.confidence} · ${r.actionable?"the agent's own":"not the agent's fault"}`),r.evidence.slice(0,3).map(e=>h("div",{class:"mut"},oneLine(e,170)))))))),
+    h("div",{class:"card",id:"vce-evolve"},h("h3",{style:"margin-top:0"},"3 · Evolve (supervisor)"),
+      tog("Watch a metric, propose team changes","supervisor.enabled",sv.enabled,"Proposals go through the approval queue; nothing applies without a human"),
+      sv.enabled&&!sv.metric&&h("div",{class:"note warn"},"Pick a metric: evolve org config "+id+" supervisor.metric.name=… supervisor.metric.source=task_pass_rate"),
+      sv.enabled&&sv.metric&&h("div",null,h("div",{class:"mut"},`${sv.metric.name} (${sv.metric.source}, ${sv.metric.direction==="up"?"higher":"lower"} is better) · window ${sv.window}`),vceBars(v.metrics,sv.metric.target),
+        v.plateau&&h("div",{id:"vce-plateau",class:"note "+(v.plateau.plateau?"warn":"")},(v.plateau.plateau?"Plateau: ":"")+v.plateau.reason),
+        h("div",{class:"row",style:"margin-top:6px"},h("button",{class:"sm",id:"btn-supervise",onclick:()=>orgAction(id,"supervise").catch(()=>{})},"Run a supervisor pass"))),
+      props.length>0&&h("div",{id:"vce-proposals",style:"margin-top:8px"},h("b",null,"Proposals"),props.map(p=>h("div",{style:"border-top:1px solid var(--line);padding:4px 0"},h("span",{class:"badge "+(p.status==="applied"?"b-ok":p.status==="pending"?"b-warn":p.status==="rejected"?"b-bad":"")},p.status)," ",h("span",{class:"mono"},p.id)," ",oneLine(p.description,200),p.status==="pending"&&h("div",{class:"mut"},"Decide it in the Approval queue above (it changes roles only, never permissions)."),p.diagnosis.slice(0,3).map(x=>h("div",{class:"mut"},oneLine(x,170)))))))),
+   v.evolution.length>0&&h("details",{id:"vce-evolution",style:"margin-top:10px"},h("summary",{class:"mut"},`Evolution history (${v.evolution.length})`),
+     h("div",{class:"mono",style:"font-size:12px;max-height:220px;overflow:auto"},v.evolution.map(e=>h("div",null,`${e.ts.slice(11,19)} ${e.kind.padEnd(9)} ${oneLine(e.detail,220)}`)))),
+   v.learningDoc&&h("details",{id:"vce-doc"},h("summary",{class:"mut"},"Learning doc (.agentlearn/orgs/"+id+"/learning.md)"),h("pre",{style:"max-height:240px;overflow:auto"},v.learningDoc)))
 }
 function agentsCard(id,d){
   return h("div",{class:"card",id:"agents-card"},h("h2",null,"Agents"),d.agents.length?d.agents.slice().reverse().map(a=>h("details",{class:"ev",style:"border-bottom:1px solid var(--line);padding:8px 0",open:a.status==="running"||a.status==="starting"},

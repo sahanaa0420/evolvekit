@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { initAgentLearn } from "@evolvekit/store";
-import { guardDecision, listApprovals, loadOrg, paths } from "@evolvekit/org";
+import { guardDecision, listApprovals, loadOrg, paths, recordCuration, recordMetric } from "@evolvekit/org";
 import { startUi, type RunningUi } from "./index.js";
 
 const REAL_CLI = fileURLToPath(new URL("../../cli/dist/bin.js", import.meta.url));
@@ -365,5 +365,115 @@ describe("org actions", () => {
     const ok = await act({ agent: "backend-engineer-1" });
     expect(ok.status).toBeLessThan(300);
     expect((await j(ok)).job.command).toMatch(/collect/);
+  });
+});
+
+describe("Verify · Curate · Evolve in the dashboard (ADR-0015)", () => {
+  const act = (name: string, body: Record<string, unknown> = {}) => post(api(`orgs/acme/actions/${name}`), body);
+  const detail = async () => {
+    const d = await j(await get(api("orgs/acme")));
+    return d.detail ?? d;
+  };
+  beforeEach(async () => {
+    await create({
+      id: "acme",
+      templates: ["backend-engineer", "code-reviewer"],
+      budget: { orgUsd: 1, agentUsd: 0.2 },
+    });
+  });
+
+  it("the detail carries the vce view, everything off by default", async () => {
+    const d = await detail();
+    expect(d.vce.config.verify.critic.enabled).toBe(false);
+    expect(d.vce.config.curation.enabled).toBe(false);
+    expect(d.vce.config.supervisor.enabled).toBe(false);
+    expect(d.vce).toMatchObject({ reviews: [], curation: [], metrics: [], proposals: [], evolution: [] });
+  });
+
+  it("settings toggle the three features, validated; nothing else can be set through it", async () => {
+    const ok = await post(api("orgs/acme/settings"), {
+      vce: { "verify.critic.enabled": true, "verify.critic.rounds": 3, "curation.enabled": true },
+    });
+    expect(ok.status).toBe(200);
+    const o = loadOrg(root, "acme");
+    expect(o.verify.critic).toMatchObject({ enabled: true, rounds: 3 });
+    expect(o.curation.enabled).toBe(true);
+    expect((await post(api("orgs/acme/settings"), { vce: { "verify.critic.rounds": 9 } })).status).toBe(400);
+    expect((await post(api("orgs/acme/settings"), { vce: { "budget.orgUsd": 99 } })).status).toBe(400);
+    expect((await post(api("orgs/acme/settings"), { vce: { roles: [] } })).status).toBe(400);
+    expect(loadOrg(root, "acme").budget.orgUsd).toBe(1);
+  });
+
+  it("the cost bound shown for a board run includes revisions and reviews when the critic is on", async () => {
+    execFileSync(
+      process.execPath,
+      [
+        REAL_CLI,
+        "org",
+        "board",
+        "acme",
+        "add",
+        JSON.stringify({ tasks: [{ title: "a", role: "backend-engineer", instructions: "do" }] }),
+      ],
+      { cwd: root },
+    );
+    expect((await detail()).board.run).toMatchObject({ open: 1, maxUsd: 0.2, perTaskUsd: 0.2 });
+    await post(api("orgs/acme/settings"), { vce: { "verify.critic.enabled": true, "verify.critic.rounds": 2 } });
+    // (0.2 author + 0.03 review) × 2 rounds
+    expect((await detail()).board.run).toMatchObject({ open: 1, maxUsd: 0.46, perTaskUsd: 0.46 });
+    const r = await act("board-run", { confirmCost: true, confirmedMaxUsd: 0.2 });
+    expect(r.status).toBe(428);
+    expect((await j(r)).error).toMatch(/critic is on|critic review/);
+  });
+
+  it("curated runs and supervisor state are visible; a team change is decided in the approval queue and applied by the CLI", async () => {
+    await post(api("orgs/acme/settings"), {
+      vce: {
+        "supervisor.enabled": true,
+        "supervisor.metric.name": "pass",
+        "supervisor.metric.source": "recorded",
+        "supervisor.window": 3,
+      },
+    });
+    recordCuration(root, "acme", {
+      agent: "backend-engineer-9",
+      role: "backend-engineer",
+      class: "environment",
+      confidence: "high",
+      evidence: ["the project has no such npm script"],
+      actionable: false,
+    });
+    for (let i = 0; i < 6; i++)
+      recordMetric(root, "acme", { metric: "pass", value: 0.5, task: `t${i}`, agent: `x${i}`, source: "recorded" });
+    let d = await detail();
+    expect(d.vce.byClass).toEqual({ environment: 1 });
+    expect(d.vce.plateau.plateau).toBe(true);
+    expect(d.vce.metrics).toHaveLength(6);
+
+    const run = await act("supervise");
+    expect(run.status).toBe(202);
+    const job = await ui.jobs.wait((await j(run)).job.id);
+    expect(job?.status, job?.output).toBe("done");
+    d = await detail();
+    expect(d.vce.proposals).toHaveLength(1);
+    expect(d.vce.proposals[0]).toMatchObject({ status: "pending" });
+    const apr = d.approvals.find((a: any) => a.approvalClass === "team-change");
+    expect(apr).toMatchObject({ status: "pending", agent: "supervisor" });
+    const before = JSON.stringify(loadOrg(root, "acme").roles.map((r) => r.policy));
+
+    // a bot-like name is refused; a human decision applies it
+    const bad = await act("approve", { approval: apr.id, by: "auto", confirm: true });
+    expect(bad.status).toBe(422);
+    const ok = await act("approve", { approval: apr.id, by: "Sahana PS (UI test)", confirm: true });
+    expect(ok.status).toBe(202);
+    const job2 = await ui.jobs.wait((await j(ok)).job.id);
+    expect(job2?.status, job2?.output).toBe("done");
+    d = await detail();
+    expect(d.vce.proposals[0].status).toBe("applied");
+    expect(d.vce.evolution.map((e: any) => e.kind).reverse()).toEqual(["plateau", "proposed", "applied"]);
+    expect(d.vce.evolution[0].by).toBe("Sahana PS (UI test)");
+    expect(d.vce.learningDoc).toMatch(/Learning doc: acme/);
+    expect(JSON.stringify(loadOrg(root, "acme").roles.map((r) => r.policy))).toBe(before);
+    expect(loadOrg(root, "acme").roles.some((r) => (r.description ?? "").includes("[mandate:"))).toBe(true);
   });
 });

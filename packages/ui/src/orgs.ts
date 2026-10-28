@@ -27,6 +27,15 @@ import {
   updateOrg,
   upsertRole,
   validateOrg,
+  configureOrg,
+  describeChange,
+  detectPlateau,
+  listProposals,
+  pointsSinceChange,
+  readCuration,
+  readEvolution,
+  readMetrics,
+  readReviews,
   type OrgPatch,
 } from "@evolvekit/org";
 import {
@@ -131,13 +140,24 @@ export function startCap(root: string, id: string, requested?: number): number {
 }
 
 /** Upper bound of what a board run can reserve: every open task at the per-agent cap, limited by the org's room. */
-export function boardRunMax(root: string, id: string): { open: number; capUsd: number; maxUsd: number } {
+export function boardRunMax(
+  root: string,
+  id: string,
+): { open: number; capUsd: number; maxUsd: number; perTaskUsd: number } {
   const open = loadBoard(root, id).tasks.filter((t) => t.status === "todo").length;
   const org = loadOrg(root, id);
   const capUsd = startCap(root, id);
   const sp = spendOf(root, id);
   const room = Math.max(0, org.budget.orgUsd - sp.actualUsd - sp.reservedUsd);
-  return { open, capUsd, maxUsd: Math.round(Math.min(open * org.budget.agentUsd, room) * 1e4) / 1e4 };
+  // With the critic on, a task can run the author `rounds` times and pay for `rounds` reviews: say so in the cost bound.
+  const c = org.verify.critic;
+  const perTask = c.enabled ? (org.budget.agentUsd + c.maxUsd) * c.rounds : org.budget.agentUsd;
+  return {
+    open,
+    capUsd,
+    perTaskUsd: Math.round(perTask * 1e4) / 1e4,
+    maxUsd: Math.round(Math.min(open * perTask, room) * 1e4) / 1e4,
+  };
 }
 
 /** Everything the live org view needs, in one poll. */
@@ -152,6 +172,56 @@ function isolationFor(org: ReturnType<typeof loadOrg>) {
   } catch (e) {
     return { requested: org.sandbox.isolation, selected: "none" as const, error: (e as Error).message };
   }
+}
+
+/** Verify · Curate · Evolve (ADR-0015): what the critic, curation and supervisor did, for the dashboard. */
+export function vceView(root: string, id: string) {
+  const org = loadOrg(root, id);
+  const reviews = readReviews(root, id);
+  const curation = readCuration(root, id);
+  const metrics = readMetrics(root, id);
+  const sv = org.supervisor;
+  const since = pointsSinceChange(root, org);
+  const plateau = sv.metric
+    ? detectPlateau(
+        since.map((p) => p.value),
+        {
+          window: sv.window,
+          epsilon: sv.epsilon,
+          direction: sv.metric.direction,
+          rate:
+            sv.metric.source !== "cost_per_task" && sv.metric.source !== "command" && sv.metric.source !== "recorded",
+          ...(sv.metric.target !== undefined ? { target: sv.metric.target } : {}),
+        },
+      )
+    : undefined;
+  const byClass: Record<string, number> = {};
+  for (const c of curation) byClass[c.class] = (byClass[c.class] ?? 0) + 1;
+  const doc = join(paths(root, id).dir, "learning.md");
+  const approvals = listApprovals(root, id);
+  return {
+    config: { verify: org.verify, curation: org.curation, supervisor: org.supervisor },
+    reviews: reviews.slice(-40).reverse(),
+    reviewTotals: {
+      n: reviews.length,
+      accept: reviews.filter((r) => r.verdict === "accept").length,
+      revise: reviews.filter((r) => r.verdict === "revise").length,
+      error: reviews.filter((r) => r.verdict === "error").length,
+      usd: Math.round(reviews.reduce((a, r) => a + r.costUsd, 0) * 1e6) / 1e6,
+    },
+    curation: curation.slice(-40).reverse(),
+    byClass,
+    metrics: metrics.slice(-60),
+    plateau: plateau ?? null,
+    pointsSinceChange: since.length,
+    proposals: listProposals(root, id).map((p) => ({
+      ...p,
+      description: describeChange(p.change),
+      status: p.appliedAt ? "applied" : (approvals.find((a) => a.id === p.id)?.status ?? "unknown"),
+    })),
+    evolution: readEvolution(root, id).slice(-40).reverse(),
+    learningDoc: existsSync(doc) ? readFileSync(doc, "utf8").slice(-6000) : "",
+  };
 }
 
 export function orgDetail(root: string, id: string, auditLimit = 80) {
@@ -194,6 +264,7 @@ export function orgDetail(root: string, id: string, auditLimit = 80) {
     startCapUsd: startCap(root, id),
     learning: orgLearning(root, id),
     board: { ...loadBoard(root, id), log: readBoardLog(root, id).slice(-60), run: boardRunMax(root, id) },
+    vce: vceView(root, id),
   };
 }
 
@@ -300,6 +371,13 @@ export function updateOrgFromBody(root: string, id: string, b: Body) {
       if (!Number.isInteger(n) || n < 0 || n > 900) throw new ActionError("Approval wait must be 0–900 seconds.");
       patch.approvals = { waitSeconds: n };
     }
+    if (b["vce"] !== undefined) {
+      // Dotted keys under verify / curation / supervisor only; configureOrg refuses anything else and validates.
+      const v = obj(b["vce"], "vce");
+      const sets = Object.entries(v).map(([k, val]) => `${k}=${JSON.stringify(val)}`);
+      configureOrg(root, id, sets);
+      logUi(root, { action: "org.vce", org: id, keys: Object.keys(v) });
+    }
     const org = updateOrg(root, id, patch);
     logUi(root, { action: "org.update", org: id, fields: Object.keys(patch) });
     return { org: org.id, detail: orgDetail(root, id) };
@@ -390,11 +468,23 @@ export function planOrgAction(root: string, id: string, name: string, b: Body): 
         if (!(m.capUsd > 0)) throw new ActionError("The org budget is exhausted.", 409);
         if (b["confirmCost"] !== true || Number(b["confirmedMaxUsd"]) !== m.maxUsd)
           throw new ActionError(
-            `This runs up to ${m.open} real ${org.model} agent(s), each capped at $${m.capUsd.toFixed(4)}, at most $${m.maxUsd.toFixed(4)} in all. Confirm to proceed.`,
+            `This runs up to ${m.open} real ${org.model} agent(s), each capped at $${m.capUsd.toFixed(4)}${org.verify.critic.enabled ? `, plus up to ${org.verify.critic.rounds} critic review round(s) per task (each author re-run and review is counted in a $${m.perTaskUsd.toFixed(4)} per-task total)` : ""}, at most $${m.maxUsd.toFixed(4)} in all. Confirm to proceed.`,
             428,
           );
-        return { args: ["org", "board", id, "run", "--max-budget-usd", String(m.capUsd)] };
+        return {
+          args: [
+            "org",
+            "board",
+            id,
+            "run",
+            "--max-budget-usd",
+            String(m.capUsd),
+            ...(org.verify.critic.enabled ? ["--task-budget", String(m.perTaskUsd)] : []),
+          ],
+        };
       }
+      case "supervise":
+        return { args: ["org", "supervise", id] };
       case "board-clear":
         return { args: ["org", "board", id, "clear"] };
       case "stop":
