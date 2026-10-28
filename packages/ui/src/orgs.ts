@@ -1,5 +1,6 @@
+import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { AGENTLEARN_DIR } from "@evolvekit/protocol";
 import {
   DEFAULT_TEMPLATES,
@@ -28,6 +29,7 @@ import {
   upsertRole,
   validateOrg,
   configureOrg,
+  listOrgBranches,
   describeChange,
   detectPlateau,
   listProposals,
@@ -45,11 +47,15 @@ import {
   SANDBOX_MODES,
   ISOLATION_MODES,
   SLUG_RE,
+  DEFAULT_ORG_USD,
+  DEFAULT_AGENT_USD,
+  DEFAULT_MAX_TURNS,
   archetypePolicy,
   lintPolicy,
   type OrgType,
 } from "@evolvekit/policy";
 import { ActionError } from "./actions.js";
+import type { ProjectInfo } from "./projects.js";
 
 type Body = Record<string, unknown>;
 const s = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
@@ -93,6 +99,8 @@ export function templatesView() {
     isolation: isolationReport(),
     approvalClasses: APPROVAL_CLASSES,
     docker: dockerStatus(),
+    starters: STARTER_TEAMS,
+    budgetDefaults: { orgUsd: DEFAULT_ORG_USD, agentUsd: DEFAULT_AGENT_USD, maxTurns: DEFAULT_MAX_TURNS },
   };
 }
 
@@ -160,6 +168,218 @@ export function boardRunMax(
   };
 }
 
+/** Plain-language starter teams for the first-run flow. Each is built only from existing role templates. */
+export const STARTER_TEAMS = [
+  {
+    id: "solo",
+    title: "One AI developer",
+    blurb:
+      "Makes the change you ask for in its own copy of your project. Anything risky (deleting, pushing) waits for your OK.",
+    type: "engineering",
+    templates: ["backend-engineer"],
+    role: "backend-engineer",
+    changesFiles: true,
+  },
+  {
+    id: "pair",
+    title: "Developer + reviewer",
+    blurb:
+      "One AI writes the change, a second one only reads it and says what is wrong. More thorough, a bit more expensive.",
+    type: "engineering",
+    templates: ["backend-engineer", "code-reviewer"],
+    role: "backend-engineer",
+    changesFiles: true,
+  },
+  {
+    id: "explorer",
+    title: "Explorer (read-only)",
+    blurb: "Reads your project and explains it. Cannot change any file, so it is the safest first try.",
+    type: "engineering",
+    templates: ["repo-intelligence"],
+    role: "repo-intelligence",
+    changesFiles: false,
+  },
+  {
+    id: "docs",
+    title: "Documentation writer",
+    blurb: "Updates README and docs to match your code. Works on its own copy, so nothing changes until you take it.",
+    type: "engineering",
+    templates: ["documentation-engineer"],
+    role: "documentation-engineer",
+    changesFiles: true,
+  },
+] as const;
+
+/** Is `claude` (the agent CLI) reachable? A missing CLI is the most common first-run failure. */
+export function onPath(bin: string, pathEnv = process.env["PATH"] ?? ""): boolean {
+  return pathEnv.split(delimiter).some((d) => d && existsSync(join(d, bin)));
+}
+
+/** What the first-run flow needs to know about this project, in one call. */
+export function startInfo(root: string) {
+  const git = (args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8", timeout: 10_000 });
+  const isGit = git(["rev-parse", "--show-toplevel"]).status === 0;
+  const hasCommit = isGit && git(["rev-parse", "--verify", "-q", "HEAD"]).status === 0;
+  const topLevel = isGit ? git(["rev-parse", "--show-toplevel"]).stdout.trim() : "";
+  const iso = isolationReport();
+  const orgs = listOrgs(root).map((o) => ({
+    id: o.id,
+    name: o.name,
+    state: o.state,
+    roles: o.roles,
+    pendingApprovals: o.pendingApprovals,
+  }));
+  return {
+    git: { isGit, hasCommit, atTop: isGit && topLevel === root },
+    agentCli: { claude: onPath("claude"), codex: onPath("codex") },
+    isolation: { available: iso.warning ? false : true, ...(iso.warning ? { warning: iso.warning } : {}) },
+    orgs,
+    defaults: { orgUsd: DEFAULT_ORG_USD, agentUsd: DEFAULT_AGENT_USD, maxTurns: DEFAULT_MAX_TURNS },
+    starters: STARTER_TEAMS,
+  };
+}
+
+/** Creates the org for the first-run flow from a starter team. Never starts an agent and never spends. */
+export function quickCreate(root: string, b: Body) {
+  try {
+    const team = STARTER_TEAMS.find((t) => t.id === s(b["team"]));
+    if (!team) throw new ActionError("Pick one of the starter teams.");
+    const task = (s(b["task"]) ?? "").trim();
+    if (!task) throw new ActionError("Describe what you want the team to do.");
+    if (task.length > 2000)
+      throw new ActionError("Keep the task under 2000 characters; you can add detail when it runs.");
+    const info = startInfo(root);
+    // A folder that is not a git repository (with a commit) cannot give agents a branch: use a plain copy instead.
+    const mode = info.git.atTop && info.git.hasCommit ? "auto" : "copy";
+    const existing = new Set(listOrgs(root).map((o) => o.id));
+    let id = `first-${team.id}`;
+    for (let n = 2; existing.has(id); n++) id = `first-${team.id}-${n}`;
+    const org = createOrg(root, {
+      id,
+      name: `${team.title} (first run)`,
+      goal: task.slice(0, 2000),
+      type: team.type as OrgType,
+      templates: [...team.templates],
+      sandbox: { mode: mode as never, isolation: "auto" as never },
+    });
+    logUi(root, { action: "org.quickstart", org: org.id, team: team.id, sandbox: mode });
+    return {
+      org: org.id,
+      role: team.role,
+      sandbox: mode,
+      startCapUsd: startCap(root, org.id),
+      detail: orgDetail(root, org.id),
+    };
+  } catch (e) {
+    return asActionError(e);
+  }
+}
+
+/** Everything waiting for a human across every project the UI knows, with the agent that is waiting. */
+export function inbox(projects: ProjectInfo[]) {
+  const pending: unknown[] = [];
+  const recent: unknown[] = [];
+  for (const p of projects) {
+    if (!p.initialized) continue;
+    let orgs: ReturnType<typeof listOrgs>;
+    try {
+      orgs = listOrgs(p.root);
+    } catch {
+      continue;
+    }
+    for (const o of orgs) {
+      let org: ReturnType<typeof loadOrg>;
+      try {
+        org = loadOrg(p.root, o.id);
+      } catch {
+        continue;
+      }
+      const agents = listAgents(p.root, o.id);
+      for (const a of listApprovals(p.root, o.id)) {
+        const ag = agents.find((x) => x.id === a.agent);
+        const live = ag && (ag.status === "running" || ag.status === "starting");
+        const item = {
+          ...a,
+          project: { id: p.id, name: p.name },
+          org: { id: o.id, name: org.name },
+          agentStatus: ag?.status ?? "unknown",
+          agentTask: (ag?.task ?? "").slice(0, 200),
+          holdingSeconds:
+            a.status === "pending" && live
+              ? Math.max(
+                  0,
+                  Math.round((Date.parse(a.createdAt) + org.approvals.waitSeconds * 1000 - Date.now()) / 1000),
+                )
+              : 0,
+          canResume: a.status === "approved" && ag ? resumeInfo(p.root, o.id, a.agent).canResume : false,
+        };
+        if (a.status === "pending") pending.push(item);
+        else recent.push(item);
+      }
+    }
+  }
+  const byTime = (k: "createdAt" | "resolvedAt") => (a: unknown, b: unknown) =>
+    String((b as Record<string, unknown>)[k] ?? "").localeCompare(String((a as Record<string, unknown>)[k] ?? ""));
+  return { pending: pending.sort(byTime("createdAt")), recent: recent.sort(byTime("resolvedAt")).slice(0, 15) };
+}
+
+/**
+ * What switching on Verify · Curate · Evolve would add to a run, BEFORE anything runs. `maxUsd` figures are hard caps
+ * the code enforces; `typical` is what the matched-budget experiment measured on small tasks (docs/verify-curate-evolve.md).
+ */
+export function vcePreview(root: string, id: string) {
+  const org = loadOrg(root, id);
+  const open = loadBoard(root, id).tasks.filter((t) => t.status === "todo").length;
+  const sp = spendOf(root, id);
+  const room = Math.max(0, org.budget.orgUsd - sp.actualUsd - sp.reservedUsd);
+  const c = org.verify.critic;
+  const perTaskOff = org.budget.agentUsd;
+  const perTaskOn = (org.budget.agentUsd + c.maxUsd) * c.rounds;
+  const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
+  const forOne = (taskCount: number) => ({
+    off: r4(Math.min(taskCount * perTaskOff, room)),
+    on: r4(Math.min(taskCount * perTaskOn, room)),
+  });
+  return {
+    enabled: c.enabled && org.curation.enabled && org.supervisor.enabled,
+    layers: { verify: c.enabled, curate: org.curation.enabled, evolve: org.supervisor.enabled },
+    openTasks: open,
+    rounds: c.rounds,
+    reviewMaxUsd: c.maxUsd,
+    perTaskMaxUsd: { off: r4(perTaskOff), on: r4(perTaskOn) },
+    orgRoomUsd: r4(room),
+    boardMaxUsd: forOne(open),
+    oneTaskMaxUsd: forOne(1),
+    typical: {
+      extraPercent: 43,
+      extraPerTaskUsd: 0.0244,
+      basis:
+        "Measured: 7 sequences of 12 small haiku tasks, +$0.0244 per task (+43%). Same success rate as without it on those tasks.",
+    },
+    free: ["Curate (sorting failures by cause) and the Evolve watcher run on your machine and make no model calls."],
+  };
+}
+
+/** One switch for all three layers. Only ever touches verify / curation / supervisor, and a proposal still needs a human. */
+export function vceSwitch(root: string, id: string, on: boolean) {
+  try {
+    const org = loadOrg(root, id);
+    const sets = [
+      `verify.critic.enabled=${on}`,
+      `curation.enabled=${on}`,
+      `supervisor.enabled=${on}`,
+      ...(on && !org.supervisor.metric
+        ? [`supervisor.metric=${JSON.stringify({ name: "Tasks done", source: "task_pass_rate", direction: "up" })}`]
+        : []),
+    ];
+    configureOrg(root, id, sets);
+    logUi(root, { action: "org.vce-switch", org: id, on });
+    return { org: id, detail: orgDetail(root, id), preview: vcePreview(root, id) };
+  } catch (e) {
+    return asActionError(e);
+  }
+}
+
 /** Everything the live org view needs, in one poll. */
 /** What agents of this org would actually get on this machine, and the plain-words warning when that is less than asked. */
 function isolationFor(org: ReturnType<typeof loadOrg>) {
@@ -214,11 +434,22 @@ export function vceView(root: string, id: string) {
     metrics: metrics.slice(-60),
     plateau: plateau ?? null,
     pointsSinceChange: since.length,
-    proposals: listProposals(root, id).map((p) => ({
-      ...p,
-      description: describeChange(p.change),
-      status: p.appliedAt ? "applied" : (approvals.find((a) => a.id === p.id)?.status ?? "unknown"),
-    })),
+    proposals: listProposals(root, id).map((p) => {
+      const status = p.appliedAt ? "applied" : (approvals.find((a) => a.id === p.id)?.status ?? "unknown");
+      // The score when the supervisor made this proposal (the last point at or before it).
+      const before = metrics.filter((m) => m.ts <= p.createdAt).at(-1)?.value;
+      const now = since.at(-1)?.value;
+      // A proposal still waiting for a decision after the target has been reached is probably out of date.
+      const reached = plateau !== undefined && !plateau.plateau && /reached/.test(plateau.reason);
+      return {
+        ...p,
+        description: describeChange(p.change),
+        status,
+        ...(before !== undefined ? { scoreWhenProposed: before } : {}),
+        ...(now !== undefined ? { scoreNow: now } : {}),
+        outdated: status === "pending" && reached,
+      };
+    }),
     evolution: readEvolution(root, id).slice(-40).reverse(),
     learningDoc: existsSync(doc) ? readFileSync(doc, "utf8").slice(-6000) : "",
   };
@@ -265,6 +496,12 @@ export function orgDetail(root: string, id: string, auditLimit = 80) {
     learning: orgLearning(root, id),
     board: { ...loadBoard(root, id), log: readBoardLog(root, id).slice(-60), run: boardRunMax(root, id) },
     vce: vceView(root, id),
+    branches: ((bs) => ({
+      total: bs.length,
+      merged: bs.filter((b) => b.merged && !b.checkedOut).length,
+      unmerged: bs.filter((b) => !b.merged).length,
+      list: bs,
+    }))(listOrgBranches(root, org)),
   };
 }
 
@@ -542,8 +779,18 @@ export function planOrgAction(root: string, id: string, name: string, b: Body): 
         if (role && !org.roles.some((r) => r.id === role)) throw new ActionError("Unknown role.");
         return { args: ["org", "learn", id, ...(role ? ["--role", role] : [])] };
       }
-      case "clean":
-        return { args: ["org", "clean", id] };
+      case "clean": {
+        const branches = b["branches"] === true;
+        const unmerged = b["includeUnmerged"] === true;
+        if (unmerged && b["confirm"] !== true)
+          throw new ActionError(
+            "Deleting branches that were never merged throws that agent work away for good. Tick the confirmation to go ahead.",
+            428,
+          );
+        return {
+          args: ["org", "clean", id, ...(branches ? ["--branches"] : []), ...(unmerged ? ["--include-unmerged"] : [])],
+        };
+      }
       default:
         throw new ActionError(`Unknown org action "${name}".`, 404);
     }

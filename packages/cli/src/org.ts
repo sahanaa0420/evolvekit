@@ -28,6 +28,8 @@ import {
   loadOrg,
   readAudit,
   removeSandbox,
+  listOrgBranches,
+  cleanOrgBranches,
   resolveApproval,
   resumeOrg,
   spendOf,
@@ -90,7 +92,7 @@ const USAGE = `Usage: evolve org <command>
   approve|reject <id> <approval> --by NAME [--note TEXT] [--resume]   --resume also relaunches the agent if it already ended
   resume-run <id> <agent> [--note TEXT] [--wait]   relaunch an ended agent in its sandbox with its context and your decisions
   learn <id> [--role R]                    reflect and forge from this org's sessions only
-  clean <id> [--agent A]                   remove sandboxes (branches are kept) | delete <id> removes the org
+  clean <id> [--agent A] [--branches [--include-unmerged]] [--dry-run]   remove sandboxes; --branches also deletes merged leftover branches (unmerged only with --include-unmerged) | delete <id> removes the org
   collect <id> --agent A                   bring an isolated agent's git branch home (a fetch; review before merging)
   board <id> [show]                        the task board: tasks, owners, status, handoffs
   board <id> plan "GOAL" [--lead ROLE]     the lead role proposes tasks (validated, then applied)
@@ -628,11 +630,27 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
       const id = need(0, "org id");
       const org = loadOrg(root, id);
       const only = str(values["agent"]);
+      const busy = listAgents(root, id).filter((a) => a.status === "running" || a.status === "starting");
       const targets = listAgents(root, id).filter(
         (a) => (!only || a.id === only) && a.status !== "running" && a.status !== "starting",
       );
       for (const a of targets) removeSandbox(root, org, a.id);
-      out(`Removed ${targets.length} sandbox(es). Branches evolvekit/org/${id}/* are kept for review.`);
+      if (!values["branches"]) {
+        const left = listOrgBranches(root, org);
+        out(
+          `Removed ${targets.length} sandbox(es). ${left.length ? `${left.length} branch(es) evolvekit/org/${id}/* are kept for review; add --branches to delete the merged ones (and --include-unmerged for the rest).` : "No leftover branches."}`,
+        );
+        return 0;
+      }
+      const r = cleanOrgBranches(root, org, {
+        includeUnmerged: values["include-unmerged"] === true,
+        busyAgents: busy.map((a) => a.id),
+        dryRun: values["dry-run"] === true,
+      });
+      out(
+        `Removed ${targets.length} sandbox(es). ${values["dry-run"] ? "Would delete" : "Deleted"} ${r.deleted.length} branch(es)${r.deleted.length ? ": " + r.deleted.join(", ") : ""}.`,
+      );
+      for (const k of r.kept) out(`  kept ${k.name}: ${k.reason}`);
       return 0;
     }
     case "delete": {

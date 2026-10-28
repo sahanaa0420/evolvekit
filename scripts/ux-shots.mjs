@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* global process, console, document */
+/* global process, console, URL */
 /**
  * Walk every screen of the dashboard like a brand-new user and save screenshots (Playwright, real Chromium, real
  * server; needs `pnpm build`). Used for the before/after UX evidence.

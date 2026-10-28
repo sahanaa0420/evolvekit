@@ -64,11 +64,16 @@ export const Scope = z
   .default({});
 export type Scope = z.infer<typeof Scope>;
 
+/** First-run defaults are deliberately small: raise them in Settings once you have seen what a run costs. */
+export const DEFAULT_ORG_USD = 1;
+export const DEFAULT_AGENT_USD = 0.25;
+export const DEFAULT_MAX_TURNS = 15;
+
 export const Budget = z
   .object({
-    orgUsd: z.number().positive().max(10_000).default(5),
-    agentUsd: z.number().positive().max(1_000).default(1),
-    maxTurns: z.number().int().positive().max(500).default(20),
+    orgUsd: z.number().positive().max(10_000).default(DEFAULT_ORG_USD),
+    agentUsd: z.number().positive().max(1_000).default(DEFAULT_AGENT_USD),
+    maxTurns: z.number().int().positive().max(500).default(DEFAULT_MAX_TURNS),
   })
   .default({});
 export type Budget = z.infer<typeof Budget>;

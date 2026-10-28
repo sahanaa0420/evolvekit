@@ -197,6 +197,8 @@ export async function main(argv: string[], io: IO): Promise<number> {
       "dry-run": { type: "boolean" },
       "include-candidates": { type: "boolean" },
       verify: { type: "boolean" },
+      branches: { type: "boolean" },
+      "include-unmerged": { type: "boolean" },
       port: { type: "string" },
       project: { type: "string", multiple: true },
       org: { type: "string" },

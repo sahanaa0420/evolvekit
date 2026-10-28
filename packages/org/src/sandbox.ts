@@ -196,3 +196,74 @@ export function collectBranch(root: string, org: Org, agentId: string): { branch
   if (f.status !== 0) throw new OrgError(`collect failed: ${f.stderr.trim().split("\n")[0]}`);
   return { branch, head: git(repo, ["rev-parse", branch]).stdout.trim() };
 }
+
+// ── leftover branches ─────────────────────────────────────────────────────────────────────────────────
+
+export interface OrgBranch {
+  /** Full branch name, `evolvekit/org/<org>/<agent>`. */
+  name: string;
+  agent: string;
+  /** Every commit on it is already in the repository's current HEAD: deleting it loses nothing. */
+  merged: boolean;
+  /** Commits that exist only on this branch. */
+  ahead: number;
+  /** Still checked out in a live worktree (an agent may be using it). */
+  checkedOut: boolean;
+}
+
+/** The `evolvekit/org/<org>/*` branches in the org's repository, with whether deleting each would lose work. */
+export function listOrgBranches(root: string, org: Org): OrgBranch[] {
+  const repo = resolve(root, org.scope.repos[0] ?? ".");
+  if (!existsSync(repo) || git(repo, ["rev-parse", "--git-dir"]).status !== 0) return [];
+  const prefix = `evolvekit/org/${org.id}/`;
+  const refs = git(repo, ["for-each-ref", "--format=%(refname:short)", `refs/heads/${prefix}`]);
+  if (refs.status !== 0) return [];
+  const wt = git(repo, ["worktree", "list", "--porcelain"]).stdout;
+  const checked = new Set(
+    wt
+      .split("\n")
+      .filter((l) => l.startsWith("branch "))
+      .map((l) => l.slice("branch refs/heads/".length)),
+  );
+  const hasHead = isGitRepoWithCommit(repo);
+  return refs.stdout
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith(prefix))
+    .map((name) => {
+      const ahead = hasHead ? Number(git(repo, ["rev-list", "--count", `HEAD..${name}`]).stdout.trim()) || 0 : 1;
+      return {
+        name,
+        agent: name.slice(prefix.length),
+        merged: hasHead && ahead === 0,
+        ahead,
+        checkedOut: checked.has(name),
+      };
+    });
+}
+
+/**
+ * Deletes leftover agent branches. By default only branches whose commits are already in HEAD (nothing is lost);
+ * `includeUnmerged` also deletes branches that hold work nobody has merged. Branches of running agents and branches
+ * checked out in a live worktree are never touched.
+ */
+export function cleanOrgBranches(
+  root: string,
+  org: Org,
+  opts: { includeUnmerged?: boolean; busyAgents?: string[]; dryRun?: boolean } = {},
+): { deleted: string[]; kept: { name: string; reason: string }[] } {
+  const repo = resolve(root, org.scope.repos[0] ?? ".");
+  const busy = new Set(opts.busyAgents ?? []);
+  const deleted: string[] = [];
+  const kept: { name: string; reason: string }[] = [];
+  for (const b of listOrgBranches(root, org)) {
+    if (busy.has(b.agent)) kept.push({ name: b.name, reason: "its agent is still running" });
+    else if (b.checkedOut) kept.push({ name: b.name, reason: "it is checked out in a working copy" });
+    else if (!b.merged && !opts.includeUnmerged)
+      kept.push({ name: b.name, reason: `${b.ahead} commit(s) exist only here (not merged)` });
+    else if (opts.dryRun) deleted.push(b.name);
+    else if (git(repo, ["branch", "-D", b.name]).status === 0) deleted.push(b.name);
+    else kept.push({ name: b.name, reason: "git refused to delete it" });
+  }
+  return { deleted, kept };
+}

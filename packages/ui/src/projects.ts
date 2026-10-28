@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { AGENTLEARN_DIR } from "@evolvekit/protocol";
@@ -95,4 +96,104 @@ export class ProjectSet {
     );
     return true;
   }
+}
+
+// ── folder browser (so nobody has to type an absolute path) ────────────────────────────────────────────
+
+export interface FolderEntry {
+  name: string;
+  path: string;
+  isGit: boolean;
+  hasProject: boolean;
+}
+export interface FolderListing {
+  path: string;
+  parent: string | null;
+  home: string;
+  isGit: boolean;
+  hasProject: boolean;
+  entries: FolderEntry[];
+  /** Entries beyond the cap are not listed; say so instead of silently hiding them. */
+  truncated: boolean;
+}
+
+const MAX_ENTRIES = 300;
+const isGitDir = (d: string): boolean => existsSync(join(d, ".git"));
+const hasProjectDir = (d: string): boolean => existsSync(join(d, AGENTLEARN_DIR, "manifest.json"));
+
+/** Lists the sub-folders of `path` (default: your home folder). Folders only: file names and contents are never read. */
+export function browseDir(path?: string): FolderListing {
+  const home = homedir();
+  const dir = resolve(path && path.length > 0 ? path : home);
+  if (!isAbsolute(dir)) throw new Error("Give an absolute folder path.");
+  let st;
+  try {
+    st = statSync(dir);
+  } catch {
+    throw new Error(`That folder does not exist: ${dir}`);
+  }
+  if (!st.isDirectory()) throw new Error(`Not a folder: ${dir}`);
+  let names: string[];
+  try {
+    names = readdirSync(dir, { withFileTypes: true })
+      .filter((d) => (d.isDirectory() || d.isSymbolicLink()) && !d.name.startsWith("."))
+      .map((d) => d.name)
+      .sort((a, b) => a.localeCompare(b));
+  } catch {
+    throw new Error(`Cannot open ${dir}: permission denied. Pick another folder.`);
+  }
+  const entries: FolderEntry[] = [];
+  for (const name of names) {
+    const full = join(dir, name);
+    try {
+      if (!statSync(full).isDirectory()) continue;
+    } catch {
+      continue;
+    }
+    entries.push({ name, path: full, isGit: isGitDir(full), hasProject: hasProjectDir(full) });
+    if (entries.length >= MAX_ENTRIES) break;
+  }
+  const parent = dirname(dir);
+  return {
+    path: dir,
+    parent: parent === dir ? null : parent,
+    home,
+    isGit: isGitDir(dir),
+    hasProject: hasProjectDir(dir),
+    entries,
+    truncated: names.length > entries.length,
+  };
+}
+
+/**
+ * A brand-new project folder for someone who has none: an empty git repository with one commit (agents need a commit
+ * to branch from). Refuses to touch an existing folder.
+ */
+export function createProjectFolder(parent: string, name: string): string {
+  const n = name.trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9._ -]{0,63}$/.test(n))
+    throw new Error("Use letters, digits, dots, dashes or spaces for the folder name (max 64).");
+  if (!isAbsolute(parent) || !existsSync(parent) || !statSync(parent).isDirectory())
+    throw new Error("Pick an existing folder to create it in.");
+  const dir = join(resolve(parent), n);
+  if (existsSync(dir)) throw new Error(`${dir} already exists. Pick it from the list, or choose another name.`);
+  mkdirSync(dir);
+  writeFileSync(join(dir, "README.md"), `# ${n}\n\nCreated by EvolveKit as a starting point.\n`);
+  const run = (args: string[]) =>
+    spawnSync("git", ["-c", "user.name=EvolveKit", "-c", "user.email=evolvekit@localhost", ...args], {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+  const steps = [
+    ["init", "-q"],
+    ["add", "-A"],
+    ["commit", "-q", "-m", "Initial commit"],
+  ];
+  for (const a of steps) {
+    const r = run(a);
+    if (r.status !== 0)
+      throw new Error(`git ${a[0]} failed: ${(r.stderr || r.error?.message || "").trim()}. Is git installed?`);
+  }
+  return dir;
 }

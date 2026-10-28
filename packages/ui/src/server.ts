@@ -10,7 +10,7 @@ import { ActionError, estimateEval, listSuites, planAction, safeFile } from "./a
 import * as orgs from "./orgs.js";
 import * as traces from "./traces.js";
 import { JobRunner, type Job } from "./jobs.js";
-import { ProjectSet } from "./projects.js";
+import { ProjectSet, browseDir, createProjectFolder } from "./projects.js";
 import { redactDeep } from "./redact.js";
 
 export interface UiOptions {
@@ -131,6 +131,28 @@ export function startUi(opts: UiOptions): Promise<RunningUi> {
     const json = (v: unknown, status = 200) => send(res, status, redactDeep(v));
 
     if (method === "GET" && seg[0] === "health") return json({ ok: true, version: "0.1.0" });
+    if (seg[0] === "fs") {
+      // Folder names are private to this machine: the picker needs the session token even for reads.
+      if (req.headers["x-evolvekit-token"] !== token) throw new HttpError(403, "Missing or wrong session token.");
+      if (method === "GET" && seg[1] === "list") {
+        try {
+          return json(browseDir(url.searchParams.get("path") ?? undefined));
+        } catch (e) {
+          throw new HttpError(400, (e as Error).message);
+        }
+      }
+      if (method === "POST" && seg[1] === "new-project") {
+        const b = await readJson(req);
+        try {
+          const dir = createProjectFolder(String(b["parent"] ?? ""), String(b["name"] ?? ""));
+          return json({ project: projects.add(dir) }, 201);
+        } catch (e) {
+          throw new HttpError(400, (e as Error).message);
+        }
+      }
+      throw new HttpError(404, "Not found.");
+    }
+    if (method === "GET" && seg[0] === "inbox") return json(orgs.inbox(projects.list()));
     if (seg[0] === "projects") {
       if (method === "GET" && seg.length === 1) return json({ projects: projects.list() });
       if (method === "POST" && seg[1] === "add") {
@@ -182,11 +204,22 @@ export function startUi(opts: UiOptions): Promise<RunningUi> {
       }
       if (!proj.initialized) throw new HttpError(409, "Project is not initialised.");
       if (kind === "org-templates" && method === "GET") return json(orgs.templatesView());
+      if (kind === "start-info" && method === "GET") return json(orgs.startInfo(root));
+      if (kind === "quickstart" && method === "POST") {
+        try {
+          return json(orgs.quickCreate(root, await readJson(req)), 201);
+        } catch (e) {
+          if (e instanceof ActionError) throw new HttpError(e.status, e.message);
+          if (e instanceof OrgError) throw new HttpError(400, e.message);
+          throw e;
+        }
+      }
       if (kind === "orgs") {
         const orgRoute = async (): Promise<unknown> => {
           const orgId = seg[3];
           if (method === "GET") {
             if (!orgId) return orgs.orgList(root);
+            if (seg[4] === "vce-preview") return orgs.vcePreview(root, orgId);
             if (seg[4] === "audit")
               return {
                 rows: readAudit(root, orgId, {
@@ -203,6 +236,7 @@ export function startUi(opts: UiOptions): Promise<RunningUi> {
           const body = await readJson(req);
           if (!orgId) return orgs.createOrgFromBody(root, body);
           if (seg[4] === "settings") return orgs.updateOrgFromBody(root, orgId, body);
+          if (seg[4] === "vce-switch") return orgs.vceSwitch(root, orgId, body["on"] === true);
           if (seg[4] === "roles" && seg[5] === "remove") return orgs.removeRoleFromBody(root, orgId, body);
           if (seg[4] === "roles") return orgs.upsertRoleFromBody(root, orgId, body);
           if (seg[4] === "actions" && seg[5]) {

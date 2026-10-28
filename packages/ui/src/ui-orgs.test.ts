@@ -142,7 +142,7 @@ describe("orgs API", () => {
     expect(r.status).toBe(200);
     const o = loadOrg(root, "acme");
     expect(o.budget.orgUsd).toBe(3);
-    expect(o.budget.agentUsd).toBe(1); // untouched fields survive
+    expect(o.budget.agentUsd).toBe(0.25); // untouched fields survive
     expect(o.scope.network).toEqual(["registry.npmjs.org"]);
     expect((await get(api("orgs/ghost"))).status).toBe(404);
     expect((await get(api("orgs/..%2F..%2Fetc"))).status).toBeGreaterThanOrEqual(400);
