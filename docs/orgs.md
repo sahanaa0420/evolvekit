@@ -142,6 +142,26 @@ In the UI the **Task board** card shows tasks, status, cost, handoffs and the lo
 
 Real demo (3 haiku agents + a lead on a tiny text library, bwrap isolation on, real costs, all `actual`): `docs/evidence/orgs-v2/board/` and the README next to it.
 
+## Verify · Curate · Evolve (ADR-0015, off by default)
+
+Three optional layers on top of the board, each switched on in `org.yaml` (or `evolve org config`, or the dashboard card). Design, paper mapping and the measured results: [`docs/verify-curate-evolve.md`](verify-curate-evolve.md).
+
+```yaml
+verify:
+  critic: { enabled: true, rounds: 2, maxUsd: 0.03 }   # independent reviewer, no tools, sees the task + diff only
+curation: { enabled: true, retrieve: 2 }                # classify failures; give similar past successes as context
+supervisor:                                             # proposes team changes, a human approves
+  enabled: true
+  metric: { name: pass_rate, source: task_pass_rate, direction: up, target: 0.9 }
+  window: 5
+  epsilon: 0.05
+```
+
+- `evolve org config <id> [key=value …]` shows or sets these; `reviews`, `curation`, `evolution` list what happened; `metric <id> record <n>` adds a point to a `recorded` metric; `supervise <id>` checks for a plateau and queues at most one proposal; `board <id> run --task-budget USD` is one total cap per task (author runs + revisions + critic calls).
+- The critic can send a task back (new agent, same branch) up to `rounds` times; a still-rejected task is `failed`. A critic error never blocks a task.
+- Failures that are not the agent's fault (`environment`, `harness`, `infeasible`) set the task `blocked`; `flaky` and `judge_noise` are kept out of learning.
+- A supervisor proposal is a `team-change` approval. Only a named human approves it, only the CLI/UI applies it, and it can never widen permissions (`assertNoEscalation`).
+
 ## What it costs (haiku, measured)
 
 A small task (read a file, change a few lines, run a test) on `haiku` costs about **$0.002–0.005 per agent**: the real runs for ADR-0014 were $0.0027 (7 turns), $0.0032, $0.0018, $0.0027 and $0.0018, $0.012 in total across five agents including two approval round-trips. Budgets are enforced (per agent, per org; the meter stops an agent when it crosses its cap), and the live meter agrees with the host's final cost to within a few percent (+6%, +3%, −3.2%, −0.4% on the calibration runs). Defaults if you set nothing: $1 per agent, $5 per org, so set `--budget-agent` / `--budget-org` for experiments. Bigger models and long tasks cost more; a paused (waiting) agent costs nothing while it waits.
