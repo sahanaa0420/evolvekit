@@ -296,6 +296,12 @@ export function parseShell(src: string, depth = 0): ParsedShell {
             i += len;
             continue;
           }
+          if (src[i + 1] === "?") {
+            // `$?` is only the last exit status (0-255): it cannot name a file, a host or a command.
+            b.text += "$?";
+            i += 2;
+            continue;
+          }
           if (/[{0-9?$!@#*-]/.test(src[i + 1] ?? "")) {
             b.dynamic = true;
             b.opaque = true;
@@ -369,6 +375,11 @@ export function parseShell(src: string, depth = 0): ParsedShell {
         b.opaque = true;
         b.text += e < 0 ? src.slice(i) : src.slice(i, e + 1);
         i = e < 0 ? src.length : e + 1;
+        continue;
+      }
+      if (n === "?") {
+        b.text += "$?";
+        i += 2;
         continue;
       }
       b.text += "$";

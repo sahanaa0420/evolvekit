@@ -240,6 +240,11 @@ export function startAgent(root: string, orgId: string, o: StartOptions): Promis
   }
 }
 
+function commandExists(cmd: string): boolean {
+  if (cmd.includes("/")) return existsSync(cmd);
+  return spawnSync("sh", ["-c", `command -v ${JSON.stringify(cmd)} >/dev/null 2>&1`]).status === 0;
+}
+
 function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<AgentRecord> {
   const org = loadOrg(root, orgId);
   const role = org.roles.find((r) => r.id === o.role);
@@ -251,6 +256,17 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
   const task = o.task.trim();
   if (!task) throw new OrgError("A task is required.");
   if (task.length > (o.resume ? 14_000 : 8_000)) throw new OrgError("Task is too long (max 8000 characters).");
+  // Fail here, not after a branch and a sandbox were created: the host program has to exist.
+  const hostCmd =
+    org.host === "codex"
+      ? (o.codexCommand ?? process.env["EVOLVEKIT_CODEX"] ?? "codex")
+      : (o.claudeCommand ?? process.env["EVOLVEKIT_CLAUDE"] ?? "claude");
+  if (!commandExists(hostCmd))
+    throw new OrgError(
+      org.host === "codex"
+        ? `The Codex CLI ("${hostCmd}") was not found. Install Codex, or set EVOLVEKIT_CODEX=/path/to/codex, or switch this org to host claude.`
+        : `The Claude Code CLI ("${hostCmd}") was not found. Install Claude Code, or set EVOLVEKIT_CLAUDE=/path/to/claude.`,
+    );
   const prev = o.resume ? getAgent(root, orgId, o.resume.from) : undefined;
   if (o.resume && !prev) throw new OrgError(`No agent ${o.resume.from} to resume.`);
 

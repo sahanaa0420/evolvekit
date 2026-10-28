@@ -20,6 +20,7 @@ import {
   resumeInfo,
   resumeRun,
   readOrgTrace,
+  listAgents,
   loadOrg,
   paths,
   readAudit,
@@ -145,6 +146,14 @@ describe("agent runner", () => {
     expect(outB.args[outB.args.indexOf("--max-budget-usd") + 1]).toBe("0.01");
     // 0.04 spent in total: exhausted
     await expect(start("c")).rejects.toThrow(/budget exhausted/);
+  });
+
+  it("usability: a missing host program fails at once, with advice, and leaves no branch or sandbox behind", async () => {
+    mkOrg();
+    await expect(
+      startAgent(root, "r", { role: "backend-engineer", task: "x", cli, claudeCommand: "/no/such/claude" }),
+    ).rejects.toThrow(/Claude Code CLI .* not found.*EVOLVEKIT_CLAUDE/);
+    expect(listAgents(root, "r")).toHaveLength(0);
   });
 
   it("refuses unknown roles, empty tasks, stopped and killed orgs", async () => {

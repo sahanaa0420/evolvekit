@@ -330,7 +330,7 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
       else
         out(
           values["wait"] === true
-            ? `agent ${rec.id} ${rec.status}  cost ${money(rec.costUsd ?? 0)}  turns ${rec.turns ?? "?"}\n${rec.summary ?? ""}`
+            ? `agent ${rec.id} ${rec.status}  cost ${money(rec.costUsd ?? 0)}  turns ${rec.turns ?? "?"}${rec.isolationWarning ? "\n!! WARNING: " + rec.isolationWarning : ""}\n${rec.summary ?? ""}`
             : `Started agent ${rec.id} (role ${rec.role}, cap ${money(rec.reservedUsd)}, sandbox ${rec.sandbox.mode}${rec.isolation ? " + " + rec.isolation.kind : ""}).${rec.isolationWarning ? "\n!! WARNING: " + rec.isolationWarning : ""}\nWatch: evolve org audit ${id}   Kill: evolve org kill ${id}`,
         );
       return 0;

@@ -322,3 +322,19 @@ describe("usability: read-only git remote listing is not a network action", () =
     "git remote prune origin",
   ])("%s is still not allowed", (c) => expect(effect(c)).not.toBe("allow"));
 });
+
+describe("usability: `$?` (the last exit status) is a harmless expansion", () => {
+  it.each(['npm test; echo "exit: $?"', "npm test; echo $?", "git status --short && echo status=$?"])(
+    "%s is allowed",
+    (c) => expect(effect(c)).toBe("allow"),
+  );
+  it.each([
+    'echo "$HOME"',
+    "echo ${PIPESTATUS[0]}",
+    "$? -rf x",
+    "cat $?/../../etc/passwd",
+    "cat /etc/hosts$?",
+    "echo $$",
+    "echo $!",
+  ])("%s keeps its previous verdict (not allowed)", (c) => expect(effect(c)).not.toBe("allow"));
+});
