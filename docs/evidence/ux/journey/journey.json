@@ -1,0 +1,14 @@
+{
+  "finished": true,
+  "sawApprovalPrompt": false,
+  "runSeconds": 12,
+  "realCostText": "$0.0011. Total spent by this team: $0.0011 of $1.",
+  "model": "haiku",
+  "capUsd": 0.05,
+  "branches": [
+    "evolvekit/org/first-solo/backend-engineer-1"
+  ],
+  "projectDir": "/tmp/evk-journey-mVo0wM/projects/my-first-project",
+  "errors": [],
+  "totalSeconds": 21
+}
