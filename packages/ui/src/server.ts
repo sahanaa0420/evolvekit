@@ -8,6 +8,7 @@ import { OrgError, readAudit } from "@evolvekit/org";
 import * as data from "./data.js";
 import { ActionError, estimateEval, listSuites, planAction, safeFile } from "./actions.js";
 import * as orgs from "./orgs.js";
+import * as traces from "./traces.js";
 import { JobRunner, type Job } from "./jobs.js";
 import { ProjectSet } from "./projects.js";
 import { redactDeep } from "./redact.js";
@@ -47,16 +48,16 @@ class HttpError extends Error {
   }
 }
 
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "content-security-policy":
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+};
+
 function send(res: ServerResponse, status: number, body: unknown, type = "application/json; charset=utf-8"): void {
   const payload = typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body);
-  res.writeHead(status, {
-    "content-type": type,
-    "cache-control": "no-store",
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "no-referrer",
-    "content-security-policy":
-      "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-  });
+  res.writeHead(status, { "content-type": type, "cache-control": "no-store", ...SECURITY_HEADERS });
   res.end(payload);
 }
 
@@ -96,6 +97,9 @@ export function startUi(opts: UiOptions): Promise<RunningUi> {
     }
   });
 
+  /** Open SSE streams, so closing the server ends them instead of waiting on them. */
+  const streams = new Set<() => void>();
+
   const handler = async (req: IncomingMessage, res: ServerResponse, port: number): Promise<void> => {
     // DNS-rebinding guard: only answer to loopback host names on our port.
     const hostHdr = (req.headers.host ?? "").toLowerCase();
@@ -115,7 +119,10 @@ export function startUi(opts: UiOptions): Promise<RunningUi> {
 
     const path = url.pathname;
     if (method === "GET" && (path === "/" || path === "/index.html")) {
-      send(res, 200, readFileSync(INDEX, "utf8").replace("__EVOLVEKIT_TOKEN__", token), "text/html; charset=utf-8");
+      const page = readFileSync(INDEX, "utf8")
+        .replace("__EVOLVEKIT_TRACE_VIEW__", () => traces.viewerSource())
+        .replace("__EVOLVEKIT_TOKEN__", token);
+      send(res, 200, page, "text/html; charset=utf-8");
       return;
     }
     if (!path.startsWith("/api/")) throw new HttpError(404, "Not found.");
@@ -215,6 +222,38 @@ export function startUi(opts: UiOptions): Promise<RunningUi> {
           throw e;
         }
       }
+      if (method === "GET" && kind === "traces") {
+        if (!seg[3]) return json(traces.traceList(root));
+        const tk = seg[3];
+        const [a, b, action] = tk === "org" ? [seg[4] ?? "", seg[5], seg[6]] : [seg[4] ?? "", undefined, seg[5]];
+        try {
+          if (action === "stream") {
+            const stop = traces.streamTrace(req, res, root, tk, a, b, SECURITY_HEADERS);
+            streams.add(stop);
+            res.once("close", () => streams.delete(stop));
+            return;
+          }
+          const t = traces.loadTrace(root, tk, a, b);
+          if (action === "export") {
+            const name = `evolvekit-trace-${t.run.ref.replace(/[^A-Za-z0-9_.-]+/g, "_")}`;
+            const fmt = url.searchParams.get("format") ?? "json";
+            const f = traces.filtered(t, traces.parseFilter(url.searchParams));
+            if (fmt === "html") {
+              res.setHeader("content-disposition", `attachment; filename="${name}.html"`);
+              return send(res, 200, traces.exportHtml(f), "text/html; charset=utf-8");
+            }
+            if (fmt !== "json") throw new HttpError(400, "format must be json or html.");
+            res.setHeader("content-disposition", `attachment; filename="${name}.json"`);
+            return send(res, 200, JSON.stringify(traces.exportJson(f), null, 2), "application/json; charset=utf-8");
+          }
+          if (action) throw new HttpError(404, "Not found.");
+          const f = traces.filtered(t, traces.parseFilter(url.searchParams));
+          return json({ run: f.run, notes: f.notes, summary: f.summary, events: f.events });
+        } catch (e) {
+          if (e instanceof traces.TraceNotFound) throw new HttpError(404, e.message);
+          throw e;
+        }
+      }
       if (method === "GET") {
         switch (kind) {
           case "sessions":
@@ -289,7 +328,11 @@ export function startUi(opts: UiOptions): Promise<RunningUi> {
         token,
         projects,
         jobs,
-        close: () => new Promise<void>((r) => server.close(() => r())),
+        close: () =>
+          new Promise<void>((r) => {
+            for (const stop of [...streams]) stop();
+            server.close(() => r());
+          }),
       });
     });
   });

@@ -673,7 +673,16 @@ export function filterTrace(events: TraceEvent[], f: TraceFilter): TraceEvent[] 
   return events.filter((e) => {
     if (kinds && !kinds.has(e.kind)) return false;
     if (f.tool && e.tool !== f.tool) return false;
-    if (f.onlyProblems && !(e.ok === false || e.effect === "deny" || e.effect === "needs-approval")) return false;
+    if (
+      f.onlyProblems &&
+      !(
+        e.ok === false ||
+        e.effect === "deny" ||
+        e.effect === "needs-approval" ||
+        (e.kind === "approval" && e.status === "pending")
+      )
+    )
+      return false;
     return !q || haystack(e).includes(q);
   });
 }
