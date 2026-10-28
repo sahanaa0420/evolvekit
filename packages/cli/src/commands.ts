@@ -23,6 +23,8 @@ import {
   writeBundle,
 } from "@evolvekit/portability";
 
+import { assertHumanName } from "@evolvekit/org";
+
 export type Values = Record<string, string | boolean | (string | boolean)[] | undefined>;
 
 export interface CmdCtx {
@@ -150,8 +152,9 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
       }
       case "review":
       case "trust": {
-        const by = str(values["by"]);
-        if (!by) throw new CommandError(`\`evolve ${cmd}\` is a human decision: pass --by <your name>.`);
+        const by0 = str(values["by"]);
+        if (!by0) throw new CommandError(`\`evolve ${cmd}\` is a human decision: pass --by <your name>.`);
+        const by = assertHumanName(by0);
         const ref = need(ctx, 0, "skill");
         const note = str(values["note"]);
         const s = (cmd === "review" ? review : trust)(ctx.root(), ref, by, note);

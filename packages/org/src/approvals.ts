@@ -2,6 +2,7 @@ import { renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { appendJsonl, ensureDir, listDir, now, OrgError, paths, readJson, writeAtomic } from "./layout.js";
+import { ROLE_TEMPLATES } from "@evolvekit/policy";
 import { redactText } from "./redact.js";
 
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "consumed" | "expired";
@@ -25,42 +26,142 @@ export interface Approval {
   consumedAt?: string;
 }
 
-/** Names that must never be accepted as "the human" behind an approval, review or trust decision. */
+/** Words that identify software rather than a person. A name made only of these (and digits) is not a human. */
 export const NOT_HUMAN = new Set([
   "ui",
   "auto",
   "automatic",
+  "automated",
   "bot",
   "system",
   "gate",
+  "guard",
   "evolvekit",
   "evolve",
   "agent",
+  "agents",
   "claude",
+  "code",
   "codex",
-  "grok bot",
+  "opus",
+  "sonnet",
+  "haiku",
+  "gpt",
+  "gemini",
+  "llm",
+  "ai",
+  "orchestrator",
+  "worker",
+  "subagent",
   "grok",
   "assistant",
+  "copilot",
+  "cursor",
   "admin",
+  "administrator",
   "root",
   "human",
   "me",
   "user",
+  "model",
   "unknown",
+  "anonymous",
+  "none",
+  "null",
+  "undefined",
+  "test",
+  "tester",
+  "ci",
+  "cron",
+  "daemon",
+  "service",
+  "script",
+  "runner",
+  "approver",
 ]);
 
-export function assertHumanName(by: string | undefined): string {
+/** Cyrillic and Greek letters that render like Latin ones. */
+const CONFUSABLE: Record<string, string> = Object.fromEntries(
+  Object.entries({
+    a: "аα",
+    b: "вьβ",
+    c: "сϲ",
+    d: "ԁ",
+    e: "еєε",
+    g: "ɡ",
+    h: "һн",
+    i: "іїιӏ",
+    j: "ј",
+    k: "кκ",
+    l: "ӏ",
+    m: "м",
+    n: "ηπ",
+    o: "оοσ",
+    p: "рρ",
+    s: "ѕ",
+    t: "тτ",
+    u: "υц",
+    v: "νѵ",
+    x: "хχ",
+    y: "уγ",
+  }).flatMap(([latin, set]) => [...set].map((c) => [c, latin] as const)),
+);
+
+/** Folds a typed name to the form the checks compare: NFKC, no invisible characters, lower case, Latin lookalikes. */
+export function nameSkeleton(name: string): string {
+  return [
+    ...name
+      .normalize("NFKD")
+      .replace(/[\p{Cf}\p{Mn}\p{Zs}\u00ad\u2800\u3164]+/gu, (m) => (/\p{Zs}/u.test(m) ? " " : "")),
+  ]
+    .map((c) => {
+      const l = c.toLowerCase();
+      return CONFUSABLE[l] ?? l;
+    })
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Reason a typed name cannot stand for a human, or undefined when it can. */
+export function humanNameProblem(by: string | undefined, reserved: readonly string[] = []): string | undefined {
   const name = (by ?? "").trim();
-  if (
-    name.length < 2 ||
-    name.length > 80 ||
-    [...name].some((c) => c.charCodeAt(0) < 32) ||
-    NOT_HUMAN.has(name.toLowerCase())
-  )
+  if (name.length < 2 || name.length > 80) return "must be 2-80 characters";
+  if ([...name].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)) return "contains control characters";
+  if (/\p{Script=Latin}/u.test(name) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(name))
+    return "mixes Latin with Cyrillic or Greek letters";
+  const sk = nameSkeleton(name);
+  const tokens = sk.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (tokens.length === 0) return "has no letters or digits";
+  if (tokens.every((t) => NOT_HUMAN.has(t) || /^\d+$/.test(t)) || NOT_HUMAN.has(sk))
+    return "looks like software, not a person";
+  const flat = sk.replace(/[^\p{L}\p{N}]/gu, "");
+  const ids = new Set(
+    [...reserved, ...ROLE_TEMPLATES.map((t) => t.id)].map((x) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")),
+  );
+  if (ids.has(flat) || [...ids].some((i) => i.length > 1 && flat.replace(/\d+$/, "") === i))
+    return "is a role or agent id";
+  if (/^(agent|bot|worker|ai|claude|codex|haiku|sonnet|opus|orch\w*)\d*$/.test(flat))
+    return "looks like software, not a person";
+  return undefined;
+}
+
+/**
+ * Validates the name typed for a human decision. This is a guard against an agent approving itself by accident
+ * or by a sloppy prompt, NOT authentication: whoever can run the CLI can type any name. It refuses to run at all
+ * inside an agent process (EVOLVEKIT_AGENT/EVOLVEKIT_ROLE set), which is how unisolated agents are launched.
+ */
+export function assertHumanName(by: string | undefined, reserved: readonly string[] = []): string {
+  if (process.env["EVOLVEKIT_AGENT"] || process.env["EVOLVEKIT_ROLE"])
     throw new OrgError(
-      "Approvals are human decisions: pass --by <your own name> (at least 2 characters, not a bot name).",
+      "Approvals, reviews and trust decisions are human decisions and cannot be made from inside an agent process.",
     );
-  return name;
+  const why = humanNameProblem(by, reserved);
+  if (why)
+    throw new OrgError(
+      `Approvals are human decisions: pass --by <your own name> (${why}; at least 2 characters, not a bot or role name).`,
+    );
+  return (by ?? "").trim();
 }
 
 const file = (root: string, org: string, id: string) => join(paths(root, org).approvals, `${id}.json`);
@@ -121,8 +222,9 @@ export function resolveApproval(
   by: string,
   note?: string,
 ): Approval {
-  const name = assertHumanName(by);
-  const a = getApproval(root, org, id);
+  const a0 = getApproval(root, org, id);
+  const name = assertHumanName(by, a0 ? [a0.role, a0.agent] : []);
+  const a = a0;
   if (!a) throw new OrgError(`No approval "${id}" in org ${org}.`);
   if (a.status !== "pending") throw new OrgError(`Approval ${id} is already ${a.status}.`);
   const next: Approval = {

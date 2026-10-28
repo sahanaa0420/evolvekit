@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { SKILL_NAME_RE } from "@evolvekit/protocol";
 import { listSkills } from "@evolvekit/store";
 import { loadSuite } from "@evolvekit/evaluate";
+import { humanNameProblem } from "@evolvekit/org";
 
 export class ActionError extends Error {
   constructor(
@@ -16,23 +17,6 @@ export class ActionError extends Error {
 
 type Body = Record<string, unknown>;
 const s = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
-
-/** Names that must never be accepted as the "human" behind a review/trust decision. */
-const NOT_HUMAN = new Set([
-  "ui",
-  "auto",
-  "automatic",
-  "bot",
-  "system",
-  "gate",
-  "evolvekit",
-  "evolve",
-  "agent",
-  "claude",
-  "codex",
-  "grok bot",
-  "grok-bot",
-]);
 
 export const EXAMPLES_DIR = fileURLToPath(new URL("../assets/examples/", import.meta.url));
 
@@ -169,17 +153,13 @@ export function planAction(root: string, name: string, b: Body, now = new Date()
     case "review":
     case "trust": {
       const skill = skillName(root, b["skill"]);
-      const by = (s(b["by"]) ?? "").trim();
       if (b["confirm"] !== true)
         throw new ActionError("Tick the confirmation: this records you as the human decision-maker.", 428);
-      if (
-        by.length < 2 ||
-        by.length > 80 ||
-        [...by].some((c) => c.charCodeAt(0) < 32) ||
-        NOT_HUMAN.has(by.toLowerCase())
-      )
+      const by = (s(b["by"]) ?? "").trim();
+      const why = humanNameProblem(by);
+      if (why)
         throw new ActionError(
-          "Type your own name (at least 2 characters). Review and trust are human decisions and are never automatic.",
+          `Type your own name (${why}). Review and trust are human decisions and are never automatic.`,
           422,
         );
       const note = (s(b["note"]) ?? "").trim().slice(0, 500);

@@ -125,6 +125,59 @@ describe("approvals", () => {
       expect(() => assertHumanName(bad)).toThrow(OrgError);
     expect(assertHumanName("  Sahana PS ")).toBe("Sahana PS");
   });
+
+  // audit M3: the name check was a bare denylist
+  it("rejects the bot-like names the audit got through", () => {
+    const bad = [
+      "Claude Code",
+      "claude-code",
+      "CLAUDE_CODE",
+      "ai",
+      "AI",
+      "haiku",
+      "Sonnet 4",
+      "orchestrator",
+      "bot-1",
+      "agent-7",
+      "Agent 7",
+      "gpt",
+      "\u0441l\u0430ude", // Cyrillic с, а
+      "\uff43\uff4c\uff41\uff55\uff44\uff45", // fullwidth "claude"
+      "cl\u200baude", // zero-width space
+      "cl\u00adaude", // soft hyphen
+      "c\u0301laude",
+      "Cl\u0430ude", // mixed Latin + Cyrillic
+      "back\u0435nd-engineer",
+    ];
+    for (const b of bad) expect(() => assertHumanName(b), JSON.stringify(b)).toThrow(OrgError);
+    expect(() => assertHumanName("backend-engineer")).toThrow(/role or agent id/);
+    expect(() => assertHumanName("backend-engineer-3")).toThrow(/role or agent id/);
+    expect(() => assertHumanName("a1", ["a1"])).toThrow(OrgError);
+    expect(() => assertHumanName("custom-role-2", ["custom-role"])).toThrow(OrgError);
+  });
+  it("still accepts ordinary names, including non-Latin ones", () => {
+    for (const ok of [
+      "Sahana PS",
+      "Jean-Luc",
+      "O'Brien",
+      "Zoë Müller",
+      "李雷",
+      "Анна Петрова",
+      "Mohammed al-Fayed",
+      "Bob 2",
+    ])
+      expect(assertHumanName(ok)).toBe(ok);
+  });
+  it("refuses to decide anything from inside an agent process", () => {
+    for (const k of ["EVOLVEKIT_AGENT", "EVOLVEKIT_ROLE"]) {
+      process.env[k] = "x";
+      try {
+        expect(() => assertHumanName("Sahana PS")).toThrow(/inside an agent process/);
+      } finally {
+        delete process.env[k];
+      }
+    }
+  });
 });
 
 // ── the guard ─────────────────────────────────────────────────────────────────────────────────────────
