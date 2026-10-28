@@ -1,0 +1,22 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseDuration } from "../src/parse-duration.js";
+test("seconds", () => assert.equal(parseDuration("90s"), 90000));
+test("combined", () => assert.equal(parseDuration("1h30m"), 5400000));
+test("spaces between parts", () => assert.equal(parseDuration("1h 30m"), 5400000));
+test("decimals", () => assert.equal(parseDuration("1.5h"), 5400000));
+test("case-insensitive", () => assert.equal(parseDuration("2D"), 172800000));
+test("negative", () => assert.equal(parseDuration("-5m"), -300000));
+test("milliseconds", () => assert.equal(parseDuration("250ms"), 250));
+test("m versus ms", () => assert.equal(parseDuration("1m500ms"), 60500));
+test("rounds to an integer", () => assert.equal(parseDuration("0.0006s"), 1));
+test("full chain", () => assert.equal(parseDuration("1d2h3m4s5ms"), 93784005));
+test("out of order is a RangeError", () => assert.throws(() => parseDuration("30m1h"), RangeError));
+test("repeated unit is a RangeError", () => assert.throws(() => parseDuration("1h1h"), RangeError));
+test("empty / blank is a RangeError", () => {
+  assert.throws(() => parseDuration(""), RangeError);
+  assert.throws(() => parseDuration("   "), RangeError);
+});
+test("bare number is a RangeError", () => assert.throws(() => parseDuration("10"), RangeError));
+test("unknown unit is a RangeError", () => assert.throws(() => parseDuration("5x"), RangeError));
+test("non-string is a TypeError", () => assert.throws(() => parseDuration(5), TypeError));

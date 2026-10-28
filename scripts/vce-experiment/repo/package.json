@@ -1,0 +1,8 @@
+{
+  "name": "vce-exp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/" },
+  "dependencies": { "mustache-lite": "^2.1.0" }
+}

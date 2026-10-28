@@ -1,0 +1,23 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { wrapText as w } from "../src/wrap-text.js";
+test("greedy wrap", () => assert.equal(w("the quick brown fox", 10), "the quick\nbrown fox"));
+test("exact fit stays on one line", () => assert.equal(w("the quick", 9), "the quick"));
+test("one char too long wraps", () => assert.equal(w("the quick", 8), "the\nquick"));
+test("existing newlines are paragraph breaks, blank lines kept", () => assert.equal(w("a b\n\nc d", 10), "a b\n\nc d"));
+test("each input line is wrapped independently", () => assert.equal(w("aaa bbb\nccc ddd", 7), "aaa bbb\nccc ddd"));
+test("whitespace runs collapse", () => assert.equal(w("a   b\t\tc", 10), "a b c"));
+test("lines are trimmed", () => assert.equal(w("  hi  ", 10), "hi"));
+test("a whitespace-only line becomes an empty line", () => assert.equal(w("a\n   \nb", 10), "a\n\nb"));
+test("a trailing newline is kept", () => assert.equal(w("a\n", 10), "a\n"));
+test("CRLF is treated as LF", () => assert.equal(w("a b\r\nc", 10), "a b\nc"));
+test("a long word is split into width-sized chunks", () => assert.equal(w("abcdefghij", 4), "abcd\nefgh\nij"));
+test("the last chunk stays open for the next words", () => assert.equal(w("abcdefghij k", 4), "abcd\nefgh\nij k"));
+test("a long word starts on a new line", () => assert.equal(w("ab abcdefghij", 4), "ab\nabcd\nefgh\nij"));
+test("a word of exactly width is not split", () => assert.equal(w("abcd ef", 4), "abcd\nef"));
+test("width 1", () => assert.equal(w("ab c", 1), "a\nb\nc"));
+test("empty", () => assert.equal(w("", 5), ""));
+test("bad width is a RangeError", () => {
+  for (const v of [0, -1, 1.5, "3", NaN, undefined]) assert.throws(() => w("a", v), RangeError);
+});
+test("non-string text is a TypeError", () => assert.throws(() => w(5, 5), TypeError));
