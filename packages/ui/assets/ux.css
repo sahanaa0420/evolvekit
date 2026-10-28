@@ -185,3 +185,9 @@ button[aria-busy="true"]{opacity:.7;cursor:progress}
   .row{gap:var(--s2)}
 }
 @media (max-width:480px){h1{font-size:19px}.stat .v{font-size:22px}}
+
+/* the jobs output panel is a slim bar until opened, so it never covers page buttons */
+#jobs.min{width:max-content;max-width:calc(100vw - 32px)}
+@media(max-width:900px){#jobs.min{left:auto;width:max-content}}
+
+#bell-count.quiet{background:var(--mut);color:var(--on-acc,#fff)}

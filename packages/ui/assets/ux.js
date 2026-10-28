@@ -48,8 +48,8 @@ function notify(msg,kind,opts={}){
   if(kind!=="bad"){let timer=setTimeout(()=>t.remove(),opts.sticky?60000:6000);t.addEventListener("mouseenter",()=>clearTimeout(timer));t.addEventListener("mouseleave",()=>{timer=setTimeout(()=>t.remove(),3000)})}
 }
 function badgeUpdate(){
-  const p=(state.inbox&&state.inbox.pending||[]).length,n=p+uxUnread;
-  const c=document.getElementById("bell-count");if(c){c.textContent=String(n);c.hidden=n===0}
+  const p=(state.inbox&&state.inbox.pending||[]).length,n=p||uxUnread; /* the number is what needs YOU; with nothing pending it counts unread notes */
+  const c=document.getElementById("bell-count");if(c){c.textContent=String(n);c.hidden=n===0;c.classList.toggle("quiet",!p)}
   const b=document.getElementById("bell");if(b)b.setAttribute("aria-label",n?`Notifications: ${p} waiting for your approval, ${uxUnread} new`:"Notifications: nothing new");
   const nav=document.querySelector("#nav-inbox .n");if(nav){nav.textContent=String(p);nav.hidden=p===0}
   document.title=(p?`(${p}) `:"")+"EvolveKit — local dashboard";

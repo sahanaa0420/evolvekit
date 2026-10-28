@@ -231,7 +231,11 @@ export function startInfo(root: string) {
   }));
   return {
     git: { isGit, hasCommit, atTop: isGit && topLevel === root },
-    agentCli: { claude: onPath("claude"), codex: onPath("codex") },
+    agentCli: {
+      // EVOLVEKIT_CLAUDE is how the runner is pointed at a specific executable, so it counts as "installed".
+      claude: onPath("claude") || (!!process.env["EVOLVEKIT_CLAUDE"] && existsSync(process.env["EVOLVEKIT_CLAUDE"])),
+      codex: onPath("codex"),
+    },
     isolation: { available: iso.warning ? false : true, ...(iso.warning ? { warning: iso.warning } : {}) },
     orgs,
     defaults: { orgUsd: DEFAULT_ORG_USD, agentUsd: DEFAULT_AGENT_USD, maxTurns: DEFAULT_MAX_TURNS },

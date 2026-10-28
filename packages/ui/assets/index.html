@@ -106,7 +106,7 @@ function modal(title,body,actions){
   const tid="dlg"+Math.random().toString(36).slice(2,7);
   const onKey=e=>{if(!document.contains(m)){document.removeEventListener("keydown",onKey,true);return}
     if(e.key==="Escape"){e.stopPropagation();close();return}
-    if(e.key==="Tab"){const f=[...m.querySelectorAll("button:not([disabled]),input,select,textarea,a[href],[tabindex='0']")].filter(x=>x.offsetParent!==null);if(!f.length)return;const i=f.indexOf(document.activeElement);if(e.shiftKey&&(i<=0)){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus()}}};
+    if(e.key==="Tab"){const f=[...m.querySelectorAll("button:not([disabled]),input,select,textarea,a[href],[tabindex='0']")].filter(x=>x.offsetParent!==null);if(!f.length)return;const i=f.indexOf(document.activeElement);if(!m.contains(document.activeElement)){e.preventDefault();f[e.shiftKey?f.length-1:0].focus();return}if(e.shiftKey&&(i<=0)){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus()}}};
   m=h("div",{class:"modal",onclick:e=>{if(e.target===m)close()}},h("div",{class:"card",role:"dialog","aria-modal":"true","aria-labelledby":tid,tabindex:"-1"},h("h2",{id:tid},title),body,h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},actions(close))));
   document.body.append(m);document.addEventListener("keydown",onKey,true);a11yFix(m);
   const first=m.querySelector("input:not([type=checkbox]),textarea,select")||m.querySelector(".card");setTimeout(()=>first&&first.focus&&first.focus(),0);
@@ -121,13 +121,13 @@ async function runAction(name,body,{quiet}={}){
 function trackJob(job){state.jobs=[job,...state.jobs.filter(j=>j.id!==job.id)];renderJobs();pollJob(job.id)}
 async function pollJob(id){
   for(;;){await new Promise(r=>setTimeout(r,1200));const{job}=await api(`/api/jobs/${id}`).catch(()=>({}));if(!job)return;state.jobs=state.jobs.map(j=>j.id===id?job:j);renderJobs();
-    if(job.status!=="running"){toast(job.status==="done"?`${job.command} — done`:`${job.command} failed (exit ${job.exitCode}): ${String(job.output||"").trim().split("\n").slice(-1)[0].slice(0,200)}`,job.status==="done"?"ok":"bad");await loadStatus();route(true);return}}
+    if(job.status!=="running"){if(job.status==="failed"){jobsOpen=true;renderJobs()}toast(job.status==="done"?`${job.command} — done`:`${job.command} failed (exit ${job.exitCode}): ${String(job.output||"").trim().split("\n").slice(-1)[0].slice(0,200)}`,job.status==="done"?"ok":"bad");await loadStatus();route(true);return}}
 }
-let jobsOpen=true;
+let jobsOpen=false; // collapsed by default: the output panel used to cover buttons in the bottom-right corner
 function renderJobs(){
-  const box=$("#jobs");const js=state.jobs.filter(j=>j.projectId===state.pid).slice(0,6);box.hidden=!js.length;if(!js.length)return;box.replaceChildren();
+  const box=$("#jobs");const js=state.jobs.filter(j=>j.projectId===state.pid).slice(0,6);box.hidden=!js.length;if(!js.length)return;box.replaceChildren();box.classList.toggle("min",!jobsOpen);
   const run=js.filter(j=>j.status==="running").length;
-  box.append(h("div",{class:"card"},h("header",{onclick:()=>{jobsOpen=!jobsOpen;renderJobs()}},run?h("span",{class:"spin"}):"▸",h("b",null,run?`${run} job(s) running`:"Recent jobs"),h("span",{class:"sp"}),h("span",{class:"mut"},jobsOpen?"hide":"show")),
+  box.append(h("div",{class:"card"},h("header",{role:"button",tabindex:"0","aria-expanded":String(jobsOpen),onkeydown:e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();jobsOpen=!jobsOpen;renderJobs()}},onclick:()=>{jobsOpen=!jobsOpen;renderJobs()}},run?h("span",{class:"spin"}):"▸",h("b",null,run?`${run} job(s) running`:"Recent jobs"),h("span",{class:"sp"}),h("span",{class:"mut"},jobsOpen?"hide":"show"),!run&&h("button",{class:"sm ghost","aria-label":"Dismiss recent jobs",onclick:e=>{e.stopPropagation();state.jobs=state.jobs.filter(j=>j.projectId!==state.pid);renderJobs()}},"×")),
    jobsOpen&&h("div",{class:"body"},js.map(j=>h("div",{style:"margin-bottom:10px"},h("div",{class:"row"},h("span",{class:"badge "+(j.status==="done"?"b-ok":j.status==="failed"?"b-bad":"b-info")},j.status),h("code",null,j.command.length>90?j.command.slice(0,90)+"…":j.command)),h("pre",null,j.output||"(no output yet)"))))));
 }
 
@@ -145,7 +145,7 @@ $("#addp").addEventListener("click",async()=>{const p=await addProjectFlow();if(
 $("#rmp").addEventListener("click",async()=>{if(!state.pid||!confirm("Forget this project in the UI? Its files are not touched."))return;await api("/api/projects/remove",{body:{id:state.pid}});state.pid=null;await boot()});
 window.addEventListener("hashchange",async()=>{try{await loadStatus()}catch{}route()});
 
-let routeSeq=0;
+let routedOnce=false;let routeSeq=0;
 async function route(soft){
   stopOrgPoll();
   const seq=++routeSeq;
@@ -156,12 +156,13 @@ async function route(soft){
   if(!soft&&!main.firstChild)main.replaceChildren(skeleton());
   try{const f=({start:vStart,inbox:vInbox,overview:vOverview,trajectories:vTraj,lessons:vLessons,skills:vSkills,evaluations:vEvals,orgs:vOrgs,traces:vTraces,audit:vAudit})[view]||vStart;const node=await f(parts.slice(1));
     if(seq!==routeSeq)return;
-    main.replaceChildren(node);a11yFix(main);announce(view);if(!soft)main.focus({preventScroll:true})}
+    const keep=soft&&document.activeElement&&main.contains(document.activeElement)?document.activeElement.id:"";
+    main.replaceChildren(node);a11yFix(main);if(keep){const k=document.getElementById(keep);if(k)k.focus({preventScroll:true})}announce(view);if(!soft&&routedOnce)main.focus({preventScroll:true});routedOnce=true}
   catch(e){if(seq!==routeSeq)return;main.replaceChildren(errorBox(e,()=>route()))}
 }
 
 /* ───────── overview + onboarding ───────── */
-function provSel(def){return h("select",{style:"width:auto"},[["mock","Practice mode (offline, free, no AI)"],["claude","Claude (uses your Claude login, costs money)"],["openai","OpenAI (needs OPENAI_API_KEY)"]].map(([v,l])=>h("option",{value:v,selected:v===def},l)))}
+function provSel(def){return h("select",{style:"width:auto","aria-label":"AI provider"},[["mock","Practice mode (offline, free, no AI)"],["claude","Claude (uses your Claude login, costs money)"],["openai","OpenAI (needs OPENAI_API_KEY)"]].map(([v,l])=>h("option",{value:v,selected:v===def},l)))}
 function hostCard(host,st){const note=host==="codex"?"After attaching, open Codex once and trust the new hooks (/hooks) — Codex asks before running them.":"Hooks are written to this project's .claude/settings.local.json only; your global ~/.claude is never touched.";
   return h("div",{class:"card"},h("div",{class:"row"},h("h3",{style:"margin:0"},host==="claude"?"Claude Code":"Codex CLI"),h("span",{class:"badge "+(st.attached?"b-ok":"")},st.attached?`attached · ${st.hookCount} hooks`:"not attached")),
    h("p",{class:"mut"},note),h("div",{class:"row"},!st.attached&&h("button",{class:"pri",onclick:()=>runAction("attach",{host})},"Attach "+host),st.attached&&h("button",{class:"danger",onclick:()=>runAction("detach",{host})},"Detach (undo)"),h("span",{class:"mut"},"Reversible: detach removes exactly the hooks we added.")))}
@@ -296,7 +297,7 @@ async function vTraces(rest){
   draw();
   const seg=h("div",{class:"row"},[["all","All"],["org","Team agents"],["session","Sessions"],["live","Live now"]].map(([k,l])=>h("button",{class:"sm"+(f.kind===k?" pri":""),onclick:e=>{f.kind=k;[...e.target.parentNode.children].forEach(b=>b.classList.remove("pri"));e.target.classList.add("pri");draw()}},l)),
     h("input",{placeholder:"Filter runs…",value:f.q,style:"max-width:260px",oninput:e=>{f.q=e.target.value;draw()}}));
-  orgTimer=setInterval(()=>{if(!document.hidden&&!(document.activeElement&&document.activeElement.tagName==="INPUT"))route(true)},3000);
+  orgTimer=setInterval(()=>{const a=document.activeElement;if(!document.hidden&&!document.querySelector(".modal")&&!(a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)))route(true)},3000); // never rebuild the page under an open dialog or while typing
   return h("div",null,h("h1",null,"Runs"),h("p",{class:"sub"},"Everything an agent did, step by step: its task, messages, tool calls, the permission decisions, approvals, file changes and cost, live or replayed. “Team agents” are runs started from a team; “Sessions” are recordings of your own coding agent. Only what the agent reported is shown; secrets are redacted."),h("div",{class:"card"},seg,box))}
 async function traceDetail(rest){
   const path=rest.map(encodeURIComponent).join("/");const u=`${base()}/traces/${path}`;
