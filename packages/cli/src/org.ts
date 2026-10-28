@@ -38,6 +38,16 @@ import {
   validateOrg,
   type ApprovalStatus,
   type CliRef,
+  APPROVAL_CLASS_TEAM,
+  describeChange,
+  configureOrg,
+  readCuration,
+  readEvolution,
+  readMetrics,
+  readReviews,
+  recordMetric,
+  runMetricCommand,
+  supervise,
 } from "@evolvekit/org";
 import { readFileSync } from "node:fs";
 import { ORG_TYPES, ROLE_TEMPLATES, type OrgType } from "@evolvekit/policy";
@@ -86,6 +96,12 @@ const USAGE = `Usage: evolve org <command>
   board <id> plan "GOAL" [--lead ROLE]     the lead role proposes tasks (validated, then applied)
   board <id> add --file plan.json | JSON   add tasks yourself ({"tasks":[{title,role,instructions,dependsOn}]})
   board <id> run [--concurrency N] [--max-budget-usd N] [--model M]   run ready tasks in dependency order
+  board <id> run ... [--task-budget USD]  one TOTAL cap per task across the author, revisions and critic calls
+  config <id> [KEY=VALUE ...]              verify.critic.enabled=true verify.critic.rounds=2 curation.enabled=true
+                                           supervisor.enabled=true supervisor.metric.name=pass supervisor.metric.source=task_pass_rate
+  reviews <id> [--task T] | curation <id> [--class C] | evolution <id>    what the critic, curation and supervisor did
+  metric <id> [record VALUE [--task T]]    the supervisor's metric points (record: for source "recorded")
+  supervise <id>                           one supervisor pass: detect a plateau, queue a team-change proposal (needs approve)
   board <id> log | clear                   the assignment/handoff log | empty the board
   doctor [--probe]                         bubblewrap / docker / claude availability; --probe attacks a throwaway sandbox`;
 
@@ -379,6 +395,9 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
           ...hostOpts,
           ...(str(values["concurrency"]) ? { concurrency: Number(str(values["concurrency"])) } : {}),
           ...(budget ? { maxBudgetUsd: budget } : {}),
+          ...(numOpt(values["task-budget"], "task-budget")
+            ? { taskBudgetUsd: numOpt(values["task-budget"], "task-budget")! }
+            : {}),
         });
         out(
           `Board run finished: done ${r.done.join(",") || "-"}  failed ${r.failed.join(",") || "-"}  blocked ${r.blocked.join(",") || "-"}${r.halted ? `  (halted: ${r.halted})` : ""}`,
@@ -403,6 +422,90 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
         out(
           `${t.id}  ${t.status.padEnd(8)} ${t.role.padEnd(22)} ${t.title}${t.dependsOn.length ? `  (after ${t.dependsOn.join(", ")})` : ""}${t.agent ? `  [${t.agent}${t.costUsd !== undefined ? ` ${money(t.costUsd)} ${t.costKind ?? ""}` : ""}]` : ""}${t.branch ? `  branch ${t.branch}` : ""}${t.error ? `  ! ${t.error}` : ""}`,
         );
+      return 0;
+    }
+    case "config": {
+      const id = need(0, "org id");
+      const sets = rest.slice(1);
+      const org = sets.length ? configureOrg(root, id, sets) : loadOrg(root, id);
+      if (json) out(JSON.stringify({ verify: org.verify, curation: org.curation, supervisor: org.supervisor }));
+      else
+        out(
+          `critic: ${org.verify.critic.enabled ? `on (${org.verify.critic.rounds} round(s), max ${money(org.verify.critic.maxUsd)}/review${org.verify.critic.model ? `, ${org.verify.critic.model}` : ""})` : "off"}\n` +
+            `curation: ${org.curation.enabled ? `on (retrieve ${org.curation.retrieve})` : "off"}\n` +
+            `supervisor: ${org.supervisor.enabled ? `on, metric ${org.supervisor.metric ? `${org.supervisor.metric.name} (${org.supervisor.metric.source}, ${org.supervisor.metric.direction})` : "NOT SET"}, window ${org.supervisor.window}, epsilon ${org.supervisor.epsilon}` : "off"}`,
+        );
+      return 0;
+    }
+    case "reviews": {
+      const id = need(0, "org id");
+      const rows = readReviews(root, id).filter((r) => !str(values["task"]) || r.task === str(values["task"]));
+      if (json) out(JSON.stringify(rows));
+      else if (!rows.length)
+        out("No critic reviews yet (enable: evolve org config " + id + " verify.critic.enabled=true).");
+      for (const r of rows)
+        out(
+          `${r.ts.slice(11, 19)} ${r.task} ${r.agent} round ${r.round} ${r.verdict.padEnd(6)} ${money(r.costUsd)}  ${r.issues
+            .map((i) => `[${i.severity}] ${i.text}`)
+            .join(" | ")
+            .slice(0, 200)}${r.error ? `  (${r.error})` : ""}`,
+        );
+      return 0;
+    }
+    case "curation": {
+      const id = need(0, "org id");
+      const rows = readCuration(root, id).filter((r) => !str(values["class"]) || r.class === str(values["class"]));
+      if (json) out(JSON.stringify(rows));
+      else if (!rows.length) out("Nothing curated yet (enable: evolve org config " + id + " curation.enabled=true).");
+      for (const r of rows)
+        out(
+          `${r.ts.slice(11, 19)} ${r.agent} ${(r.task ?? "-").padEnd(3)} ${r.class.padEnd(11)} ${r.confidence.padEnd(6)} ${r.actionable ? "agent's own" : "not the agent's fault"}  ${r.evidence.join("; ").slice(0, 160)}`,
+        );
+      return 0;
+    }
+    case "evolution": {
+      const id = need(0, "org id");
+      const rows = readEvolution(root, id);
+      if (json) out(JSON.stringify(rows));
+      else if (!rows.length) out("No supervisor events yet.");
+      for (const e of rows) out(`${e.ts.slice(11, 19)} ${e.kind.padEnd(10)} ${e.detail.slice(0, 220)}`);
+      return 0;
+    }
+    case "metric": {
+      const id = need(0, "org id");
+      if (rest[1] === "record") {
+        const v = Number(need(2, "value"));
+        if (!Number.isFinite(v)) throw new OrgError("value must be a number");
+        const org = loadOrg(root, id);
+        if (!org.supervisor.metric) throw new OrgError("set supervisor.metric.name first (evolve org config)");
+        const p = recordMetric(root, id, {
+          metric: org.supervisor.metric.name,
+          value: v,
+          ...(str(values["task"]) ? { task: str(values["task"])! } : {}),
+          source: "recorded",
+        });
+        out(`recorded ${p.metric} = ${p.value}`);
+        return 0;
+      }
+      const pts = readMetrics(root, id);
+      if (json) out(JSON.stringify(pts));
+      else if (!pts.length) out("No metric points yet.");
+      for (const p of pts) out(`${p.ts.slice(11, 19)} ${p.metric} ${p.value}  ${p.task ?? ""} ${p.agent ?? ""}`);
+      return 0;
+    }
+    case "supervise": {
+      const id = need(0, "org id");
+      const org = loadOrg(root, id);
+      const m = org.supervisor.metric;
+      if (m?.source === "command" && m.command) {
+        const v = runMetricCommand(root, m.command);
+        if (v !== undefined) recordMetric(root, id, { metric: m.name, value: v, source: "command" });
+        else out("The metric command did not print a number; no point recorded.");
+      }
+      const r = supervise(root, id);
+      out(
+        `${r.state}: ${r.detail}${(r.applied ?? []).length ? `\nApplied: ${(r.applied ?? []).map(describeChange).join("; ")}` : ""}`,
+      );
       return 0;
     }
     case "collect": {
@@ -450,6 +553,20 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
       const aid = need(1, "approval id");
       const by = assertHumanName(str(values["by"]));
       const a = resolveApproval(root, id, aid, sub, by, str(values["note"]));
+      if (a.approvalClass === APPROVAL_CLASS_TEAM) {
+        const r = supervise(root, id);
+        out(
+          `${a.id}: ${a.status} by ${by}\n` +
+            (sub === "approve"
+              ? (r.applied ?? []).length
+                ? `Applied: ${(r.applied ?? []).map(describeChange).join("; ")}`
+                : "The proposal was approved but not applied (it failed re-verification; see: evolve org evolution " +
+                  id +
+                  ")."
+              : "The proposal was rejected and will not be proposed again."),
+        );
+        return 0;
+      }
       const ag = getAgent(root, id, a.agent);
       const live = ag && (ag.status === "running" || ag.status === "starting");
       out(

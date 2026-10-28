@@ -20,6 +20,26 @@ import { collectBranch } from "./sandbox.js";
 import { buildBwrapArgs, createRuntime, runInBwrapAsync } from "./isolation.js";
 import { isKilled, isStopped } from "./agents.js";
 import { startAgent, type CliRef } from "./runner.js";
+import {
+  criticPrompt,
+  diffForBranch,
+  diffSha,
+  recordReview,
+  revisionPrompt,
+  runCritic,
+  type ReviewRow,
+  type Verdict,
+} from "./critic.js";
+import {
+  classifyFailure,
+  collectFacts,
+  recordCuration,
+  retrieveSimilar,
+  similarBlock,
+  toolSequence,
+  type FailureClass,
+} from "./curation.js";
+import { recordMetric, supervise } from "./supervisor.js";
 
 export const MAX_TASKS = 8;
 export const TASK_STATUSES = ["todo", "running", "done", "failed", "blocked"] as const;
@@ -45,6 +65,10 @@ export interface Task {
   error?: string;
   startedAt?: string;
   endedAt?: string;
+  /** Verify / Curate (ADR-0015): reviews held, the last critic verdict, and whose failure it was. */
+  rounds?: number;
+  review?: "accept" | "revise" | "error";
+  class?: FailureClass;
 }
 
 export interface Board {
@@ -55,7 +79,19 @@ export interface Board {
 
 export interface BoardEvent {
   ts: string;
-  kind: "plan" | "created" | "assigned" | "ran" | "committed" | "handoff" | "done" | "failed" | "blocked" | "halted";
+  kind:
+    | "plan"
+    | "created"
+    | "assigned"
+    | "ran"
+    | "committed"
+    | "handoff"
+    | "reviewed"
+    | "curated"
+    | "done"
+    | "failed"
+    | "blocked"
+    | "halted";
   task?: string;
   by: string;
   detail: string;
@@ -297,6 +333,8 @@ export interface RunBoardOptions extends HostOpts {
   concurrency?: number;
   /** Per-task agent cap (USD); the org's own limits still apply. */
   maxBudgetUsd?: number;
+  /** Total for one task across the author, every revision and every critic call (USD): the matched-budget knob. */
+  taskBudgetUsd?: number;
 }
 
 export interface BoardRunResult {
@@ -411,71 +449,277 @@ async function runTask(
   o: RunBoardOptions,
 ): Promise<void> {
   try {
-    const rec = await startAgent(root, orgId, {
-      role: t.role,
-      task: taskPrompt(t, deps),
-      wait: true,
-      ...hostOpts(o),
-      ...(base ? { base } : {}),
-      ...(o.maxBudgetUsd ? { maxBudgetUsd: o.maxBudgetUsd } : {}),
-    });
-    patchTask(root, orgId, t.id, { agent: rec.id });
-    log(root, orgId, {
-      kind: "ran",
-      task: t.id,
-      by: "orchestrator",
-      agent: rec.id,
-      role: t.role,
-      detail: `agent ${rec.id} ran in ${rec.sandbox.mode}`,
-    });
-    let branch: string | undefined;
-    if (rec.status === "done") {
-      const c = await commitLeftovers(rec, t);
-      if (c)
+    const critic = org.verify.critic;
+    const roleDef = org.roles.find((r) => r.id === t.role);
+    const writes = !!roleDef && roleDef.policy.files.write.allow.length > 0;
+    const repo = resolve(root, org.scope.repos[0] ?? ".");
+    const diffBase = base ?? "HEAD";
+    // Curation: a few similar prior successes as context (data from this org's own history).
+    let basePrompt = taskPrompt(t, deps);
+    if (org.curation.enabled && org.curation.retrieve > 0) {
+      const sims = retrieveSimilar(root, orgId, `${t.title}\n${t.instructions}`, org.curation.retrieve);
+      if (sims.length) {
+        basePrompt += similarBlock(sims);
         log(root, orgId, {
-          kind: "committed",
+          kind: "curated",
           task: t.id,
-          by: "orchestrator",
-          agent: rec.id,
-          role: t.role,
-          detail: c,
+          by: "curation",
+          detail: `gave the agent ${sims.length} similar prior success(es): ${sims.map((x) => `${x.agent} (${x.similarity})`).join(", ")}`,
         });
-      try {
-        const c = collectBranch(root, org, rec.id);
-        const baseHead = runGit(resolve(root, org.scope.repos[0] ?? "."), ["rev-parse", base ?? "HEAD"]);
-        // Only a branch that moved past its start is a handoff.
-        if (c.head && c.head !== baseHead) branch = c.branch;
-      } catch {
-        /* no sandbox to collect (copy/empty): no branch handoff */
       }
     }
+    let prompt = basePrompt;
+    let attemptBase = base;
+    let spent = 0;
+    let spentKnown = true;
+    let round = 0;
+    let rec!: AgentRecord;
+    let branch: string | undefined;
+    let last: Verdict | undefined;
+    let firstVerdict: Verdict["verdict"] | undefined;
+    const reviews: ReviewRow[] = [];
+    let budgetOut = false;
+    for (;;) {
+      let cap = o.maxBudgetUsd;
+      if (o.taskBudgetUsd !== undefined) {
+        const left = Math.round((o.taskBudgetUsd - spent) * 1e6) / 1e6;
+        if (left < 0.004) {
+          budgetOut = true;
+          break;
+        }
+        cap = cap === undefined ? left : Math.min(cap, left);
+      }
+      rec = await startAgent(root, orgId, {
+        role: t.role,
+        task: prompt,
+        wait: true,
+        ...hostOpts(o),
+        ...(attemptBase ? { base: attemptBase } : {}),
+        ...(cap ? { maxBudgetUsd: cap } : {}),
+      });
+      if (rec.costUsd === undefined) spentKnown = false;
+      spent += rec.costUsd ?? 0;
+      patchTask(root, orgId, t.id, { agent: rec.id });
+      log(root, orgId, {
+        kind: "ran",
+        task: t.id,
+        by: "orchestrator",
+        agent: rec.id,
+        role: t.role,
+        detail: `agent ${rec.id} ran in ${rec.sandbox.mode}${round ? ` (revision ${round} after review)` : ""}`,
+      });
+      branch = undefined;
+      if (rec.status === "done") {
+        const c = await commitLeftovers(rec, t);
+        if (c)
+          log(root, orgId, {
+            kind: "committed",
+            task: t.id,
+            by: "orchestrator",
+            agent: rec.id,
+            role: t.role,
+            detail: c,
+          });
+        try {
+          const c = collectBranch(root, org, rec.id);
+          const baseHead = runGit(repo, ["rev-parse", attemptBase ?? "HEAD"]);
+          // Only a branch that moved past its start is a handoff.
+          if (c.head && c.head !== baseHead) branch = c.branch;
+        } catch {
+          /* no sandbox to collect (copy/empty): no branch handoff */
+        }
+      }
+      // L3: an independent critic on the CHANGE. Only for roles that write, and only on a finished run.
+      if (!(critic.enabled && rec.status === "done" && writes)) break;
+      round++;
+      const author = rec.id;
+      let v: Verdict;
+      let costUsd = 0;
+      let dsha = "none";
+      let dbytes = 0;
+      if (!branch) {
+        v = {
+          verdict: "revise",
+          issues: [{ severity: "blocker", text: "No change was committed, but the task asks for one." }],
+        };
+      } else {
+        const diff = diffForBranch(repo, diffBase, branch);
+        dsha = diffSha(diff);
+        dbytes = diff.length;
+        const run = await runCritic(root, org, criticPrompt(t.title, t.instructions, diff, round), {
+          ...(o.claudeCommand ? { claudeCommand: o.claudeCommand } : {}),
+          ...(o.model && !critic.model ? { model: o.model } : {}),
+        });
+        v = run.verdict;
+        costUsd = run.costUsd;
+        spent += costUsd;
+      }
+      const row: ReviewRow = {
+        ts: now(),
+        task: t.id,
+        agent: author,
+        round,
+        verdict: v.verdict,
+        issues: v.issues,
+        diffSha: dsha,
+        diffBytes: dbytes,
+        costUsd,
+        model: critic.model ?? o.model ?? org.model,
+        ...(v.error ? { error: v.error } : {}),
+      };
+      recordReview(root, orgId, row);
+      reviews.push(row);
+      last = v;
+      firstVerdict ??= v.verdict;
+      log(root, orgId, {
+        kind: "reviewed",
+        task: t.id,
+        by: "critic",
+        agent: author,
+        role: t.role,
+        ...(branch ? { branch } : {}),
+        detail: `review ${round}/${critic.rounds}: ${v.verdict}${
+          v.issues.length
+            ? ` — ${v.issues
+                .map((i) => `[${i.severity}] ${i.text}`)
+                .join(" | ")
+                .slice(0, 400)}`
+            : ""
+        }${v.error ? ` (${v.error})` : ""} · $${costUsd.toFixed(4)}`,
+      });
+      if (v.verdict !== "revise" || round >= critic.rounds) break;
+      prompt = revisionPrompt(basePrompt, round, v.issues);
+      if (branch) attemptBase = branch;
+    }
     const summary = redactText(finalMessage(root, orgId, rec.id), 1500);
-    const ok = rec.status === "done";
+    const rejected = last?.verdict === "revise";
+    const ran = rec.status === "done";
+    let ok = ran && !rejected && !budgetOut;
+    let status: TaskStatus = ok ? "done" : "failed";
+    let error: string | undefined = !ran
+      ? `agent ${rec.status}${rec.error ? `: ${rec.error}` : ""}`.slice(0, 300)
+      : budgetOut
+        ? "the task's budget ran out before the critic accepted it"
+        : rejected
+          ? `the critic did not accept the change after ${round} review(s): ${last!.issues.map((i) => i.text).join(" | ")}`.slice(
+              0,
+              300,
+            )
+          : undefined;
+    // Curation: whose failure was it? Learning and the supervisor only count the agent's own.
+    let cls: FailureClass | undefined;
+    if (org.curation.enabled) {
+      const facts = collectFacts(root, orgId, rec.id, summary, reviews, !!branch);
+      if (facts) {
+        if (ok) {
+          const row = recordCuration(root, orgId, {
+            agent: rec.id,
+            task: t.id,
+            role: t.role,
+            class: "success",
+            confidence: last?.verdict === "accept" ? "high" : "medium",
+            evidence: [last ? "the critic accepted the change" : "the run finished"],
+            actionable: false,
+            taskText: `${t.title}\n${t.instructions}`,
+            summary,
+            tools: toolSequence(facts.events),
+            costUsd: spent,
+          });
+          cls = row.class;
+        } else {
+          const c = classifyFailure(facts);
+          const row = recordCuration(root, orgId, {
+            agent: rec.id,
+            task: t.id,
+            role: t.role,
+            ...c,
+            costUsd: spent,
+          });
+          cls = row.class;
+          log(root, orgId, {
+            kind: "curated",
+            task: t.id,
+            by: "curation",
+            agent: rec.id,
+            detail: `failure classed as ${row.class} (${row.confidence}): ${row.evidence.join("; ").slice(0, 300)}`,
+          });
+          if (["environment", "harness", "infeasible"].includes(row.class)) {
+            status = "blocked";
+            error = `not the agent's fault (${row.class}): ${row.evidence[0] ?? ""}`.slice(0, 300);
+          }
+        }
+      }
+    }
     patchTask(root, orgId, t.id, {
-      status: ok ? "done" : "failed",
+      status,
       endedAt: now(),
       summary,
       ...(branch ? { branch } : {}),
-      ...(rec.costUsd !== undefined ? { costUsd: rec.costUsd } : {}),
+      ...(spentKnown || spent > 0 ? { costUsd: spent } : {}),
       ...(rec.costKind ? { costKind: rec.costKind } : {}),
-      ...(!ok ? { error: `agent ${rec.status}${rec.error ? `: ${rec.error}` : ""}`.slice(0, 300) } : {}),
+      ...(round ? { rounds: round } : {}),
+      ...(last ? { review: last.verdict } : {}),
+      ...(cls ? { class: cls } : {}),
+      ...(error ? { error } : {}),
     });
     log(root, orgId, {
-      kind: ok ? "done" : "failed",
+      kind: status === "done" ? "done" : status === "blocked" ? "blocked" : "failed",
       task: t.id,
       by: rec.id,
       agent: rec.id,
       role: t.role,
       ...(branch ? { branch } : {}),
-      detail: ok
-        ? `${branch ? `committed on ${branch}; ` : "no commit; "}$${(rec.costUsd ?? 0).toFixed(4)} ${rec.costKind ?? ""}`.trim()
-        : `agent ${rec.status}: ${rec.error ?? ""}`.slice(0, 300),
+      detail:
+        status === "done"
+          ? `${branch ? `committed on ${branch}; ` : "no commit; "}$${spent.toFixed(4)} ${rec.costKind ?? ""}${round ? ` · ${round} review(s), last ${last?.verdict}` : ""}`.trim()
+          : (error ?? "").slice(0, 300),
     });
+    ok = status === "done";
+    await feedSupervisor(root, orgId, org, t, rec.id, { ok, cls, spent, firstVerdict, reviewed: round > 0 });
   } catch (e) {
     const msg = (e as Error).message.slice(0, 300);
     patchTask(root, orgId, t.id, { status: "failed", endedAt: now(), error: msg });
     log(root, orgId, { kind: "failed", task: t.id, by: "orchestrator", detail: msg });
   }
+}
+
+/** After each task: record the built-in metric point (never blaming the team for the world's faults) and run one supervisor pass. */
+async function feedSupervisor(
+  root: string,
+  orgId: string,
+  org: Org,
+  t: Task,
+  agent: string,
+  r: { ok: boolean; cls: FailureClass | undefined; spent: number; firstVerdict: string | undefined; reviewed: boolean },
+): Promise<void> {
+  const sv = org.supervisor;
+  if (!sv.enabled || !sv.metric) return;
+  try {
+    const m = sv.metric;
+    const notTeamFault = !r.ok && r.cls !== undefined && r.cls !== "agent_fault";
+    let value: number | undefined;
+    if (m.source === "task_pass_rate") value = notTeamFault ? undefined : r.ok ? 1 : 0;
+    else if (m.source === "critic_accept_rate") value = r.reviewed ? (r.firstVerdict === "accept" ? 1 : 0) : undefined;
+    else if (m.source === "cost_per_task") value = r.spent;
+    else if (m.source === "command" && m.command) value = runMetricCommand(root, m.command);
+    if (value !== undefined) recordMetric(root, orgId, { metric: m.name, value, task: t.id, agent, source: m.source });
+    supervise(root, orgId);
+  } catch (e) {
+    log(root, orgId, {
+      kind: "failed",
+      task: t.id,
+      by: "supervisor",
+      detail: `supervisor pass failed: ${(e as Error).message}`.slice(0, 300),
+    });
+  }
+}
+
+/** A metric command the USER wrote in org.yaml (agents cannot write it): last stdout line must be a number. */
+export function runMetricCommand(root: string, command: string): number | undefined {
+  const r = spawnSync("sh", ["-c", command], { cwd: root, encoding: "utf8", timeout: 60_000 });
+  if (r.status !== 0) return undefined;
+  const n = Number((r.stdout ?? "").trim().split("\n").at(-1));
+  return Number.isFinite(n) ? n : undefined;
 }
 
 function runGit(repo: string, args: string[]): string {

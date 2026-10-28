@@ -29,6 +29,13 @@ export const paths = (root: string, id: string) => {
     boardLog: join(d, "board.jsonl"),
     boardRun: join(d, "board.run.json"),
     sandboxes: join(d, "sandboxes"),
+    /** Verify / Curate / Evolve (ADR-0015). */
+    reviews: join(d, "reviews.jsonl"),
+    curation: join(d, "curation.jsonl"),
+    metrics: join(d, "metrics.jsonl"),
+    evolution: join(d, "evolution.jsonl"),
+    learningDoc: join(d, "learning.md"),
+    proposals: join(d, "proposals"),
     kill: join(d, "KILL"),
     stop: join(d, "STOP"),
     ui: join(d, "ui.log"),

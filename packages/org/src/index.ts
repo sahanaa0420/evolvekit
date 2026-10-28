@@ -19,3 +19,6 @@ export * from "./trace.js";
 export * from "./trace-read.js";
 export * from "./seatbelt.js";
 export * from "./seatbelt-run.js";
+export * from "./critic.js";
+export * from "./curation.js";
+export * from "./supervisor.js";

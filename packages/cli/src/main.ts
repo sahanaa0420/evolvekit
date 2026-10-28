@@ -182,6 +182,8 @@ export async function main(argv: string[], io: IO): Promise<number> {
       concurrency: { type: "string" },
       seed: { type: "string" },
       "max-budget-usd": { type: "string" },
+      "task-budget": { type: "string" },
+      class: { type: "string" },
       by: { type: "string" },
       note: { type: "string" },
       reason: { type: "string" },

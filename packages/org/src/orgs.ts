@@ -37,6 +37,9 @@ export interface CreateOrgInput {
   host?: "claude" | "codex";
   sandbox?: OrgInput["sandbox"];
   approvals?: OrgInput["approvals"];
+  verify?: OrgInput["verify"];
+  curation?: OrgInput["curation"];
+  supervisor?: OrgInput["supervisor"];
   /** Role template ids, or `{template, id}` to instantiate under another role id. Defaults per org type. */
   templates?: (string | { template: string; id?: string })[];
   /** Fully specified roles (merged after the templates). */
@@ -73,6 +76,9 @@ export function buildOrg(i: CreateOrgInput): Org {
     ...(i.host ? { host: i.host } : {}),
     ...(i.sandbox ? { sandbox: i.sandbox } : {}),
     ...(i.approvals ? { approvals: i.approvals } : {}),
+    ...(i.verify ? { verify: i.verify } : {}),
+    ...(i.curation ? { curation: i.curation } : {}),
+    ...(i.supervisor ? { supervisor: i.supervisor } : {}),
     roles,
   });
   if (!r.success)
@@ -164,7 +170,20 @@ export function removeRole(root: string, orgId: string, roleId: string): Org {
 }
 
 export type OrgPatch = Partial<
-  Pick<Org, "name" | "goal" | "model" | "host" | "scope" | "budget" | "sandbox" | "approvals">
+  Pick<
+    Org,
+    | "name"
+    | "goal"
+    | "model"
+    | "host"
+    | "scope"
+    | "budget"
+    | "sandbox"
+    | "approvals"
+    | "verify"
+    | "curation"
+    | "supervisor"
+  >
 >;
 
 export function updateOrg(root: string, orgId: string, patch: OrgPatch): Org {
@@ -286,4 +305,47 @@ export function listOrgs(root: string): OrgSummary[] {
     .filter((d) => SLUG_RE.test(d) && existsSync(paths(root, d).org))
     .sort()
     .map((d) => summarizeOrg(root, d));
+}
+
+// ── verify / curate / evolve settings ──────────────────────────────────────────────────────────────────
+
+const CONFIG_ROOTS = ["verify", "curation", "supervisor"] as const;
+
+/**
+ * `evolve org config <id> verify.critic.enabled=true supervisor.metric.name=pass-rate …`: sets keys under
+ * verify, curation or supervisor only (never roles, scope, budget or policy), then validates the whole org.
+ * Values are JSON when they parse as JSON (true, 3, 0.05), else a string.
+ */
+export function configureOrg(root: string, orgId: string, assignments: string[]): Org {
+  const org = loadOrg(root, orgId);
+  const next: Record<string, unknown> = {
+    verify: structuredClone(org.verify),
+    curation: structuredClone(org.curation),
+    supervisor: structuredClone(org.supervisor),
+  };
+  for (const a of assignments) {
+    const eq = a.indexOf("=");
+    if (eq < 1) throw new OrgError(`"${a}" is not KEY=VALUE`);
+    const path = a.slice(0, eq).split(".");
+    if (!(CONFIG_ROOTS as readonly string[]).includes(path[0] ?? ""))
+      throw new OrgError(
+        `"${path[0]}" cannot be set here: only ${CONFIG_ROOTS.join(", ")} (use org.yaml for the rest)`,
+      );
+    if (path.some((k) => k === "__proto__" || k === "constructor" || k === "prototype"))
+      throw new OrgError(`bad key "${a.slice(0, eq)}"`);
+    const raw = a.slice(eq + 1);
+    let val: unknown = raw;
+    try {
+      val = JSON.parse(raw);
+    } catch {
+      /* a plain string */
+    }
+    let cur = next as Record<string, unknown>;
+    for (const k of path.slice(0, -1)) {
+      const n = cur[k];
+      cur = (typeof n === "object" && n !== null ? n : (cur[k] = {})) as Record<string, unknown>;
+    }
+    cur[path.at(-1)!] = val;
+  }
+  return updateOrg(root, orgId, next as OrgPatch);
 }

@@ -5,7 +5,7 @@
   var KIND = {
     prompt: ["Task", "▶"], text: ["Assistant", "💬"], thinking: ["Thinking", "💭"], tool_call: ["Tool", "🔧"],
     tool_result: ["Result", "↩"], decision: ["Policy", "🛡"], approval: ["Approval", "✋"], skill: ["Skill", "📚"],
-    diff: ["Diff", "±"], handoff: ["Board", "🔀"], usage: ["Metering", "⛽"], status: ["Status", "●"], result: ["Finished", "🏁"]
+    diff: ["Diff", "±"], handoff: ["Board", "🔀"], review: ["Critic", "🔍"], curation: ["Curation", "🧪"], evolution: ["Supervisor", "🧭"], usage: ["Metering", "⛽"], status: ["Status", "●"], result: ["Finished", "🏁"]
   };
   var KINDS = Object.keys(KIND);
   var CSS = [
@@ -22,7 +22,7 @@
     ".evk .chart{background:var(--p);border:1px solid var(--l);border-radius:12px;padding:8px 12px;margin:0 0 12px}.evk .chart svg{width:100%;height:96px;display:block}",
     ".evk .tl{position:relative;margin-left:8px;border-left:2px solid var(--l);padding-left:18px}",
     ".evk .st{position:relative;margin:0 0 8px;background:var(--p);border:1px solid var(--l);border-radius:10px;padding:0}.evk .st:before{content:'';position:absolute;left:-27px;top:15px;width:10px;height:10px;border-radius:50%;background:var(--m);border:2px solid var(--p)}",
-    ".evk .st.k-prompt:before{background:var(--a)}.evk .st.k-text:before{background:var(--n)}.evk .st.k-thinking:before{background:#a855f7}.evk .st.k-result:before{background:var(--ok-)}.evk .st.fail:before{background:var(--b)}.evk .st.blocked:before{background:var(--w)}",
+    ".evk .st.k-prompt:before{background:var(--a)}.evk .st.k-text:before{background:var(--n)}.evk .st.k-thinking:before{background:#a855f7}.evk .st.k-result:before{background:var(--ok-)}.evk .st.k-review:before{background:#0ea5e9}.evk .st.k-curation:before{background:#14b8a6}.evk .st.k-evolution:before{background:#f59e0b}.evk .st.fail:before{background:var(--b)}.evk .st.blocked:before{background:var(--w)}",
     ".evk .st.cur{border-color:var(--a);box-shadow:0 0 0 2px var(--a2)}.evk .st.new{animation:evkflash 1.6s ease-out}@keyframes evkflash{from{background:var(--wb)}to{background:var(--p)}}",
     ".evk .hd{display:flex;gap:8px;align-items:center;padding:7px 10px;cursor:pointer;flex-wrap:wrap}.evk .hd .t{color:var(--m);font:11.5px ui-monospace,Menlo,monospace;min-width:56px}.evk .hd .ti{flex:1;min-width:160px;word-break:break-word}",
     ".evk .bd{padding:0 10px 10px;display:grid;gap:8px}.evk .sub{border-left:3px solid var(--l);padding-left:10px}",
@@ -269,14 +269,14 @@
       return node;
     }
     function defaultOpen(s) {
-      return s.fail || s.blocked || ["prompt", "text", "thinking", "result", "handoff", "diff"].indexOf(s.kind) >= 0;
+      return s.fail || s.blocked || ["prompt", "text", "thinking", "result", "handoff", "diff", "review", "curation", "evolution"].indexOf(s.kind) >= 0;
     }
 
     function detail(e) {
       var parts = [];
       var wrap = function (label, body) { return h("div", { class: "sub" }, h("div", { class: "lbl" }, label), body); };
       switch (e.kind) {
-        case "prompt": case "text": case "result": case "handoff":
+        case "prompt": case "text": case "result": case "handoff": case "review": case "curation": case "evolution":
           if (e.text) parts.push(h("div", { class: "msg" }, e.text));
           if (e.kind === "handoff") parts.push(h("div", { class: "mut" }, [e.event, e.task && "task " + e.task, e.from && "from " + e.from, e.branch && "branch " + e.branch, e.by && "by " + e.by].filter(Boolean).join(" · ")));
           if (e.kind === "result" && e.usage) parts.push(h("div", { class: "mut" }, "cost " + usd(e.usage.usd) + (e.usage.kind ? " (" + e.usage.kind + ")" : "") + " · tokens in " + fmtN(e.usage.inputTokens) + " out " + fmtN(e.usage.outputTokens) + (e.data && e.data.turns != null ? " · " + e.data.turns + " turns" : "")));

@@ -8,6 +8,7 @@ import { forgeSkills, type ForgeEntry } from "@evolvekit/skillforge";
 import type { Org } from "@evolvekit/policy";
 import { getAgent } from "./agents.js";
 import { listDir, orgsDir, paths, readJsonl } from "./layout.js";
+import { excludedFromLearning } from "./curation.js";
 
 export interface SessionOwner {
   org: string;
@@ -67,7 +68,14 @@ export async function learnOrg(root: string, orgId: string, role?: string): Prom
   const store = Store.open(root);
   try {
     const owners = classifySessions(root, store);
-    const mine = new Map([...owners].filter(([, o]) => o.org === orgId && (!role || o.role === role)));
+    // Curate before reflecting (ADR-0015): runs that failed for a reason that is not the agent's own (environment,
+    // harness, flaky test, infeasible task, noisy judge) are not evidence about how the agent behaves.
+    const skip = excludedFromLearning(root, orgId);
+    const mine = new Map(
+      [...owners].filter(
+        ([, o]) => o.org === orgId && (!role || o.role === role) && !(o.agent !== undefined && skip.has(o.agent)),
+      ),
+    );
     const events = store.allEvents().filter((e) => mine.has(e.sessionId));
     const lessons = reflect(events).lessons;
     let created = 0;

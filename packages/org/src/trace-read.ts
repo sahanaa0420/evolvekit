@@ -4,6 +4,9 @@ import { listApprovals } from "./approvals.js";
 import { getAgent, listAgents, type AgentRecord } from "./agents.js";
 import { readAudit } from "./audit.js";
 import { loadBoard, readBoardLog, type BoardEvent } from "./board.js";
+import { readReviews } from "./critic.js";
+import { readCuration } from "./curation.js";
+import { describeChange, readEvolution } from "./supervisor.js";
 import { now, paths, readJsonl } from "./layout.js";
 import { redactText } from "./redact.js";
 import { listOrgs } from "./orgs.js";
@@ -201,6 +204,53 @@ function boardEvents(root: string, org: string, agent: string): TraceEvent[] {
     }));
 }
 
+/** Critic reviews of this agent's change, curation of its run, and supervisor events that cite it as evidence. */
+function vceEvents(root: string, org: string, agent: string): TraceEvent[] {
+  const out: TraceEvent[] = [];
+  for (const r of readReviews(root, org).filter((x) => x.agent === agent))
+    out.push({
+      v: 1,
+      ts: r.ts,
+      kind: "review",
+      agent,
+      title: `Critic review ${r.round}: ${r.verdict}${r.issues.length ? ` (${r.issues.length} finding${r.issues.length > 1 ? "s" : ""})` : ""}`,
+      task: r.task,
+      status: r.verdict,
+      ok: r.verdict === "accept",
+      text: redactText(
+        r.issues.map((i) => `[${i.severity}] ${i.text}`).join("\n") || (r.error ? r.error : "no findings"),
+        2_000,
+      ),
+      usage: { usd: r.costUsd, kind: "actual" },
+      data: { round: r.round, diffSha: r.diffSha, diffBytes: r.diffBytes, model: r.model },
+    });
+  for (const c of readCuration(root, org).filter((x) => x.agent === agent))
+    out.push({
+      v: 1,
+      ts: c.ts,
+      kind: "curation",
+      agent,
+      title: `Curation: ${c.class === "success" ? "success (kept as an example)" : `${c.class.replace("_", " ")}${c.actionable ? " — the agent's own" : " — not the agent's fault"}`}`,
+      status: c.class,
+      ok: c.class === "success",
+      ...(c.task ? { task: c.task } : {}),
+      text: redactText(c.evidence.join("\n"), 2_000),
+      data: { confidence: c.confidence, actionable: c.actionable },
+    });
+  for (const e of readEvolution(root, org).filter((x) => x.evidence?.includes(agent)))
+    out.push({
+      v: 1,
+      ts: e.ts,
+      kind: "evolution",
+      agent,
+      title: `Supervisor: ${e.kind}${e.change ? " — " + describeChange(e.change).slice(0, 80) : ""}`,
+      status: e.kind,
+      text: redactText(e.detail, 1_500),
+      ...(e.proposal ? { approvalId: e.proposal } : {}),
+    });
+  return out;
+}
+
 /** Stable order: time, then the order sources were merged in. Ids and sequence numbers are assigned here. */
 export function finalize(events: TraceEvent[]): TraceEvent[] {
   return events
@@ -235,6 +285,7 @@ export function readOrgTrace(root: string, org: string, agentId: string): OrgTra
     ...approvalEvents(root, org, agentId),
     ...resumeEvents(a),
     ...boardEvents(root, org, agentId),
+    ...vceEvents(root, org, agentId),
   ]);
   return {
     org,
@@ -262,6 +313,9 @@ export function traceSignature(root: string, org: string, agentId: string): stri
     p.audit,
     p.boardLog,
     p.board,
+    p.reviews,
+    p.curation,
+    p.evolution,
     p.approvals,
     join(p.agents, `${agentId}.json`),
   ]

@@ -81,6 +81,61 @@ export const SANDBOX_MODES = ["auto", "worktree", "copy", "empty", "container"] 
  */
 export const ISOLATION_MODES = ["none", "auto", "required", "bwrap", "seatbelt"] as const;
 
+/**
+ * Verify, Curate, Evolve (ADR-0015). All off by default.
+ * - `verify.critic`: an independent reviewer (no tools, sees only the task and the diff) that must accept a board task
+ *   before it counts as done; on "revise" the author gets the findings and tries again, up to `rounds` reviews.
+ * - `curation`: classify every failed run (agent fault / environment / flaky / infeasible / noisy judge) before anything
+ *   learns from it, and give new agents a few similar prior successes as context.
+ * - `supervisor`: watches one metric, detects a plateau and PROPOSES team changes into the approval queue. It can never
+ *   change permissions, scope, budget or isolation, and nothing it proposes applies without a human approval.
+ */
+export const VerifyConfig = z
+  .object({
+    critic: z
+      .object({
+        enabled: z.boolean().default(false),
+        rounds: z.number().int().min(1).max(3).default(2),
+        model: z.string().max(60).optional(),
+        /** Cap for one review call (USD). The task's total spend is still bound by the agent cap. */
+        maxUsd: z.number().positive().max(1).default(0.03),
+      })
+      .default({}),
+  })
+  .default({});
+export type VerifyConfig = z.infer<typeof VerifyConfig>;
+
+export const CurationConfig = z
+  .object({
+    enabled: z.boolean().default(false),
+    /** How many similar prior successes to give an agent as context (0 = none). */
+    retrieve: z.number().int().min(0).max(5).default(2),
+  })
+  .default({});
+export type CurationConfig = z.infer<typeof CurationConfig>;
+
+export const METRIC_SOURCES = ["task_pass_rate", "critic_accept_rate", "cost_per_task", "recorded", "command"] as const;
+export const SupervisorConfig = z
+  .object({
+    enabled: z.boolean().default(false),
+    metric: z
+      .object({
+        name: z.string().min(1).max(60),
+        /** `recorded`: values you add with `evolve org metric`; `command`: a command YOU wrote prints a number (run by the CLI as you). */
+        source: z.enum(METRIC_SOURCES).default("task_pass_rate"),
+        command: z.string().max(300).optional(),
+        direction: z.enum(["up", "down"]).default("up"),
+        /** Optional goal: at or past it there is no plateau to fix. */
+        target: z.number().optional(),
+      })
+      .optional(),
+    /** Number of latest points compared, and how little they may move (fraction of the value range, absolute for 0..1 metrics). */
+    window: z.number().int().min(3).max(30).default(5),
+    epsilon: z.number().min(0).max(1).default(0.05),
+  })
+  .default({});
+export type SupervisorConfig = z.infer<typeof SupervisorConfig>;
+
 export const Org = z.object({
   version: z.literal(ORG_SCHEMA_VERSION),
   id: Slug,
@@ -101,6 +156,9 @@ export const Org = z.object({
    * approve releases it, reject or timeout returns a clear message. 0 = the old behaviour: fail at once and queue it.
    */
   approvals: z.object({ waitSeconds: z.number().int().min(0).max(900).default(300) }).default({}),
+  verify: VerifyConfig,
+  curation: CurationConfig,
+  supervisor: SupervisorConfig,
   roles: z
     .array(Role)
     .min(1)
