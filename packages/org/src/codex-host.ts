@@ -145,7 +145,7 @@ export async function superviseCodex(
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && ENV_CODEX.test(k)) env[k] = v;
   const command = opts.codexCommand ?? process.env["EVOLVEKIT_CODEX"] ?? "codex";
   const timeoutMs = opts.timeoutMs ?? Number(process.env["EVOLVEKIT_AGENT_TIMEOUT_MS"] || 900_000);
-  const prompt = `${systemPrompt(org, role, agentId)}\n\nTask:\n${rec.task}\n`;
+  const prompt = `${systemPrompt(org, role, agentId, { mode: rec.sandbox.mode })}\n\nTask:\n${rec.task}\n`;
 
   const sink = new TraceSink(root, orgId, agentId, role.id, "codex");
   sink.start(

@@ -143,10 +143,22 @@ export function agentEnv(
     GIT_COMMITTER_NAME: `EvolveKit ${id.org}/${id.role}`,
     GIT_COMMITTER_EMAIL: "agent@evolvekit.invalid",
     GIT_TERMINAL_PROMPT: "0",
+    // keep package managers from phoning home (update checks hit the registry and show up as denied network calls)
+    NPM_CONFIG_UPDATE_NOTIFIER: "false",
+    NPM_CONFIG_FUND: "false",
+    NPM_CONFIG_AUDIT: "false",
+    NO_UPDATE_NOTIFIER: "1",
+    DISABLE_OPENCOLLECTIVE: "1",
+    ADBLOCK: "1",
   };
 }
 
-export function systemPrompt(org: Org, role: Role, agent: string): string {
+export function systemPrompt(
+  org: Org,
+  role: Role,
+  agent: string,
+  sandboxKind?: { mode: string; hasRemote?: boolean },
+): string {
   return [
     `You are agent "${agent}" with role "${role.title ?? role.id}" in the org "${org.name}".`,
     `Org goal: ${org.goal}`,
@@ -156,6 +168,10 @@ export function systemPrompt(org: Org, role: Role, agent: string): string {
       ? `If an action needs human approval, the tool call is held for up to ${org.approvals.waitSeconds}s while a human decides: be patient, do not poll or retry it. If it is approved the call simply continues. If the result says it was rejected or not decided in time, do not retry it or look for a way around it: continue with other permitted work and mention the approval id in your final message.`
       : "If an action needs human approval it is queued automatically; do not retry it, continue with other permitted work, and mention the pending approval in your final message.",
     "Work only inside the current directory.",
+    sandboxKind?.mode === "clone"
+      ? "This directory is a standalone git clone with NO remote (there is no origin and nothing to push to). Commit your work on the branch you are on and stop; the human collects the branch. Do not run git push or git fetch."
+      : "",
+    "Package managers have no network access unless the org allows it: run tests directly (npm test, node --test) and do not try to install packages.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -392,7 +408,7 @@ export async function superviseAgent(
     "--model",
     rec.model,
     "--append-system-prompt",
-    systemPrompt(org, role, agentId),
+    systemPrompt(org, role, agentId, { mode: rec.sandbox.mode }),
   ];
   const env = agentEnv(process.env, { org: orgId, role: role.id, agent: agentId, root, sandbox: rec.sandbox.dir });
   const command = opts.claudeCommand ?? process.env["EVOLVEKIT_CLAUDE"] ?? "claude";

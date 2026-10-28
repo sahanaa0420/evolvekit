@@ -1,6 +1,6 @@
 import { bwrapStatus } from "./isolation.js";
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import {
   ORG_SCHEMA_VERSION,
@@ -86,11 +86,34 @@ export function saveOrg(root: string, org: Org): void {
   writeAtomic(paths(root, org.id).org, stringifyOrg(org));
 }
 
+/** Run data that must never be committed by a stray `git add -A`: agent clones (embedded repos), raw logs and traces. */
+export const ORG_GITIGNORE = [
+  "orgs/*/sandboxes/",
+  "orgs/*/runs/",
+  "orgs/*/traces/",
+  "orgs/*/agents/",
+  "orgs/*/sessions.jsonl",
+];
+
+/** Appends any missing ORG_GITIGNORE lines to `.agentlearn/.gitignore` (older projects get them on the next org create). */
+export function ensureOrgGitignore(root: string): void {
+  const p = join(root, ".agentlearn", ".gitignore");
+  const cur = existsSync(p) ? readFileSync(p, "utf8") : "";
+  const have = new Set(cur.split("\n").map((l) => l.trim()));
+  const add = ORG_GITIGNORE.filter((l) => !have.has(l));
+  if (!add.length) return;
+  writeFileSync(
+    p,
+    `${cur}${cur && !cur.endsWith("\n") ? "\n" : ""}${cur.includes("EvolveKit orgs") ? "" : "# EvolveKit orgs: agent clones, raw runs and traces stay local\n"}${add.join("\n")}\n`,
+  );
+}
+
 export function createOrg(root: string, input: CreateOrgInput): Org {
   const org = buildOrg(input);
   if (existsSync(paths(root, org.id).org)) throw new OrgError(`Org "${org.id}" already exists.`);
   ensureDir(orgDir(root, org.id));
   saveOrg(root, org);
+  ensureOrgGitignore(root);
   return org;
 }
 

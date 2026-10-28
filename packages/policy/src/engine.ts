@@ -673,6 +673,11 @@ function networkTargets(name: string, args: Word[]): string[] | "none" {
   if (name === "git") {
     const g = gitSub(args);
     if (!["clone", "fetch", "pull", "ls-remote", "remote", "submodule"].includes(g.sub)) return "none";
+    // `git remote`, `git remote -v`, `git remote get-url X`: they list local configuration, no connection is made.
+    if (g.sub === "remote") {
+      const r = g.rest.map((x) => x.text);
+      if (r.every((x) => x === "-v" || x === "--verbose") || (r[0] === "get-url" && r.length <= 3)) return "none";
+    }
     return g.rest.map((x) => x.text).filter((x) => /^[a-z][a-z0-9+.-]*:\/\/|^[^\s/@]+@[^\s/:]+:/i.test(x));
   }
   if (!NET_COMMANDS.has(name)) return "none";

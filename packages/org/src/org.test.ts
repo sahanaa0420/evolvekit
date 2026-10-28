@@ -448,3 +448,23 @@ describe("sandboxes", () => {
     expect(() => createSandbox(root, org, "e1", "unit-test-engineer")).toThrow(/escapes/);
   });
 });
+
+describe("usability: a stray `git add -A` must not commit agent clones or raw runs", () => {
+  it("createOrg adds the ignore rules (once), and git then ignores sandboxes, runs and traces", () => {
+    sh(root, "init", "-q");
+    createOrg(root, { name: "G", goal: "g", type: "engineering" });
+    createOrg(root, { name: "G2", goal: "g", type: "engineering" });
+    const gi = readFileSync(join(root, ".agentlearn", ".gitignore"), "utf8");
+    expect(gi).toContain("orgs/*/sandboxes/");
+    expect(gi.match(/orgs\/\*\/sandboxes\//g)).toHaveLength(1);
+    expect(gi).toContain("trajectories/"); // the original rules survive
+    for (const f of ["sandboxes/a1/x.txt", "runs/a1.jsonl", "traces/a1.jsonl", "agents/a1.json", "sessions.jsonl"]) {
+      mkdirSync(join(root, ".agentlearn", "orgs", "g", f, ".."), { recursive: true });
+      writeFileSync(join(root, ".agentlearn", "orgs", "g", f), "x");
+    }
+    const staged = sh(root, "add", "-A", "-n");
+    expect(staged).toContain("orgs/g/org.yaml"); // the org definition is still shareable
+    for (const hidden of ["sandboxes", "runs/", "traces/", "agents/", "sessions.jsonl"])
+      expect(staged).not.toContain(hidden);
+  });
+});

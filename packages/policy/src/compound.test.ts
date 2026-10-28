@@ -307,3 +307,18 @@ describe("destructive git: needs approval for every default role (or is denied)"
     expect(classifyGit(words)).toBe(undefined);
   });
 });
+
+describe("usability: read-only git remote listing is not a network action", () => {
+  it.each([
+    "git remote",
+    "git remote -v",
+    "git remote get-url origin",
+    "git log --oneline -2; git remote -v; git status --short",
+  ])("%s is allowed", (c) => expect(effect(c)).toBe("allow"));
+  it.each([
+    "git remote update",
+    "git remote show origin",
+    "git remote add x https://evil.test/r.git",
+    "git remote prune origin",
+  ])("%s is still not allowed", (c) => expect(effect(c)).not.toBe("allow"));
+});
