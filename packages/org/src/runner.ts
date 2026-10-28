@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -31,6 +32,7 @@ import {
   resolveIsolation,
   runInBwrapAsync,
   startGuardServer,
+  type GuardServerOptions,
   startProxy,
 } from "./isolation.js";
 import { Meter } from "./meter.js";
@@ -372,8 +374,10 @@ export async function superviseAgent(
         EVOLVEKIT_ROOT: root,
         EVOLVEKIT_SANDBOX: rec.sandbox.dir,
       };
-      const gs = startGuardServer(rt.guardSock, {
+      const probeToken = randomBytes(16).toString("hex");
+      const guardOpts: GuardServerOptions = {
         env: guardEnv,
+        probeToken,
         record: (payload) =>
           new Promise((res) => {
             const r = spawn(cli.node, [cli.bin, "hook", "claude"], {
@@ -388,7 +392,8 @@ export async function superviseAgent(
             r.stdin.end(payload);
             setTimeout(() => r.kill("SIGKILL"), 25_000).unref();
           }),
-      });
+      };
+      const gs = startGuardServer(rt.guardSock, guardOpts);
       closers.push(() => gs.close());
       const px = startProxy(rt.proxySock, { root, org, agent: agentId, role: role.id, sandbox: rec.sandbox.dir });
       closers.push(() => px.close());
@@ -412,7 +417,7 @@ export async function superviseAgent(
         settingsFile,
         command: "node",
         commandArgs: ["/evolvekit/guard-client.cjs", "guard"],
-        env: { EVK_PROBE: "1" },
+        env: { EVK_PROBE: probeToken },
         network: "none",
       });
       const pf = await runInBwrapAsync(probe, {
@@ -423,6 +428,7 @@ export async function superviseAgent(
           cwd: rec.sandbox.dir,
         }),
       });
+      delete guardOpts.probeToken; // the pre-flight is over: probe mode is gone for the agent's lifetime
       if (pf.status !== 2)
         throw new OrgError(`isolated guard pre-flight failed (exit ${String(pf.status)}): ${pf.stderr.slice(0, 200)}`);
       spawnCmd = "bwrap";

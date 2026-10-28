@@ -156,7 +156,7 @@ process.stdin.on("end", () => {
     if (r.message) process.stderr.write(String(r.message) + "\\n");
     process.exit(r.exit === 0 ? 0 : 2);
   });
-  s.end(JSON.stringify({ kind, payload, probe: process.env.EVK_PROBE === "1" }));
+  s.end(JSON.stringify({ kind, payload, probe: process.env.EVK_PROBE || undefined }));
 });
 `;
 
@@ -295,10 +295,83 @@ export interface GuardServerOptions {
   env: GuardEnv;
   /** Runs the trajectory-recording hook for the host (outside the sandbox, with the sandbox as cwd). */
   record?: (payload: string) => Promise<string>;
+  /**
+   * A random secret that switches a request into "probe" mode (no audit, no approval queue). Only the supervisor's
+   * own pre-flight knows it; clear it once the pre-flight is done. Without it `probe` is ignored, so an agent
+   * that can reach the socket cannot ask unaudited what-if questions (audit M2).
+   */
+  probeToken?: string | undefined;
+}
+
+/** What a sandbox may write into its own trajectory through the `record` hook (audit M2). */
+const RECORD_EVENTS = new Set([
+  "PreToolUse",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "SessionStart",
+  "UserPromptSubmit",
+  "Stop",
+  "SubagentStop",
+  "SessionEnd",
+  "PreCompact",
+  "Notification",
+]);
+const MAX_RECORD_BYTES = 1_000_000;
+const MAX_RECORDS = 5000;
+
+/**
+ * Decides whether a `record` request looks like the host's own hook call. Nothing here is authentication (the
+ * agent runs as the same user as the hook client, so any secret the client can read, the agent can read), but it
+ * removes the cheap forgeries: tool events must refer to a tool call the guard actually saw (and audited), the
+ * task prompt can be recorded once, and sizes and counts are capped.
+ */
+export class RecordGate {
+  private seen = new Set<string>();
+  private prompts = 0;
+  private starts = 0;
+  private total = 0;
+  /** Called for every guarded call (the guard audits it), so later tool events can be tied to it. */
+  noteGuarded(payload: string): void {
+    const id = toolUseId(payload);
+    if (id) this.seen.add(id);
+  }
+  async admit(payload: string, waitMs = 3000): Promise<boolean> {
+    if (payload.length > MAX_RECORD_BYTES || ++this.total > MAX_RECORDS) return false;
+    let p: { hook_event_name?: unknown; tool_use_id?: unknown };
+    try {
+      p = JSON.parse(payload) as typeof p;
+    } catch {
+      return false;
+    }
+    if (typeof p !== "object" || p === null || typeof p.hook_event_name !== "string") return false;
+    const ev = p.hook_event_name;
+    if (!RECORD_EVENTS.has(ev)) return false;
+    if (ev === "UserPromptSubmit") return ++this.prompts <= 1;
+    if (ev === "SessionStart") return ++this.starts <= 3;
+    if (ev === "PreToolUse" || ev === "PostToolUse" || ev === "PostToolUseFailure") {
+      if (typeof p.tool_use_id !== "string" || !p.tool_use_id) return false;
+      // hooks of one tool call run in parallel: give the guard's request a moment to arrive
+      const until = Date.now() + waitMs;
+      while (!this.seen.has(p.tool_use_id)) {
+        if (Date.now() > until) return false;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    }
+    return true;
+  }
+}
+function toolUseId(payload: string): string | undefined {
+  try {
+    const id = (JSON.parse(payload) as { tool_use_id?: unknown }).tool_use_id;
+    return typeof id === "string" && id ? id : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The hook endpoint the in-sandbox client talks to. One request per connection. */
 export function startGuardServer(socketPath: string, o: GuardServerOptions): Server {
+  const gate = new RecordGate();
   const srv = createNetServer({ allowHalfOpen: true }, (c) => {
     const chunks: Buffer[] = [];
     c.on("data", (d: Buffer) => {
@@ -317,10 +390,13 @@ export function startGuardServer(socketPath: string, o: GuardServerOptions): Ser
           };
           if (typeof req.payload !== "string") throw new Error("no payload");
           if (req.kind === "record") {
-            const stdout = o.record ? await o.record(req.payload) : "";
+            const ok = o.record ? await gate.admit(req.payload) : false;
+            const stdout = ok && o.record ? await o.record(req.payload) : "";
             reply = { exit: 0, ...(stdout ? { stdout } : {}) };
           } else {
-            const env: GuardEnv = { ...o.env, ...(req.probe === true ? { EVOLVEKIT_GUARD_PROBE: "1" } : {}) };
+            const isProbe = o.probeToken !== undefined && req.probe === o.probeToken;
+            if (!isProbe) gate.noteGuarded(req.payload);
+            const env: GuardEnv = { ...o.env, ...(isProbe ? { EVOLVEKIT_GUARD_PROBE: "1" } : {}) };
             const r = await guardDecision(req.payload, env);
             reply = { exit: r.exit, ...(r.message ? { message: r.message } : {}) };
           }
