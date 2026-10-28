@@ -190,7 +190,9 @@ describe("usability: an install approval warns when the org has no network", () 
     });
     await guardDecision(install, env);
     expect(pending()[0]?.reason).toMatch(/network scope allows no hosts/);
-    updateOrg(root, "w", { scope: { network: ["registry.npmjs.org"] } });
+    updateOrg(root, "w", {
+      scope: { ...loadOrg(root, "w").scope, network: ["registry.npmjs.org"] },
+    });
     const second = JSON.stringify({
       hook_event_name: "PreToolUse",
       tool_name: "Bash",

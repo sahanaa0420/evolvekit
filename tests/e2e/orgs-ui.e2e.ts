@@ -15,7 +15,16 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromium, type Browser, type Page } from "playwright";
 import { initAgentLearn } from "@evolvekit/store";
-import { getAgent, getApproval, guardDecision, listApprovals, loadOrg, saveAgent, createSandbox } from "@evolvekit/org";
+import {
+  getAgent,
+  getApproval,
+  guardDecision,
+  listApprovals,
+  loadOrg,
+  saveAgent,
+  createSandbox,
+  updateOrg,
+} from "@evolvekit/org";
 import { startUi, type RunningUi } from "@evolvekit/ui";
 
 const CLI = fileURLToPath(new URL("../../packages/cli/dist/bin.js", import.meta.url));
@@ -101,6 +110,9 @@ describe("Orgs UI in a real browser", () => {
   it("a human approves a pending push by typing their name; a machine-like name is refused", async () => {
     if (!ready()) return;
     // an agent record + the real guard turn `git push` into a pending approval, with no model involved
+    // This test drives the guard in-process with no agent: use the refuse-at-once mode (waitSeconds 0),
+    // otherwise the new default would hold the call for minutes waiting for the click below.
+    updateOrg(root, "e2e-squad", { approvals: { waitSeconds: 0 } });
     const org = loadOrg(root, "e2e-squad");
     const role = org.roles.find((r) => r.id === "backend-engineer")!.id;
     const sb = createSandbox(root, org, "e2e-1", role);
