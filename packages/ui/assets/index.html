@@ -4,9 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EvolveKit — local dashboard</title>
+<script>try{var t=localStorage.getItem('evk.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <style>
-:root{--bg:#f6f7f9;--panel:#fff;--ink:#14181f;--mut:#667085;--line:#e4e7ec;--acc:#4f46e5;--acc2:#eef2ff;--ok:#067647;--okbg:#ecfdf3;--warn:#b54708;--warnbg:#fffaeb;--bad:#b42318;--badbg:#fef3f2;--info:#175cd3;--infobg:#eff8ff;--code:#f2f4f7;--shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08)}
-@media (prefers-color-scheme:dark){:root{--bg:#0e1116;--panel:#161b22;--ink:#e6edf3;--mut:#8b98a8;--line:#272e38;--acc:#8b93ff;--acc2:#1d2140;--ok:#4ade80;--okbg:#0f2a1a;--warn:#fbbf24;--warnbg:#2b2210;--bad:#f87171;--badbg:#2d1414;--info:#6cb6ff;--infobg:#10243d;--code:#1d242d;--shadow:none}}
 *{box-sizing:border-box}html,body{margin:0;height:100%}
 body{font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);display:flex}
 a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
@@ -15,7 +14,7 @@ aside{width:236px;flex:none;background:var(--panel);border-right:1px solid var(-
 .brand{font-weight:700;font-size:16px;display:flex;gap:8px;align-items:center;padding:2px 8px 10px}
 .logo{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,#4f46e5,#06b6d4)}
 .nav a{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:8px;color:var(--ink);font-weight:500}
-.nav a:hover{background:var(--code);text-decoration:none}.nav a.on{background:var(--acc2);color:var(--acc)}
+.nav a:hover{text-decoration:none}.nav a.on{background:var(--acc2);color:var(--acc)}
 .nav .n{font-size:11px;color:var(--mut);background:var(--code);border-radius:99px;padding:0 7px}
 .sec{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);padding:10px 10px 2px}
 select,input,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px;width:100%}
@@ -58,21 +57,37 @@ label{display:block;font-weight:600;margin:10px 0 3px}label.ck{display:flex;gap:
 .banner{display:flex;gap:8px;align-items:center;padding:6px 10px;background:var(--okbg);color:var(--ok);border-radius:8px;font-size:12px;margin:6px 4px}
 @media (max-width:900px){body{flex-direction:column}aside{width:auto;height:auto;position:static}.split{grid-template-columns:1fr}.cols{grid-template-columns:repeat(2,1fr)}}
 </style>
+<style>__EVOLVEKIT_UX_CSS__</style>
 </head>
 <body>
-<aside>
-  <div class="brand"><span class="logo"></span>EvolveKit</div>
-  <div class="sec">Project</div>
-  <select id="proj" aria-label="Project"></select>
-  <div class="row" style="padding:4px 2px"><button class="sm" id="addp">+ Add project…</button><button class="sm" id="rmp" title="Forget this project in the UI (files untouched)">Forget</button></div>
-  <div class="sec">Views</div>
-  <nav class="nav" id="nav"></nav>
+<a class="skip" href="#main">Skip to main content</a>
+<div class="app">
+<aside id="side" aria-label="Sidebar">
+  <div class="brand"><span class="logo" aria-hidden="true"></span>EvolveKit</div>
+  <div class="sec" id="proj-label">Project</div>
+  <select id="proj" aria-labelledby="proj-label"></select>
+  <div class="row" style="padding:4px 2px"><button class="sm" id="addp">+ Add project…</button><button class="sm" id="rmp" title="Forget this project in the dashboard (its files are not touched)">Forget</button></div>
+  <nav class="nav" id="nav" aria-label="Main"></nav>
   <div class="sp"></div>
   <div class="banner">● local only · 127.0.0.1 · secrets redacted</div>
 </aside>
-<main id="main"></main>
+<div class="scrim" aria-hidden="true"></div>
+<div class="col">
+  <header class="top">
+    <button id="menu" class="iconbtn" aria-label="Open menu" aria-expanded="false" aria-controls="side">☰</button>
+    <span class="crumb" id="crumb"></span><span class="proj mono" id="topproj"></span>
+    <span class="sp"></span>
+    <button id="bell" class="iconbtn" aria-label="Notifications" aria-expanded="false" aria-haspopup="dialog">🔔<span class="count" id="bell-count" hidden>0</span></button>
+    <button id="theme" class="iconbtn" aria-label="Theme">🌗</button>
+  </header>
+  <main id="main" tabindex="-1"></main>
+</div>
+</div>
+<div id="toasts" role="region" aria-label="Notifications"></div>
+<div id="sr" class="sr" role="status" aria-live="polite"></div>
 <div id="jobs" hidden></div>
 <script>__EVOLVEKIT_TRACE_VIEW__</script>
+<script>__EVOLVEKIT_UX_JS__</script>
 <script>
 "use strict";
 const TOKEN="__EVOLVEKIT_TOKEN__";
@@ -83,11 +98,20 @@ const fmtT=s=>s?new Date(s).toLocaleString():"–";
 const pct=x=>x==null?"–":(x*100).toFixed(0)+"%";
 const num=(x,d=3)=>x==null?"–":Number(x).toFixed(d);
 const state={projects:[],pid:localStorage.getItem("evk.pid")||null,status:null,jobs:[]};
-const VIEWS=[["overview","Overview"],["trajectories","Trajectories"],["lessons","Lessons"],["skills","Skills"],["evaluations","Evaluations"],["orgs","Orgs"],["traces","Traces"],["audit","Audit log"]];
 const base=()=>`/api/p/${state.pid}`;
 function life(l){return({candidate:"b-info",validated:"b-ok",reviewed:"b-acc",trusted:"b-acc",rejected:"b-bad",deprecated:"b-warn"})[l]||""}
-function toast(msg,kind){const t=h("div",{class:"note "+(kind||""),style:"position:fixed;top:14px;right:14px;z-index:40;max-width:420px;box-shadow:var(--shadow)"},msg);document.body.append(t);setTimeout(()=>t.remove(),5200)}
-function modal(title,body,actions){const m=h("div",{class:"modal",onclick:e=>{if(e.target===m)m.remove()}},h("div",{class:"card"},h("h2",null,title),body,h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},actions(()=>m.remove()))));document.body.append(m);return m}
+function toast(msg,kind){notify(msg,kind)}
+function modal(title,body,actions){
+  const prev=document.activeElement;let m;const close=()=>{m.remove();document.removeEventListener("keydown",onKey,true);if(prev&&prev.focus&&document.contains(prev))prev.focus()};
+  const tid="dlg"+Math.random().toString(36).slice(2,7);
+  const onKey=e=>{if(!document.contains(m)){document.removeEventListener("keydown",onKey,true);return}
+    if(e.key==="Escape"){e.stopPropagation();close();return}
+    if(e.key==="Tab"){const f=[...m.querySelectorAll("button:not([disabled]),input,select,textarea,a[href],[tabindex='0']")].filter(x=>x.offsetParent!==null);if(!f.length)return;const i=f.indexOf(document.activeElement);if(e.shiftKey&&(i<=0)){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus()}}};
+  m=h("div",{class:"modal",onclick:e=>{if(e.target===m)close()}},h("div",{class:"card",role:"dialog","aria-modal":"true","aria-labelledby":tid,tabindex:"-1"},h("h2",{id:tid},title),body,h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},actions(close))));
+  document.body.append(m);document.addEventListener("keydown",onKey,true);a11yFix(m);
+  const first=m.querySelector("input:not([type=checkbox]),textarea,select")||m.querySelector(".card");setTimeout(()=>first&&first.focus&&first.focus(),0);
+  m.remove=(orig=>function(){orig.call(m);document.removeEventListener("keydown",onKey,true)})(m.remove.bind(m));
+  return m}
 
 /* ───────── jobs ───────── */
 async function runAction(name,body,{quiet}={}){
@@ -97,7 +121,7 @@ async function runAction(name,body,{quiet}={}){
 function trackJob(job){state.jobs=[job,...state.jobs.filter(j=>j.id!==job.id)];renderJobs();pollJob(job.id)}
 async function pollJob(id){
   for(;;){await new Promise(r=>setTimeout(r,1200));const{job}=await api(`/api/jobs/${id}`).catch(()=>({}));if(!job)return;state.jobs=state.jobs.map(j=>j.id===id?job:j);renderJobs();
-    if(job.status!=="running"){toast(`${job.command} — ${job.status==="done"?"done":"failed (exit "+job.exitCode+")"}`,job.status==="done"?"ok":"bad");await loadStatus();route(true);return}}
+    if(job.status!=="running"){toast(job.status==="done"?`${job.command} — done`:`${job.command} failed (exit ${job.exitCode}): ${String(job.output||"").trim().split("\n").slice(-1)[0].slice(0,200)}`,job.status==="done"?"ok":"bad");await loadStatus();route(true);return}}
 }
 let jobsOpen=true;
 function renderJobs(){
@@ -115,44 +139,43 @@ async function loadProjects(){const{projects}=await api("/api/projects");state.p
 async function loadStatus(){if(!state.pid){state.status=null;return}state.status=await api(`${base()}/status`);
   const c=state.status.counts||{},sk=(state.status.skills||{}).total;
   const counts={trajectories:c.sessions,lessons:c.lessons,skills:sk,evaluations:(state.status.evaluations||{}).total};
-  $("#nav").replaceChildren(...VIEWS.map(([k,l])=>h("a",{href:"#/"+k,class:(location.hash.split("/")[1]||"overview")===k?"on":""},l,counts[k]!=null&&h("span",{class:"n"},counts[k]))))}
+  $("#nav").replaceChildren(...buildNav(counts));badgeUpdate()}
 $("#proj").addEventListener("change",async e=>{state.pid=e.target.value;localStorage.setItem("evk.pid",state.pid);await loadStatus();route()});
-$("#addp").addEventListener("click",()=>{const inp=h("input",{placeholder:"/absolute/path/to/your/repo"});modal("Add a project",h("div",null,h("p",{class:"mut"},"Any folder. If it has no .agentlearn/ yet, the Overview will walk you through setting it up. Adding a project only remembers its path in ~/.evolvekit/projects.json."),inp),close=>[h("button",{onclick:close},"Cancel"),h("button",{class:"pri",onclick:async()=>{try{const r=await api("/api/projects/add",{body:{path:inp.value.trim()}});state.pid=r.project.id;close();await boot()}catch(e){toast(e.message,"bad")}}},"Add")])});
+$("#addp").addEventListener("click",async()=>{const p=await addProjectFlow();if(p){location.hash="#/start";route()}});
 $("#rmp").addEventListener("click",async()=>{if(!state.pid||!confirm("Forget this project in the UI? Its files are not touched."))return;await api("/api/projects/remove",{body:{id:state.pid}});state.pid=null;await boot()});
 window.addEventListener("hashchange",async()=>{try{await loadStatus()}catch{}route()});
 
+let routeSeq=0;
 async function route(soft){
   stopOrgPoll();
-  const main=$("#main");const parts=location.hash.replace(/^#\//,"").split("?")[0].split("/");const view=parts[0]||"overview";
-  if(!state.pid){main.replaceChildren(h("h1",null,"No project yet"),h("p",{class:"sub"},"Add a project folder to get started."));return}
+  const seq=++routeSeq;
+  const main=$("#main");const parts=location.hash.replace(/^#\//,"").split("?")[0].split("/");const view=parts[0]||"start";
+  if(!state.pid){const n=await vStart();main.replaceChildren(n);a11yFix(main);announce("start");return}
   if(!state.status)return;
-  if(!state.status.initialized&&view!=="overview"){location.hash="#/overview";return}
-  try{const f=({overview:vOverview,trajectories:vTraj,lessons:vLessons,skills:vSkills,evaluations:vEvals,orgs:vOrgs,traces:vTraces,audit:vAudit})[view]||vOverview;const node=await f(parts.slice(1));main.replaceChildren(node)}
-  catch(e){main.replaceChildren(h("div",{class:"note bad"},e.message))}
+  if(!state.status.initialized&&view!=="overview"&&view!=="start"){location.hash="#/start";return}
+  if(!soft&&!main.firstChild)main.replaceChildren(skeleton());
+  try{const f=({start:vStart,inbox:vInbox,overview:vOverview,trajectories:vTraj,lessons:vLessons,skills:vSkills,evaluations:vEvals,orgs:vOrgs,traces:vTraces,audit:vAudit})[view]||vStart;const node=await f(parts.slice(1));
+    if(seq!==routeSeq)return;
+    main.replaceChildren(node);a11yFix(main);announce(view);if(!soft)main.focus({preventScroll:true})}
+  catch(e){if(seq!==routeSeq)return;main.replaceChildren(errorBox(e,()=>route()))}
 }
 
 /* ───────── overview + onboarding ───────── */
-function provSel(def){return h("select",{style:"width:auto"},[["mock","mock (offline, no model)"],["claude","claude (uses your Claude CLI login)"],["openai","openai (needs OPENAI_API_KEY)"]].map(([v,l])=>h("option",{value:v,selected:v===def},l)))}
+function provSel(def){return h("select",{style:"width:auto"},[["mock","Practice mode (offline, free, no AI)"],["claude","Claude (uses your Claude login, costs money)"],["openai","OpenAI (needs OPENAI_API_KEY)"]].map(([v,l])=>h("option",{value:v,selected:v===def},l)))}
 function hostCard(host,st){const note=host==="codex"?"After attaching, open Codex once and trust the new hooks (/hooks) — Codex asks before running them.":"Hooks are written to this project's .claude/settings.local.json only; your global ~/.claude is never touched.";
   return h("div",{class:"card"},h("div",{class:"row"},h("h3",{style:"margin:0"},host==="claude"?"Claude Code":"Codex CLI"),h("span",{class:"badge "+(st.attached?"b-ok":"")},st.attached?`attached · ${st.hookCount} hooks`:"not attached")),
    h("p",{class:"mut"},note),h("div",{class:"row"},!st.attached&&h("button",{class:"pri",onclick:()=>runAction("attach",{host})},"Attach "+host),st.attached&&h("button",{class:"danger",onclick:()=>runAction("detach",{host})},"Detach (undo)"),h("span",{class:"mut"},"Reversible: detach removes exactly the hooks we added.")))}
 async function vOverview(){
   const st=state.status,p=st.project;
-  if(!st.initialized){
-    return h("div",null,h("h1",null,"Set up "+p.name),h("p",{class:"sub"},p.root),
-     h("div",{class:"note"},"Nothing has been changed in this folder yet. EvolveKit stores everything locally in a ",h("code",null,".agentlearn/")," directory (add it to .gitignore if you do not want it committed)."),
-     h("div",{class:"card steps"},
-       h("div",{class:"step"},h("div",null,h("h3",null,"Initialise"),h("p",{class:"mut"},"Creates .agentlearn/ here: trajectories, lessons, skills and an audit log. Local files only, no network."),h("button",{class:"pri",onclick:()=>runAction("init")},"Initialise this project"))),
-       h("div",{class:"step"},h("div",null,h("h3",null,"Attach your coding agent (after init)"),h("p",{class:"mut"},"Attach Claude Code and/or Codex so sessions are recorded as trajectories. Each attach has a one-click Detach.")))));
-  }
+  if(!st.initialized)return vStart();
   const c=st.counts,sk=st.skills.byState;
   const stat=(v,l)=>h("div",{class:"card stat"},h("div",{class:"v"},v),h("div",{class:"l"},l));
   const provR=provSel("mock"),provF=provSel("mock"),ver=h("input",{type:"checkbox"});
   const latest=st.evaluations.latest;
-  return h("div",null,h("h1",null,st.name),h("p",{class:"sub mono"},p.root),
-   h("div",{class:"grid g4"},stat(c.sessions,"trajectories"),stat(c.events,"events recorded"),stat(c.lessons,"lessons"),stat(`${sk.candidate} / ${sk.validated} / ${sk.reviewed} / ${sk.trusted}`,"skills: candidate / validated / reviewed / trusted"),stat(st.evaluations.total,"evaluations")),
+  return h("div",null,h("h1",null,"Overview & setup"),h("p",{class:"sub"},h("b",null,st.name)," · ",h("span",{class:"mono"},p.root),". This page is for learning from your own coding-agent sessions (an optional extra). To put an AI team to work, use ",h("a",{href:"#/start"},"Start here"),"."),
+   h("div",{class:"grid g4"},stat(c.sessions,"recorded sessions"),stat(c.events,"events recorded"),stat(c.lessons,"lessons learned"),stat(`${sk.candidate} / ${sk.validated} / ${sk.reviewed} / ${sk.trusted}`,"skills: new / checked / reviewed / trusted"),stat(st.evaluations.total,"skill tests")),
    !st.claude.attached&&!st.codex.attached&&h("div",{class:"note warn"},"No agent is attached yet, so nothing new will be recorded. Attach Claude Code or Codex below, then just use your agent normally."),
-   h("h2",{style:"margin-top:20px"},"The loop"),
+   h("h2",{style:"margin-top:20px"},"The learning loop ",help("EvolveKit can read your past coding-agent sessions, find mistakes you corrected, and turn them into reusable skills. Four steps; each one is optional.")),
    h("div",{class:"grid g2"},
     h("div",{class:"card"},h("h3",null,"1 · Reflect: trajectories → lessons"),h("p",{class:"mut"},"Finds failure→recovery patterns and explicit user corrections. “claude” rewrites lessons with your Claude CLI (a model call)."),h("div",{class:"row"},provR,h("label",{class:"ck",style:"margin:0"},ver,"verify corrections with the model"),h("button",{class:"pri",onclick:()=>runAction("reflect",{provider:provR.value,verify:ver.checked})},"Reflect"))),
     h("div",{class:"card"},h("h3",null,"2 · Forge: lessons → candidate skills"),h("p",{class:"mut"},"Synthesises SKILL.md candidates, safety-linted. Candidates are never installed or trusted automatically."),h("div",{class:"row"},provF,h("button",{class:"pri",onclick:()=>runAction("forge",{provider:provF.value})},"Forge skills"))),
@@ -267,14 +290,14 @@ async function vTraces(rest){
   const f=state.traceFilter||(state.traceFilter={kind:"all",q:""});const box=h("div",null);
   const draw=()=>{const q=f.q.trim().toLowerCase();const rows=runs.filter(r=>(f.kind==="all"||r.kind===f.kind||(f.kind==="live"&&r.live))&&(!q||(r.title+" "+(r.model||"")+" "+r.status).toLowerCase().includes(q)));
     box.replaceChildren(rows.length?h("table",null,h("thead",null,h("tr",null,["Run","Type","Status","Model","Started","Cost",""].map(x=>h("th",null,x)))),h("tbody",null,rows.map(r=>h("tr",{class:"click",onclick:()=>location.hash=`#/traces/${r.kind}/${r.ref}`},
-      h("td",null,h("b",null,r.title),r.role&&h("div",{class:"mut"},r.role)),h("td",null,h("span",{class:"badge"},r.kind==="org"?"org agent":"session")),h("td",null,h("span",{class:"badge "+(RUN_CLS[r.status]||"")},r.status),r.live&&h("span",{class:"badge b-bad",style:"margin-left:6px"},"● live")),
+      h("td",null,h("b",null,r.title),r.role&&h("div",{class:"mut"},r.role)),h("td",null,h("span",{class:"badge"},r.kind==="org"?"team agent":"session")),h("td",null,h("span",{class:"badge "+(RUN_CLS[r.status]||"")},r.status),r.live&&h("span",{class:"badge b-bad",style:"margin-left:6px"},"● live")),
       h("td",{class:"mut"},r.model||"–"),h("td",{class:"mut"},fmtT(r.startedAt)),h("td",null,r.costUsd!=null?money(r.costUsd)+(r.costKind&&r.costKind!=="actual"?" ("+r.costKind+")":""):"–"),h("td",null,r.kind==="org"&&!r.persisted?h("span",{class:"badge",title:"Recorded before traces existed; rebuilt from the run log"},"from run log"):null)))))
-      :h("div",{class:"empty"},runs.length?"Nothing matches.":"No runs yet. Start an agent in an org, or use a hooked agent, and its trace appears here."))};
+      :h("div",{class:"empty"},runs.length?"Nothing matches.":"No runs yet. Give a team a task on the Start page and its run appears here."))};
   draw();
-  const seg=h("div",{class:"row"},[["all","All"],["org","Org agents"],["session","Sessions"],["live","Live now"]].map(([k,l])=>h("button",{class:"sm"+(f.kind===k?" pri":""),onclick:e=>{f.kind=k;[...e.target.parentNode.children].forEach(b=>b.classList.remove("pri"));e.target.classList.add("pri");draw()}},l)),
+  const seg=h("div",{class:"row"},[["all","All"],["org","Team agents"],["session","Sessions"],["live","Live now"]].map(([k,l])=>h("button",{class:"sm"+(f.kind===k?" pri":""),onclick:e=>{f.kind=k;[...e.target.parentNode.children].forEach(b=>b.classList.remove("pri"));e.target.classList.add("pri");draw()}},l)),
     h("input",{placeholder:"Filter runs…",value:f.q,style:"max-width:260px",oninput:e=>{f.q=e.target.value;draw()}}));
   orgTimer=setInterval(()=>{if(!document.hidden&&!(document.activeElement&&document.activeElement.tagName==="INPUT"))route(true)},3000);
-  return h("div",null,h("h1",null,"Traces"),h("p",{class:"sub"},"How each agent thinks and works: its task, visible messages, tool calls, policy decisions, approvals, file changes and cost, live and replayable. Only what the agent host emitted is shown; secrets are redacted."),h("div",{class:"card"},seg,box))}
+  return h("div",null,h("h1",null,"Runs"),h("p",{class:"sub"},"Everything an agent did, step by step: its task, messages, tool calls, the permission decisions, approvals, file changes and cost, live or replayed. “Team agents” are runs started from a team; “Sessions” are recordings of your own coding agent. Only what the agent reported is shown; secrets are redacted."),h("div",{class:"card"},seg,box))}
 async function traceDetail(rest){
   const path=rest.map(encodeURIComponent).join("/");const u=`${base()}/traces/${path}`;
   const d=await api(u);const r=d.run;const host=h("div",null);
@@ -309,7 +332,7 @@ const orgBase=id=>`${base()}/orgs/${encodeURIComponent(id)}`;
 const orgUi={by:localStorage.getItem("evk.by")||"",note:"",confirmed:{}};
 let orgTimer=null;
 let traceCleanup=null;
-function stopOrgPoll(){if(orgTimer){clearInterval(orgTimer);orgTimer=null}if(traceCleanup){traceCleanup();traceCleanup=null}}
+function stopOrgPoll(){if(uxCleanup){uxCleanup();uxCleanup=null}if(orgTimer){clearInterval(orgTimer);orgTimer=null}if(traceCleanup){traceCleanup();traceCleanup=null}}
 async function orgAction(id,name,body){
   try{const r=await api(`${orgBase(id)}/actions/${name}`,{body:body||{}});trackJob(r.job);return r.job}
   catch(e){toast(e.message,"bad");throw e}
@@ -322,15 +345,15 @@ async function vOrgs(rest){
   if(rest[0]==="new")return orgWizard();
   if(rest[0])return orgView(decodeURIComponent(rest[0]),rest[1]||"live");
   const{orgs}=await api(`${base()}/orgs`);
-  return h("div",null,h("div",{class:"row"},h("h1",{style:"margin:0"},"Orgs"),h("span",{class:"sp"}),h("button",{class:"pri",onclick:()=>location.hash="#/orgs/new"},"+ New org")),
-   h("p",{class:"sub"},"An org is a goal, a scope, a budget and a set of roles. Each role is a default-deny policy that is enforced on every tool call, not a prompt."),
-   orgs.length?h("div",{class:"card",style:"padding:0;overflow:auto"},h("table",null,h("thead",null,h("tr",null,["Org","Type","State","Roles","Agents","Spend / budget","Pending approvals"].map(x=>h("th",null,x)))),
+  return h("div",null,h("div",{class:"row"},h("h1",{style:"margin:0"},"Teams"),h("span",{class:"sp"}),h("button",{onclick:()=>location.hash="#/start",class:"pri"},"🚀 Give a team a task"),h("button",{onclick:()=>location.hash="#/orgs/new"},"+ Build a custom team")),
+   h("p",{class:"sub"},"A team is a goal, the places it may touch, a spending budget, and a few AI roles. Each role has fixed permissions that are checked on every action (not just asked nicely in a prompt). Anything risky waits for your approval."),
+   orgs.length?h("div",{class:"card",style:"padding:0;overflow:auto"},h("table",null,h("thead",null,h("tr",null,["Team","Kind","Status","Roles","Working now","Spent / budget","Waiting for you"].map(x=>h("th",null,x)))),
     h("tbody",null,orgs.map(o=>h("tr",{class:"click",onclick:()=>location.hash="#/orgs/"+o.id},h("td",null,h("b",null,o.name),h("div",{class:"mut"},oneLine(o.goal,90))),h("td",null,o.type),h("td",null,h("span",{class:"badge "+(STATE_CLS[o.state]||"")},o.state)),h("td",null,o.roles),h("td",null,`${o.agents.running} running / ${o.agents.total}`),h("td",null,`${money(o.spend.actualUsd)} / $${o.spend.orgUsd}`),h("td",null,o.pendingApprovals?h("span",{class:"badge b-warn"},o.pendingApprovals):"–"))))))
-   :h("div",{class:"card empty"},h("p",null,"No orgs yet."),h("button",{class:"pri",onclick:()=>location.hash="#/orgs/new"},"Create your first org")))
+   :emptyState("👥","No teams yet","A team is a few AI helpers with fixed permissions. The quickest way to meet one is to give it a small task.",h("button",{class:"pri",onclick:()=>location.hash="#/start"},"Start with a first task"),h("button",{onclick:()=>location.hash="#/orgs/new"},"Build a custom team")))
 }
 
 /* ── wizard ── */
-const wiz={step:0,name:"",goal:"",type:"engineering",repos:".",paths:"",tools:"",connectors:"",network:"",orgUsd:"1",agentUsd:"0.25",maxTurns:"20",sandbox:"auto",isolation:"auto",templates:null,tpl:null};
+const wiz={step:0,name:"",goal:"",type:"engineering",repos:".",paths:"",tools:"",connectors:"",network:"",orgUsd:"1",agentUsd:"0.25",maxTurns:"15",sandbox:"auto",isolation:"auto",templates:null,tpl:null};
 async function orgWizard(){
   if(!wiz.tpl)wiz.tpl=await api(`${base()}/org-templates`);
   if(!wiz.templates)wiz.templates=new Set(wiz.tpl.defaults[wiz.type]);
@@ -387,7 +410,7 @@ function orgTabs(id,tab){return h("div",{class:"row",style:"margin:8px 0 14px;ga
 async function orgView(id,tab){
   const d=await api(orgBase(id));const tpl=await api(`${base()}/org-templates`);
   const root=h("div",null);
-  const head=h("div",null,h("a",{href:"#/orgs"},"← all orgs"),h("div",{class:"row",style:"margin-top:4px"},h("h1",{style:"margin:0"},d.org.name),h("span",{class:"badge b-info"},d.org.type),h("span",{id:"org-state"},h("span",{class:"badge "+(STATE_CLS[d.summary.state]||"")},d.summary.state)),h("span",{class:"sp"}),orgButtons(id,d)),h("p",{class:"sub"},d.org.goal),orgTabs(id,tab),isoBanner(d.isolation));
+  const head=h("div",null,h("a",{href:"#/orgs"},"← all teams"),h("div",{class:"row",style:"margin-top:4px"},h("h1",{style:"margin:0"},d.org.name),h("span",{class:"badge b-info"},d.org.type),h("span",{id:"org-state"},h("span",{class:"badge "+(STATE_CLS[d.summary.state]||"")},d.summary.state)),h("span",{class:"sp"}),orgButtons(id,d)),h("p",{class:"sub"},d.org.goal),orgTabs(id,tab),isoBanner(d.isolation));
   const body=h("div",{id:"org-body"});root.append(head,body);
   if(tab==="roles")rolesTab(id,d,tpl,body);
   else if(tab==="settings")settingsTab(id,d,body);
@@ -405,8 +428,8 @@ function orgButtons(id,d){
   const st=d.summary.state;
   return h("div",{class:"row"},
    h("button",{class:"pri",id:"btn-start",onclick:()=>startAgentDialog(id,d)},"Start agent"),
-   st==="active"?h("button",{onclick:()=>orgAction(id,"stop")},"Stop (no new agents)"):h("button",{onclick:()=>orgAction(id,"resume")},"Resume"),
-   h("button",{class:"danger",id:"btn-kill",title:"Deny every action now and stop all agents",onclick:()=>killDialog(id,d)},"■ Kill all"))
+   st==="active"?h("button",{title:"Running agents finish; no new ones can start until you resume.",onclick:()=>orgAction(id,"stop")},"Pause team"):h("button",{onclick:()=>orgAction(id,"resume")},"Resume team"),
+   h("button",{class:"danger sm",id:"btn-kill",title:"Emergency stop: deny every action now and stop all agents",onclick:()=>killDialog(id,d)},"■ Emergency stop"))
 }
 function killDialog(id,d){const ck=h("input",{type:"checkbox"});
   modal("Kill switch",h("div",null,h("p",null,`This denies every action in “${d.org.name}” immediately, stops all running agents and expires pending approvals. Agents already stopped keep their git branches. You can resume the org afterwards.`),h("label",{class:"ck"},ck,"Yes, stop everything in this org now.")),
@@ -429,11 +452,11 @@ function liveBody(id,d){
   const running=d.agents.filter(a=>a.status==="running"||a.status==="starting").length;
   return h("div",null,
    h("div",{class:"grid g4"},
-    h("div",{class:"card stat"},h("div",{class:"v"},`${running} / ${d.agents.length}`),h("div",{class:"l"},"agents running / total")),
+    h("div",{class:"card stat"},h("div",{class:"v"},`${running} / ${d.agents.length}`),h("div",{class:"l"},"agents working now / total")),
     h("div",{class:"card stat"},h("div",{class:"v"},money(sp.actualUsd)),h("div",{class:"l"},`spent of $${tot} · ${money(sp.reservedUsd)} reserved`),h("div",{class:"bar",style:"margin-top:6px",title:"actual (solid) + reserved for running agents (light)"},h("i",{style:`width:${pa}%;display:inline-block`}),h("i",{style:`width:${pr}%;display:inline-block;opacity:.35`}))),
-    h("div",{class:"card stat"},h("div",{class:"v"},pending.length),h("div",{class:"l"},"pending approvals")),
-    h("div",{class:"card stat"},h("div",{class:"v"},`${d.tally.deny||0} deny`),h("div",{class:"l"},`${d.tally.allow||0} allow · ${d.tally["needs-approval"]||0} needs approval · ${d.tally.granted||0} granted`))),
-   d.summary.state!=="active"&&h("div",{class:"note "+(d.summary.state==="killed"?"bad":"warn")},d.summary.state==="killed"?"This org was killed: every tool call is denied until you resume it.":"This org is stopped: running agents finish, no new ones start."),
+    h("div",{class:"card stat"},h("div",{class:"v"},pending.length),h("div",{class:"l"},"waiting for your approval")),
+    h("div",{class:"card stat"},h("div",{class:"v"},`${d.tally.deny||0} blocked`),h("div",{class:"l"},`${d.tally.allow||0} allowed · ${d.tally["needs-approval"]||0} asked you · ${d.tally.granted||0} you approved. “Blocked” is the permission rules doing their job.`))),
+   d.summary.state!=="active"&&h("div",{class:"note "+(d.summary.state==="killed"?"bad":"warn")},d.summary.state==="killed"?"This team was stopped with the emergency stop: every action is denied until you resume it.":"This team is paused: running agents finish, no new ones start."),
    h("div",{class:"grid g2",style:"margin-top:14px"},agentsCard(id,d),approvalsCard(id,pending,past,d)),
    boardCard(id,d),vceCard(id,d),feedCard(d),learningCard(id,d))
 }
@@ -481,27 +504,29 @@ function vceCard(id,d){
   const tog=(label,key,on,help)=>h("label",{class:"ck",title:help},h("input",{type:"checkbox",id:"vce-"+key.replace(/\./g,"-"),checked:on,onchange:e=>save({[key]:e.target.checked})}),label);
   const props=v.proposals.slice().reverse();
   return h("div",{class:"card",style:"margin-top:14px",id:"vce-card"},
-   h("div",{class:"row"},h("h2",{style:"margin:0"},"Verify · Curate · Evolve"),h("span",{class:"sp"}),
+   h("div",{class:"row"},h("h2",{style:"margin:0"},"Quality checks: Verify · Curate · Evolve"),h("span",{class:"sp"}),
      h("a",{class:"mut",href:"https://github.com/sahanaa0420/humus-gent/blob/main/docs/verify-curate-evolve.md",target:"_blank",rel:"noopener"},"how it works")),
-   h("p",{class:"mut"},"A critic that never saw the author's reasoning reviews each change before a task counts as done; failed runs are classified by whose fault they were before anything learns from them; an optional supervisor watches one metric and, when it plateaus, asks you to approve a team change. Nothing here can widen any role's permissions."),
+   h("p",{class:"mut"},"Three optional helpers that make the team more careful. Nothing here can widen any role's permissions, and every team change they suggest waits for your approval."),
+   vceSwitchRow(id,d),explainRows(d),
+   h("h3",{style:"margin:14px 0 6px"},"Settings and details for each check"),
    h("div",{class:"grid g3"},
-    h("div",{class:"card",id:"vce-verify"},h("h3",{style:"margin-top:0"},"1 · Verify (L3 critic)"),
-      tog("Critic reviews changes","verify.critic.enabled",c.verify.critic.enabled,"Runs one tool-less review call per author run"),
+    h("div",{class:"card",id:"vce-verify"},h("h3",{style:"margin-top:0"},"1 · Verify: the reviewer"),
+      tog("A second AI reviews each change","verify.critic.enabled",c.verify.critic.enabled,"Runs one tool-less review call per author run"),
       c.verify.critic.enabled&&h("div",{class:"mut"},`${c.verify.critic.rounds} round(s) max · ≤ $${c.verify.critic.maxUsd}/review`),
       h("div",{class:"row",style:"margin:8px 0"},[1,2,3].map(n=>h("button",{class:"sm"+(c.verify.critic.rounds===n?" pri":""),onclick:()=>save({"verify.critic.rounds":n})},n+" round"+(n>1?"s":"")))),
       h("div",{class:"mut",id:"vce-review-totals"},`${v.reviewTotals.n} review(s): ${v.reviewTotals.accept} accept · ${v.reviewTotals.revise} revise · ${v.reviewTotals.error} error · ${money(v.reviewTotals.usd)}`),
       v.reviews.length>0&&h("details",{id:"vce-reviews"},h("summary",{class:"mut"},"Reviews"),h("div",{style:"max-height:240px;overflow:auto"},v.reviews.map(r=>h("div",{style:"border-top:1px solid var(--line);padding:4px 0"},h("span",{class:"badge "+(r.verdict==="accept"?"b-ok":r.verdict==="revise"?"b-bad":"b-warn")},r.verdict)," ",h("a",{href:`#/traces/org/${id}/${r.agent}`,class:"mono"},r.agent)," ",h("span",{class:"mut"},`${r.task} · round ${r.round} · ${money(r.costUsd)}`),r.issues.map(i=>h("div",{class:"mut"},`[${i.severity}] ${oneLine(i.text,160)}`)),r.error&&h("div",{class:"mut"},r.error)))))),
-    h("div",{class:"card",id:"vce-curate"},h("h3",{style:"margin-top:0"},"2 · Curate"),
-      tog("Classify failures, retrieve similar successes","curation.enabled",c.curation.enabled,"Deterministic rules: no model call"),
+    h("div",{class:"card",id:"vce-curate"},h("h3",{style:"margin-top:0"},"2 · Curate: failure sorting"),
+      tog("Sort failures by cause, show similar past successes","curation.enabled",c.curation.enabled,"Deterministic rules: no model call"),
       h("div",{class:"row",style:"margin:8px 0;gap:6px"},Object.keys(v.byClass).length?Object.entries(v.byClass).map(([k,n])=>h("span",{class:"badge "+(k==="success"?"b-ok":k==="agent_fault"?"b-bad":"b-warn"),title:CLS_HELP[k]||""},`${k.replace("_"," ")} ${n}`)):h("span",{class:"mut"},"nothing curated yet")),
       v.curation.length>0&&h("details",{id:"vce-curation"},h("summary",{class:"mut"},"Curated runs"),h("div",{style:"max-height:240px;overflow:auto"},v.curation.map(r=>h("div",{style:"border-top:1px solid var(--line);padding:4px 0"},h("span",{class:"badge "+(r.class==="success"?"b-ok":r.class==="agent_fault"?"b-bad":"b-warn")},r.class.replace("_"," "))," ",h("a",{href:`#/traces/org/${id}/${r.agent}`,class:"mono"},r.agent)," ",h("span",{class:"mut"},`${r.confidence} · ${r.actionable?"the agent's own":"not the agent's fault"}`),r.evidence.slice(0,3).map(e=>h("div",{class:"mut"},oneLine(e,170)))))))),
-    h("div",{class:"card",id:"vce-evolve"},h("h3",{style:"margin-top:0"},"3 · Evolve (supervisor)"),
-      tog("Watch a metric, propose team changes","supervisor.enabled",sv.enabled,"Proposals go through the approval queue; nothing applies without a human"),
+    h("div",{class:"card",id:"vce-evolve"},h("h3",{style:"margin-top:0"},"3 · Evolve: the coach"),
+      tog("Watch one score, propose team changes","supervisor.enabled",sv.enabled,"Proposals go through the approval queue; nothing applies without a human"),
       sv.enabled&&!sv.metric&&h("div",{class:"note warn"},"Pick a metric: evolve org config "+id+" supervisor.metric.name=… supervisor.metric.source=task_pass_rate"),
       sv.enabled&&sv.metric&&h("div",null,h("div",{class:"mut"},`${sv.metric.name} (${sv.metric.source}, ${sv.metric.direction==="up"?"higher":"lower"} is better) · window ${sv.window}`),vceBars(v.metrics,sv.metric.target),
-        v.plateau&&h("div",{id:"vce-plateau",class:"note "+(v.plateau.plateau?"warn":"")},(v.plateau.plateau?"Plateau: ":"")+v.plateau.reason),
+        v.plateau&&h("div",{id:"vce-plateau",class:"note "+(v.plateau.plateau?"warn":""),title:v.plateau.reason},plainPlateau(v.plateau,sv)),
         h("div",{class:"row",style:"margin-top:6px"},h("button",{class:"sm",id:"btn-supervise",onclick:()=>orgAction(id,"supervise").catch(()=>{})},"Run a supervisor pass"))),
-      props.length>0&&h("div",{id:"vce-proposals",style:"margin-top:8px"},h("b",null,"Proposals"),props.map(p=>h("div",{style:"border-top:1px solid var(--line);padding:4px 0"},h("span",{class:"badge "+(p.status==="applied"?"b-ok":p.status==="pending"?"b-warn":p.status==="rejected"?"b-bad":"")},p.status)," ",h("span",{class:"mono"},p.id)," ",oneLine(p.description,200),p.status==="pending"&&h("div",{class:"mut"},"Decide it in the Approval queue above (it changes roles only, never permissions)."),p.diagnosis.slice(0,3).map(x=>h("div",{class:"mut"},oneLine(x,170)))))))),
+      props.length>0&&h("div",{id:"vce-proposals",style:"margin-top:8px"},h("b",null,"Proposals"),props.map(p=>h("div",{style:"border-top:1px solid var(--line);padding:4px 0"},h("span",{class:"badge "+(p.status==="applied"?"b-ok":p.status==="pending"?"b-warn":p.status==="rejected"?"b-bad":"")},p.status)," ",h("span",{class:"mono"},p.id)," ",oneLine(p.description,200),p.status==="pending"&&p.outdated&&h("div",{class:"note",id:"vce-outdated"},h("span",{class:"badge b-warn"},"may be outdated")," Suggested earlier"+(p.scoreWhenProposed!=null?`, when the score was ${(p.scoreWhenProposed*100).toFixed(0)}%`:"")+(p.scoreNow!=null?`. The latest score is ${(p.scoreNow*100).toFixed(0)}%`:"")+" and your target has since been reached, so this change may no longer be needed. Rejecting it is safe."),p.status==="pending"&&h("div",{class:"mut"},"Decide it under “Waiting for you” above (it changes roles only, never permissions)."),p.diagnosis.slice(0,3).map(x=>h("div",{class:"mut"},oneLine(x,170)))))))),
    v.evolution.length>0&&h("details",{id:"vce-evolution",style:"margin-top:10px"},h("summary",{class:"mut"},`Evolution history (${v.evolution.length})`),
      h("div",{class:"mono",style:"font-size:12px;max-height:220px;overflow:auto"},v.evolution.map(e=>h("div",null,`${e.ts.slice(11,19)} ${e.kind.padEnd(9)} ${oneLine(e.detail,220)}`)))),
    v.learningDoc&&h("details",{id:"vce-doc"},h("summary",{class:"mut"},"Learning doc (.agentlearn/orgs/"+id+"/learning.md)"),h("pre",{style:"max-height:240px;overflow:auto"},v.learningDoc)))
@@ -513,9 +538,10 @@ function agentsCard(id,d){
     a.resumedFrom&&h("div",{class:"mut"},"Resumes "+a.resumedFrom),a.resumedBy&&h("div",{class:"mut"},"Resumed as "+a.resumedBy),
     a.resume&&a.resume.canResume&&(a.resume.approved>0||a.status!=="done"||d.approvals.some(x=>x.agent===a.id&&x.status==="pending"))&&h("div",{class:"row"},h("button",{class:"sm pri","data-resume":a.id,onclick:()=>resumeDialog(id,d,a.id)},"Resume run"),h("span",{class:"mut"},a.resume.reason)),
     a.sandbox&&a.sandbox.mode==="clone"&&a.status!=="running"&&a.status!=="starting"&&h("div",{class:"row"},h("button",{class:"sm","data-collect":a.id,title:"git fetch the agent's branch into your repository (a fetch only; nothing is merged)",onclick:async()=>{try{await orgAction(id,"collect",{agent:a.id})}catch{}}},"Collect branch"),h("span",{class:"mut"},"brings evolvekit/org/"+id+"/"+a.id+" into your repo to review; nothing is merged")),
-    a.error&&h("div",{class:"note bad"},a.error),a.summary&&h("pre",null,a.summary),
+    agentVceNote(a,d.vce),
+    a.error&&h("div",{class:"note bad"},h("b",null,"It stopped with an error: "),a.error,h("ul",null,friendly(a.error).tips.map(t=>h("li",null,t)))),a.summary&&h("pre",null,a.summary),
     a.feed.length>0&&h("div",{class:"mono mut"},a.feed.map(f=>h("div",null,(f.kind==="tool"?"⚙ ":"💬 ")+oneLine(f.text,160))))))
-   :h("div",{class:"empty"},"No agents yet. Press “Start agent”."))
+   :h("div",{class:"empty"},"No agents yet. Press “Start agent”."),branchesCard(id,d))
 }
 function resumeDialog(id,d,agentId,preset){
   const ck=h("input",{type:"checkbox"}),cap=d.startCapUsd,note=h("textarea",{rows:2,placeholder:"Optional note for the agent (what you want it to do next)"});
@@ -527,19 +553,19 @@ function resumeDialog(id,d,agentId,preset){
    close=>[h("button",{onclick:close},"Cancel"),h("button",{class:"pri",id:"resume-go",onclick:async()=>{if(!ck.checked){toast("Tick the cost confirmation first.","warn");return}
      try{await orgAction(id,"resume-run",{agent:agentId,note:note.value.trim()||undefined,confirmCost:true,confirmedCapUsd:cap});close()}catch{}}},"Resume run")])}
 function approvalsCard(id,pending,past,d){
-  return h("div",{class:"card",id:"approvals-card"},h("h2",null,"Approval queue"),
-   h("p",{class:"mut"},`Actions a role may only take with a human decision. The agent's call is held for up to ${d.org.approvals.waitSeconds}s while you decide: approve releases it, reject or no answer tells it no. If it has already finished, approve and press “Resume run”. Only you can decide: type your own name.`),
+  return h("div",{class:"card",id:"approvals-card"},h("h2",null,"Waiting for you ",help("Actions a role may only take with a human decision. Also collected in the Approvals inbox, across all your teams.")),
+   h("p",{class:"mut"},`Actions a role may only take with a human decision. ${d.org.approvals.waitSeconds>0?`The agent waits up to ${d.org.approvals.waitSeconds}s while you decide: approve releases it, reject or no answer tells it no. `:"The agent does not wait: it is told to stop and you continue it after approving. "}If it has already finished, approve and press “Resume run”. Only you can decide: type your own name.`),
    pending.length?pending.map(a=>{
      const by=h("input",{placeholder:"Your name","data-apr":a.id,value:orgUi.by});by.addEventListener("input",()=>{orgUi.by=by.value;localStorage.setItem("evk.by",by.value)});
      const ck=h("input",{type:"checkbox"});ck.checked=!!orgUi.confirmed[a.id];ck.addEventListener("change",()=>{orgUi.confirmed[a.id]=ck.checked});
      const go=(what)=>orgAction(id,what,{approval:a.id,by:by.value.trim(),confirm:ck.checked}).catch(()=>{});
-     return h("div",{class:"note warn",style:"background:var(--warnbg);color:var(--ink);border:1px solid var(--line)"},h("div",{class:"row"},h("b",null,a.id),h("span",{class:"badge b-warn"},a.approvalClass),h("span",{class:"mut"},`${a.role} / ${a.agent}`)),h("pre",null,a.resource),h("div",{class:"mut"},a.reason),
+     return h("div",{class:"note warn",style:"background:var(--warnbg);color:var(--ink);border:1px solid var(--line)"},h("div",{class:"row"},h("b",null,a.id),h("span",{class:"badge b-warn"},approvalPlain(a)),h("span",{class:"mut"},`${a.role} / ${a.agent}`)),h("pre",null,a.resource),h("div",{class:"mut"},a.reason),
        a.approvalClass==="team-change"?h("div",{class:"mut",style:"margin-top:6px",id:"team-change-"+a.id},"Proposed by the supervisor after a metric plateau. Approving applies exactly this change to the team (a mandate line or a read-only reviewer role); no role's permissions change. Reject and it is never proposed again.")
-       :a.holdingSeconds>0?h("div",{class:"note warn",style:"margin-top:6px",id:"holding-"+a.id},`⏸ ${a.agent} is paused on this call right now (about ${a.holdingSeconds}s of its wait left). Approve and it continues; reject and it is told no.`)
+       :a.holdingSeconds>0?h("div",{class:"note warn",style:"margin-top:6px",id:"holding-"+a.id},waitingLine(a))
         :(a.agentStatus==="running"||a.agentStatus==="starting"?h("div",{class:"mut",style:"margin-top:6px"},`${a.agent} is running but not holding this call; it will be allowed once if it asks again.`)
         :h("div",{class:"mut",style:"margin-top:6px"},`${a.agent} has ended (${a.agentStatus}). After you approve, press “Resume run” to continue it.`)),
        h("div",{class:"grid g2",style:"margin-top:6px"},by,h("label",{class:"ck",style:"margin:0"},ck,"I decide this myself")),h("div",{class:"row",style:"margin-top:8px"},h("button",{class:"pri sm",onclick:()=>go("approve")},"Approve once"),h("button",{class:"sm danger",onclick:()=>go("reject")},"Reject")))})
-   :h("div",{class:"empty",style:"padding:12px"},"Nothing waiting for you."),
+   :h("div",{class:"empty",style:"padding:12px"},"✅ Nothing waiting for you."),
    past.length>0&&h("details",null,h("summary",{class:"mut"},`Decided (${past.length})`),past.slice(0,20).map(a=>h("div",{style:"padding:4px 0"},h("span",{class:"badge "+(a.status==="approved"||a.status==="consumed"?"b-ok":a.status==="rejected"?"b-bad":"")},a.status)," ",h("span",{class:"mono"},oneLine(a.resource,80))," ",h("span",{class:"mut"},a.resolvedBy?`by ${a.resolvedBy}`:""),(()=>{const ag=d.agents.find(x=>x.id===a.agent);return a.status==="approved"&&ag&&ag.resume.canResume?h("button",{class:"sm pri",style:"margin-left:8px","data-resume":a.agent,onclick:()=>resumeDialog(id,d,a.agent)},"Resume run"):null})()))))
 }
 function feedCard(d){
@@ -612,9 +638,13 @@ function settingsTab(id,d,body){
    h("div",{class:"row",style:"margin-top:12px"},h("button",{class:"pri",id:"settings-save",onclick:async()=>{try{await api(`${orgBase(id)}/settings`,{body:{name:f.name.value.trim(),goal:f.goal.value.trim(),model:f.model.value.trim(),isolation:f.isolation.value,approvalWaitSeconds:Number(f.approvalWait.value),budget:{orgUsd:Number(f.orgUsd.value),agentUsd:Number(f.agentUsd.value),maxTurns:Number(f.maxTurns.value)},scope:{repos:lines(f.repos.value),paths:lines(f.paths.value),tools:csv(f.tools.value),connectors:csv(f.connectors.value),network:csv(f.network.value)}}});toast("Saved","ok");route(true)}catch(e){toast(e.message,"bad")}}},"Save settings"),h("span",{class:"mut"},"The source of truth is .agentlearn/orgs/"+id+"/org.yaml; this form writes the same file."))));
 }
 
+let uxStarted=false;
 async function boot(){const want=new URLSearchParams(location.search).get("project");await loadProjects();
   if(want){const hit=state.projects.find(p=>p.id===want||p.root===want);if(hit){state.pid=hit.id;localStorage.setItem("evk.pid",hit.id);await loadProjects()}}
-  await loadStatus().catch(e=>{state.status=null;toast(e.message,"bad")});if(!location.hash)location.hash="#/overview";route()}
+  await loadStatus().catch(e=>{state.status=null;toast(e.message,"bad")});
+  if(!uxStarted){uxStarted=true;uxInit()}
+  if(!location.hash){let dest="#/start";if(state.status&&state.status.initialized){try{const{orgs}=await api(`${base()}/orgs`);if(orgs.length)dest="#/orgs"}catch{}}location.hash=dest}
+  route()}
 boot().catch(e=>$("#main").append(h("div",{class:"note bad"},e.message)));
 </script>
 </body>

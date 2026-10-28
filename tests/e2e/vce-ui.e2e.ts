@@ -163,10 +163,7 @@ describe("Verify · Curate · Evolve UI", () => {
     const card = page.locator("#vce-card");
     await card.getByText("2 review(s): 1 accept · 1 revise").waitFor();
     await card.getByText("environment 1").waitFor();
-    await card
-      .locator("#vce-plateau")
-      .getByText(/Plateau/)
-      .waitFor();
+    await card.locator("#vce-plateau").getByText(/Stuck/).waitFor();
     await card.locator("#vce-reviews summary").click();
     await card.locator("#vce-curation summary").click();
     await card.getByText(/slugify\(''\) returns undefined/).waitFor();

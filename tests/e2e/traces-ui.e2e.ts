@@ -215,7 +215,7 @@ describe("Traces UI in a real browser", () => {
     page.on("pageerror", (x) => errors.push(x.message));
     page.on("console", (m) => process.stderr.write("CONSOLE " + m.type() + " " + m.text() + "\n"));
     await open("#/traces");
-    await page.getByRole("heading", { name: "Traces" }).waitFor();
+    await page.getByRole("heading", { name: "Runs" }).waitFor();
     const row = page.locator("tr.click", { hasText: AG });
     await row.waitFor();
     expect(await row.textContent()).toMatch(/live/);

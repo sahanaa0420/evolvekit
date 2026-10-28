@@ -101,7 +101,7 @@ describe("Orgs UI in a real browser", () => {
     await shot("03-wizard-review");
     await page.click("#wiz-create");
     await page.waitForURL(/#\/orgs\/e2e-squad/);
-    await page.getByText("Approval queue").waitFor();
+    await page.locator("#approvals-card").waitFor();
     expect(loadOrg(root, "e2e-squad").sandbox.isolation).toBe("auto");
     await shot("04-org-live-empty");
     expect(errors).toEqual([]);

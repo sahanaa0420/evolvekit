@@ -354,7 +354,7 @@ export function vcePreview(root: string, id: string) {
       extraPercent: 43,
       extraPerTaskUsd: 0.0244,
       basis:
-        "Measured: 7 sequences of 12 small haiku tasks, +$0.0244 per task (+43%). Same success rate as without it on those tasks.",
+        "Measured: 7 sequences of 12 small haiku tasks, +$0.0244 per task (+43%). The success rate was the same as without it on those tasks, so expect more care, not necessarily more passes.",
     },
     free: ["Curate (sorting failures by cause) and the Evolve watcher run on your machine and make no model calls."],
   };
@@ -420,6 +420,7 @@ export function vceView(root: string, id: string) {
   const doc = join(paths(root, id).dir, "learning.md");
   const approvals = listApprovals(root, id);
   return {
+    preview: vcePreview(root, id),
     config: { verify: org.verify, curation: org.curation, supervisor: org.supervisor },
     reviews: reviews.slice(-40).reverse(),
     reviewTotals: {

@@ -38,6 +38,8 @@ export interface RunningUi {
 const HOST = "127.0.0.1";
 const MAX_BODY = 64 * 1024;
 const INDEX = fileURLToPath(new URL("../assets/index.html", import.meta.url));
+const UX_CSS = fileURLToPath(new URL("../assets/ux.css", import.meta.url));
+const UX_JS = fileURLToPath(new URL("../assets/ux.js", import.meta.url));
 
 class HttpError extends Error {
   constructor(
@@ -120,6 +122,8 @@ export function startUi(opts: UiOptions): Promise<RunningUi> {
     const path = url.pathname;
     if (method === "GET" && (path === "/" || path === "/index.html")) {
       const page = readFileSync(INDEX, "utf8")
+        .replace("__EVOLVEKIT_UX_CSS__", () => readFileSync(UX_CSS, "utf8"))
+        .replace("__EVOLVEKIT_UX_JS__", () => readFileSync(UX_JS, "utf8").replace(/<\/script/gi, "<\\/script"))
         .replace("__EVOLVEKIT_TRACE_VIEW__", () => traces.viewerSource())
         .replace("__EVOLVEKIT_TOKEN__", token);
       send(res, 200, page, "text/html; charset=utf-8");
