@@ -80,8 +80,10 @@ export function detectPlateau(
   const gain = (cur - prev) * sign;
   const scale = cfg.rate ? 1 : Math.max(Math.abs(prev), 1e-9);
   const out = { n: values.length, prevMean: prev, curMean: cur, delta: cur - prev };
-  if (cfg.target !== undefined && (cfg.direction === "up" ? cur >= cfg.target : cur <= cfg.target))
-    return { ...out, plateau: false, reason: `target ${cfg.target} reached (${cur.toFixed(3)})` };
+  // A rate cannot pass its own bound: a flat 100% (or 0% when lower is better) is "done", not "stuck".
+  const target = cfg.target ?? (cfg.rate ? (cfg.direction === "up" ? 1 : 0) : undefined);
+  if (target !== undefined && (cfg.direction === "up" ? cur >= target : cur <= target))
+    return { ...out, plateau: false, reason: `target ${target} reached (${cur.toFixed(3)})` };
   if (gain / scale > cfg.epsilon)
     return { ...out, plateau: false, reason: `still improving (${prev.toFixed(3)} → ${cur.toFixed(3)})` };
   return {

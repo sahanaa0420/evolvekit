@@ -233,21 +233,29 @@ export const MIN_SIMILARITY = 0.25;
 
 export function retrieveSimilar(root: string, orgId: string, taskText: string, k: number, exclude?: string): Similar[] {
   if (k <= 0) return [];
-  const q = tokens(taskText);
+  const rows = readCuration(root, orgId).filter((r) => r.class === "success" && r.taskText);
+  // Words that nearly every remembered task shares ("run only this test, commit when done") say nothing about which
+  // task is similar: with at least 3 memories, drop the ones in 60% or more of them before comparing.
+  const df = new Map<string, number>();
+  const rowTokens = rows.map((r) => tokens(r.taskText!));
+  for (const ts of rowTokens) for (const w of ts) df.set(w, (df.get(w) ?? 0) + 1);
+  const boiler = (w: string): boolean => rows.length >= 3 && (df.get(w) ?? 0) / rows.length >= 0.6;
+  const strip = (ts: Set<string>): Set<string> => new Set([...ts].filter((w) => !boiler(w)));
+  const q = strip(tokens(taskText));
   const best = new Map<string, Similar>();
-  for (const r of readCuration(root, orgId)) {
-    if (r.class !== "success" || !r.taskText || r.agent === exclude) continue;
-    const sim = jaccard(q, tokens(r.taskText));
-    if (sim < MIN_SIMILARITY) continue;
+  rows.forEach((r, i) => {
+    if (r.agent === exclude) return;
+    const sim = jaccard(q, strip(rowTokens[i]!));
+    if (sim < MIN_SIMILARITY) return;
     best.set(r.agent, {
       agent: r.agent,
       ...(r.task ? { task: r.task } : {}),
       similarity: Math.round(sim * 1000) / 1000,
-      taskText: r.taskText,
+      taskText: r.taskText!,
       summary: r.summary ?? "",
       tools: r.tools ?? [],
     });
-  }
+  });
   return [...best.values()].sort((a, b) => b.similarity - a.similarity).slice(0, k);
 }
 

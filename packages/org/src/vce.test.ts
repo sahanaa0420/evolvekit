@@ -227,8 +227,30 @@ describe("retrieval of similar successes", () => {
     });
     const hits = retrieveSimilar(root, "v", "Implement slugify(text) that handles repeated spaces", 2);
     expect(hits.map((h) => h.agent)).toEqual(["a1"]);
-    expect(hits[0]!.similarity).toBeGreaterThan(0.3);
+    expect(hits[0]!.similarity).toBeGreaterThanOrEqual(0.25);
     expect(retrieveSimilar(root, "v", "Implement slugify(text)", 0)).toEqual([]);
+  });
+  it("ignores boilerplate words that most remembered tasks share", () => {
+    const boiler = " Run only your test file with node --test and commit your change with git when you are done.";
+    const ok = (agent: string, taskText: string) =>
+      recordCuration(root, "v", {
+        agent,
+        role: "r",
+        class: "success",
+        confidence: "high",
+        evidence: [],
+        actionable: false,
+        taskText: taskText + boiler,
+        summary: `did ${agent}`,
+      });
+    ok("b1", "Implement slugify for URL slugs");
+    ok("b2", "Implement parseDuration for milliseconds");
+    ok("b3", "Implement csvParse for quoted fields");
+    // shares only the boilerplate with all three: nothing is similar
+    expect(retrieveSimilar(root, "v", "Implement topoSort for dependency graphs" + boiler, 3)).toEqual([]);
+    // shares real words with b1
+    const hits = retrieveSimilar(root, "v", "Implement slugify for URL slugs with accents" + boiler, 3);
+    expect(hits.map((h) => h.agent)).toEqual(["b1"]);
   });
   it("jaccard and tokens basics", () => {
     expect(jaccard(tokens("a b c"), tokens("a b c"))).toBe(0);
@@ -246,6 +268,11 @@ describe("plateau detection", () => {
     expect(detectPlateau([0.7, 0.7, 0.7, 0.4, 0.4, 0.4], cfg).plateau).toBe(true);
     expect(detectPlateau([0.2, 0.3, 0.2, 0.6, 0.7, 0.6], cfg).plateau).toBe(false);
     expect(detectPlateau([0.9, 0.9, 0.9, 0.9, 0.9, 0.9], { ...cfg, target: 0.8 }).plateau).toBe(false);
+  });
+  it("a rate already at its bound (100% up, 0% down) is done, not stuck", () => {
+    expect(detectPlateau([1, 1, 1, 1, 1, 1], cfg).plateau).toBe(false);
+    expect(detectPlateau([0, 0, 0, 0, 0, 0], { ...cfg, direction: "down" }).plateau).toBe(false);
+    expect(detectPlateau([0.9, 0.9, 0.9, 0.9, 0.9, 0.9], cfg).plateau).toBe(true);
   });
   it("respects direction (down = better) and uses a relative step for non-rates", () => {
     const down = { window: 3, epsilon: 0.05, direction: "down" as const };
