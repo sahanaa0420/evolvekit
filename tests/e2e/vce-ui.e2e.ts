@@ -100,9 +100,7 @@ describe("Verify · Curate · Evolve UI", () => {
 
     // 1. the toggles write org.yaml
     await page.locator("#vce-verify-critic-enabled").check();
-    await page.waitForFunction(
-      () => (document.querySelector("#vce-verify-critic-enabled") as HTMLInputElement).checked,
-    );
+    await expect.poll(() => page.locator("#vce-verify-critic-enabled").isChecked()).toBe(true);
     await expect.poll(() => loadOrg(root, "vce-squad").verify.critic.enabled).toBe(true);
     await page.locator("#vce-curation-enabled").check();
     await expect.poll(() => loadOrg(root, "vce-squad").curation.enabled).toBe(true);
@@ -182,9 +180,7 @@ describe("Verify · Curate · Evolve UI", () => {
     const rolesBefore = JSON.stringify(loadOrg(root, "vce-squad").roles.map((r) => r.policy));
     await page.locator(`#team-change-${apr!.id}`).waitFor();
     await shot("03-vce-proposal");
-    await page
-      .locator("#approvals-card")
-      .screenshot({ path: SHOTS ? join(SHOTS, "04-team-change-approval.png") : "/dev/null" });
+    if (SHOTS) await page.locator("#approvals-card").screenshot({ path: join(SHOTS, "04-team-change-approval.png") });
 
     // 4. a typed human name + confirmation approves; the CLI applies it
     const approvals = page.locator("#approvals-card");

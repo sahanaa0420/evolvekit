@@ -179,7 +179,7 @@ export function runCritic(
     child.on("close", (code) => {
       clearTimeout(timer);
       let cost = 0;
-      let result = "";
+      let result: string;
       try {
         const j = JSON.parse(out) as { result?: string; total_cost_usd?: number; is_error?: boolean };
         cost = typeof j.total_cost_usd === "number" ? j.total_cost_usd : 0;

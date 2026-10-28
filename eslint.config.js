@@ -2,7 +2,16 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["**/dist/**", "**/node_modules/**", "**/.agentlearn/**", "demo/**", "coverage/**"] },
+  {
+    ignores: [
+      "**/dist/**",
+      "**/node_modules/**",
+      "**/.agentlearn/**",
+      "demo/**",
+      "coverage/**",
+      "scripts/vce-experiment/{repo,hidden,reference}/**",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -21,7 +30,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["scripts/trace-evidence.mjs"],
+    files: ["scripts/trace-evidence.mjs", "scripts/vce-experiment/*.mjs"],
     languageOptions: {
       globals: { process: "readonly", URL: "readonly", console: "readonly", document: "readonly" },
     },

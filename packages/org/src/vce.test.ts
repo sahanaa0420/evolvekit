@@ -152,19 +152,18 @@ describe("failure curation", () => {
     const d = { effect: "deny", tool: "Bash", reason: "not allowed" };
     expect(classifyFailure(facts({ decisions: [d, d, d] })).class).toBe("harness");
     expect(classifyFailure(facts({ agent: agent({ status: "timeout" }) })).class).toBe("harness");
-    const r = (verdict: "accept" | "revise") =>
-      ({
-        ts: "",
-        task: "t1",
-        agent: "a1",
-        round: 1,
-        verdict,
-        issues: [],
-        diffSha: "abc",
-        diffBytes: 1,
-        costUsd: 0,
-        model: "m",
-      }) as const;
+    const r = (verdict: "accept" | "revise") => ({
+      ts: "",
+      task: "t1",
+      agent: "a1",
+      round: 1,
+      verdict,
+      issues: [],
+      diffSha: "abc",
+      diffBytes: 1,
+      costUsd: 0,
+      model: "m",
+    });
     expect(classifyFailure(facts({ reviews: [r("accept"), r("revise")] })).class).toBe("judge_noise");
   });
   it("otherwise it is the agent's own, and says why", () => {

@@ -148,9 +148,9 @@ Three optional layers on top of the board, each switched on in `org.yaml` (or `e
 
 ```yaml
 verify:
-  critic: { enabled: true, rounds: 2, maxUsd: 0.03 }   # independent reviewer, no tools, sees the task + diff only
-curation: { enabled: true, retrieve: 2 }                # classify failures; give similar past successes as context
-supervisor:                                             # proposes team changes, a human approves
+  critic: { enabled: true, rounds: 2, maxUsd: 0.03 } # independent reviewer, no tools, sees the task + diff only
+curation: { enabled: true, retrieve: 2 } # classify failures; give similar past successes as context
+supervisor: # proposes team changes, a human approves
   enabled: true
   metric: { name: pass_rate, source: task_pass_rate, direction: up, target: 0.9 }
   window: 5

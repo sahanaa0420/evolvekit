@@ -20,7 +20,7 @@ Open it: `evolve ui` → **Traces** (or the **Trace** badge on an agent in an or
 
 A call, its policy decision, its approval and its result are one card. Cards open by themselves when something is denied, failed or waiting.
 
-**Critic, curation and supervisor steps (ADR-0015).** When enabled, the trace of a board task also shows a 🔍 *Critic* step per review round (verdict, issues with severity, cost, round number, and whether the author was sent back), a 🧪 *Curation* step (class, evidence, confidence, whether the run counts for learning, and the similar past successes that were given to the agent) and a 🧭 *Supervisor* step (plateau seen, proposal, who decided, applied or rejected). They come from `reviews.jsonl`, `curation.jsonl` and `evolution.jsonl` next to the board log.
+**Critic, curation and supervisor steps (ADR-0015).** When enabled, the trace of a board task also shows a 🔍 _Critic_ step per review round (verdict, issues with severity, cost, round number, and whether the author was sent back), a 🧪 _Curation_ step (class, evidence, confidence, whether the run counts for learning, and the similar past successes that were given to the agent) and a 🧭 _Supervisor_ step (plateau seen, proposal, who decided, applied or rejected). They come from `reviews.jsonl`, `curation.jsonl` and `evolution.jsonl` next to the board log.
 
 **Approval waits and resumes.** A call that paused for approval shows the time it waited (`waitedMs`) and how it ended (granted / rejected / timed out); a resumed run starts with a "resumed from <agent>" marker linking to the run it continues (ADR-0014).
 

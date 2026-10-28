@@ -28,11 +28,16 @@ await new Promise((done) => {
   const next = () => {
     while (running < parallel && queue.length) {
       // worst case a sequence costs ~$0.25; keep a margin so the cap is not exceeded
-      if (spent + running * 0.25 + 0.25 > maxUsd) { queue.length = 0; break; }
+      if (spent + running * 0.25 + 0.25 > maxUsd) {
+        queue.length = 0;
+        break;
+      }
       const [a, r] = queue.shift();
       if (existsSync(join(out, `${a}-r${r}.json`))) continue;
       running++;
-      const p = spawn(process.execPath, [join(HERE, "run-seq.mjs"), a, String(r), out], { stdio: ["ignore", "inherit", "inherit"] });
+      const p = spawn(process.execPath, [join(HERE, "run-seq.mjs"), a, String(r), out], {
+        stdio: ["ignore", "inherit", "inherit"],
+      });
       p.on("exit", (code) => {
         running--;
         spent += spentOf(a, r);
