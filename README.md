@@ -37,7 +37,7 @@ evolve detach claude
 cd ~/some-project && evolve ui     # http://127.0.0.1:8770, local-only; first-run setup, project picker
 ```
 
-A local dashboard (no CDN, binds 127.0.0.1, secrets redacted) for trajectories, lessons with evidence, skills by lifecycle, A/B results and the audit log, with buttons for init/attach/detach, reflect, forge, evaluate (cost confirmation), install/export. Review and trust stay human-only: a typed-name form. Quickstart for your own project, a zero-cost sample, and the security model: [`docs/ui.md`](docs/ui.md).
+A local dashboard (no CDN, binds 127.0.0.1, secrets redacted) for trajectories, lessons with evidence, skills by lifecycle, A/B results and the audit log, with buttons for init/attach/detach, reflect, forge, evaluate (cost confirmation), install/export. Review and trust stay human-only: a typed-name form. **New to it? Start here:** the dashboard opens on a guided first run (pick a folder → pick a small team → give it a task → watch it run, with a spending limit you confirm first and approvals that need your typed name), with plain-language copy, an approvals inbox and bell, light/dark and a phone-sized layout ([ADR-0016](docs/adr/0016-ux-pass.md), [`docs/ux-review.md`](docs/ux-review.md)). Quickstart for your own project, a zero-cost sample, and the security model: [`docs/ui.md`](docs/ui.md).
 
 ### Orgs: policy-enforced agent teams
 

@@ -34,6 +34,12 @@ Options: `--port N` (default 8770; `--port 0` picks a free one), `--project DIR`
 
 ### First-run onboarding (in the UI)
 
+The dashboard opens on **Start here** (ADR-0016): **1** choose a folder (browse, paste a path, or create a new git project folder; one click sets it up), **2** pick a starter team (One AI developer, Developer + reviewer, Explorer read-only, Documentation writer), **3** describe the task, choose a spending limit ($0.05 / $0.10 / $0.25) and tick the cost box, **4** watch it run: plain status, spend bar, what it is doing, and an inline Approve/Reject card if it needs you. When it finishes you see what it said, its branch, the real cost, and a button that brings the branch into your project for review (a `git fetch`; nothing is merged).
+
+Navigation: **Start** (Start here) · **Work** (Teams, Approvals, Runs) · **Learning** (Lessons, Skills, Tests, Sessions) · **Project** (Overview & setup, Audit log). The bell and the **Approvals** count show agents waiting for you; Approve/Reject needs your typed name and the "I decide this myself" box. The moon icon cycles auto / light / dark. Below 900 px wide the menu is a drawer. Keyboard: Tab starts at a skip link; Escape closes dialogs.
+
+Setup details (the same steps, done by hand from Overview & setup):
+
 1. **Initialise this project** → runs `evolve init` (creates `.agentlearn/`; consider adding it to `.gitignore`).
 2. **Attach Claude Code / Codex** (Overview → _Agent hooks_) → runs `evolve attach claude|codex`. Hooks are written to the **project-local** `.claude/settings.local.json` / Codex project config only; your global `~/.claude` is never modified. Codex asks you to trust the new hooks the first time you open it.
 3. **Detach (undo)** sits next to every attach and runs `evolve detach …`, which removes exactly the hooks we added (and the config file, if we created it). Verified by a test: init → attach → detach leaves no `.claude/settings.local.json` behind.

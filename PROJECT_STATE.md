@@ -1,6 +1,6 @@
 # PROJECT_STATE
 
-_Last updated: 2026-10-28 (session 7: run traces). Update after every major session._
+_Last updated: 2026-10-29 (session 8: UX pass). Update after every major session._
 
 ## Status
 
@@ -20,6 +20,8 @@ _Last updated: 2026-10-28 (session 7: run traces). Update after every major sess
 - **Approval resume, macOS Seatbelt, compound shell, git classification, usability pass: done** (ADR-0014, `docs/orgs.md`, `docs/usability-review.md`, evidence `docs/evidence/approval-resume/`): approvals pause the agent by default (300 s, `waitSeconds` override, 0 = old) and release, reject or time out cleanly; resume-run for agents that already ended; a `sandbox-exec` backend with `auto|required|bwrap|seatbelt|none` selection, doctor report and loud no-isolation warnings (**profile/plan/selection unit-tested only, never run on a real Mac**); `&&`, `||`, `;`, pipes, subshells, simple loops and in-sandbox `cd` evaluated per sub-command with every audit attack re-tested; stash/worktree/branch -D/reflog/gc/clean etc. need approval; 14 usability fixes. Real haiku spend for demos: $0.0122.
 
 - **Verify · Curate · Evolve: done** (ADR-0015, `docs/verify-curate-evolve.md`, evidence `docs/evidence/vce/`): optional L3 critic (no tools, task + diff only, fail-closed, 1–3 rounds, per-task matched budget), failure curation (7 classes, only `agent_fault` is learned from; similar-success retrieval), a plateau supervisor that only proposes `team-change` approvals and can never escalate permissions, evolution history and learning doc, all shown in traces and the dashboard card. Experiment: haiku, 4 arms × 7 sequences × 12 tasks, $1.91 counted (≈ $2.33 with discarded and lost runs): **no measurable accuracy gain** (healthy tasks at the ceiling), critic +$0.024 per sequence (+43 %), the contradictory-spec win came from the free no-commit gate, the model critic and curation missed missing-module/script environments.
+
+- **UX pass: done** (ADR-0016, `docs/ux-review.md`, evidence `docs/evidence/ux/{before,after,journey}/`): the dashboard opens on a guided **Start here** (folder picker → one of four starter teams → task → live run with inline approvals and the real cost), grouped navigation (Start / Work / Learning / Project; Orgs → Teams, Traces → Runs), a design system (`packages/ui/assets/ux.css`: light/dark/auto, AA contrast tested, focus ring, empty/loading/error states), a global **Approvals inbox** + bell/toast/title count (same approve/reject endpoints; still a typed human name + "I decide this myself"), plain-language Verify · Curate · Evolve explainers with **one switch and a cost preview**, the outdated-proposal / "Goal reached" wording fix, friendly actionable errors, lower default budgets ($0.25 agent / $1 team / 15 turns), `evolve org clean --branches`, and a phone-sized drawer layout. Tests: `packages/ui/src/ui-ux.test.ts`, `ui-assets.test.ts`, `tests/e2e/ux-ui.e2e.ts` (a stand-in `claude` via `EVOLVEKIT_CLAUDE`; real guard, real approvals). A real first run with `haiku` on a fresh project cost about $0.001 (`docs/evidence/ux/journey/journey.json`); recorded video: `/workspace/ux-journey/first-run.webm` (not committed).
 
 ## Health
 
@@ -69,7 +71,7 @@ _Last updated: 2026-10-28 (session 7: run traces). Update after every major sess
 
 - **Seatbelt is untested on real macOS** (Linux unit tests only); `sandbox-exec` is deprecated; HOME is private there, so auth needs an env token/API key.
 - Resume-run carries context in the prompt (new agent, same sandbox), not the old conversation. Long approval waits are wall-clock only (no cost) but nobody is notified.
-- Open usability items: no CLI trace viewer, `${PIPESTATUS[0]}`-style expansions still refused, default budget $1/agent $5/org, Codex host with a real model and Windows unchecked (`docs/usability-review.md`).
+- Open usability items: no CLI trace viewer, `${PIPESTATUS[0]}`-style expansions still refused, Codex host with a real model and Windows unchecked (`docs/usability-review.md`).
 
 ### Traces: known limitations
 
@@ -90,3 +92,10 @@ _Last updated: 2026-10-28 (session 7: run traces). Update after every major sess
 - Run Claude experiments with `--setting-sources project[,local]` (excludes user plugins) and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`.
 - New packages: scaffold with the package.json/tsconfig pattern of an existing package, then add aliases to root `tsconfig.build.json`, `tsconfig.test.json`, `vitest.config.ts`.
 - Outside the repo: `/workspace/codex-probe` (Codex install, mock server, isolated CODEX_HOME), `/workspace/demo-run*` (raw demo dirs).
+
+### UX pass: known limitations
+
+- The live team page still re-renders on a timer (focus is kept only on elements with ids); the Runs list can show an agent run twice (team record + hook session) and has no default filter; the custom-team wizard still says "org" in two places.
+- No screen-reader walk-through (structure, labels, live regions and contrast are tested, not a real AT session); English only.
+- The folder picker browses the machine the server runs on, by design (local-first); it lists folder names, never file contents.
+- Not measured: the first-run flow on macOS or Windows; the Seatbelt/Windows caveats of ADR-0014 still apply.

@@ -28,7 +28,7 @@ What I could **not** check is listed at the end. Nothing here is a claim that th
 - **No CLI text viewer for a trace.** `evolve trace list|export` exist (and the UI Traces tab); there is no `evolve trace show` that prints a run in the terminal.
 - **`${PIPESTATUS[0]}` and other arrays/`$1`-style expansions** are still refused (clear message, but agents using them lose a turn).
 - **Marketing role templates list WebSearch/WebFetch while an org's network scope is empty**, so those calls are denied until hosts are added. Set `--network host,host` at create time.
-- **Default budget is $1 per agent and $5 per org**, which is a lot for a first experiment; the docs now say to set `--budget-agent/--budget-org`, but the default itself is unchanged.
+- ~~Default budget is $1 per agent and $5 per org~~ → **fixed in ADR-0016**: $0.25 per agent, $1 per team, 15 turns.
 - **Skill promote could not be exercised organically in a small run**: `reflect` on a 5-agent, $0.01 sample yields 0 lessons, so `forge` has nothing to promote, and a real A/B eval costs ≈ $0.19. The promote path is covered by its own tests and earlier evidence, not by this review.
 - Failed agents (e.g. a missing host) from before fix 11 leave a worktree and branch behind; `evolve org clean <org>` removes the sandbox, the branch needs `git branch -D`.
 - 300 s of waiting is a long time to watch a spinner if nobody is looking at the UI; there is no notification when an approval is pending.

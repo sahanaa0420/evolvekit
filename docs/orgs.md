@@ -157,6 +157,7 @@ supervisor: # proposes team changes, a human approves
   epsilon: 0.05
 ```
 
+- `evolve org clean <id> --branches [--include-unmerged] [--dry-run]` removes finished agents' `evolvekit/org/<id>/*` branches (merged ones by default; unmerged work needs `--include-unmerged`; a running agent's or checked-out branch is never touched). The UI shows the same on the team page.
 - `evolve org config <id> [key=value …]` shows or sets these; `reviews`, `curation`, `evolution` list what happened; `metric <id> record <n>` adds a point to a `recorded` metric; `supervise <id>` checks for a plateau and queues at most one proposal; `board <id> run --task-budget USD` is one total cap per task (author runs + revisions + critic calls).
 - The critic can send a task back (new agent, same branch) up to `rounds` times; a still-rejected task is `failed`. A critic error never blocks a task.
 - Failures that are not the agent's fault (`environment`, `harness`, `infeasible`) set the task `blocked`; `flaky` and `judge_noise` are kept out of learning.
@@ -164,7 +165,7 @@ supervisor: # proposes team changes, a human approves
 
 ## What it costs (haiku, measured)
 
-A small task (read a file, change a few lines, run a test) on `haiku` costs about **$0.002–0.005 per agent**: the real runs for ADR-0014 were $0.0027 (7 turns), $0.0032, $0.0018, $0.0027 and $0.0018, $0.012 in total across five agents including two approval round-trips. Budgets are enforced (per agent, per org; the meter stops an agent when it crosses its cap), and the live meter agrees with the host's final cost to within a few percent (+6%, +3%, −3.2%, −0.4% on the calibration runs). Defaults if you set nothing: $1 per agent, $5 per org, so set `--budget-agent` / `--budget-org` for experiments. Bigger models and long tasks cost more; a paused (waiting) agent costs nothing while it waits.
+A small task (read a file, change a few lines, run a test) on `haiku` costs about **$0.002–0.005 per agent**: the real runs for ADR-0014 were $0.0027 (7 turns), $0.0032, $0.0018, $0.0027 and $0.0018, $0.012 in total across five agents including two approval round-trips. Budgets are enforced (per agent, per org; the meter stops an agent when it crosses its cap), and the live meter agrees with the host's final cost to within a few percent (+6%, +3%, −3.2%, −0.4% on the calibration runs). Defaults if you set nothing: **$0.25 per agent, $1 per team, 15 turns** (lowered in ADR-0016 from $1 / $5); raise them with `--budget-agent` / `--budget-org` when a task needs more. Bigger models and long tasks cost more; a paused (waiting) agent costs nothing while it waits.
 
 ## Limits (read these)
 

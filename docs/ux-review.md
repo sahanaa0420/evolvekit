@@ -44,3 +44,40 @@ Measured with a script on `/`, `#/orgs`, `#/orgs/exp`, `#/traces`, `#/lessons`:
 6. **Plain-language explanation** of the critic, curation and supervisor on each run; one switch for all three with a cost preview.
 7. Lower default budgets, a "Clean up" for leftover branches, errors that say what to try next, and the "target reached" confusion fixed.
 8. A layout that works at 390 px.
+
+## Status: what was done about each item (2026-10-29)
+
+Before screenshots: [`docs/evidence/ux/before/`](evidence/ux/before/) (18). After screenshots, same script and same data: [`docs/evidence/ux/after/`](evidence/ux/after/) (24: the 18 above plus Start, Approvals inbox, dark mode, and the mobile Start page and menu drawer). A real first run, step by step: [`docs/evidence/ux/journey/`](evidence/ux/journey/) (`journey.json` has the measured result). Design record: [ADR-0016](adr/0016-ux-pass.md).
+
+| #   | Status | What changed                                                                                                                                                                                                    |
+| --- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | fixed  | **Start here** is the default page: two-sentence promise, trust badges, a 4-step tracker (Project → Team → Task → Watch). Organised teams skip to **Teams** when they exist.                                    |
+| 2   | fixed  | Folder picker (browse, Home/Up, paste a path, create a brand-new git project folder). It lists folder names only.                                                                                               |
+| 3   | fixed  | "Set up this folder" is one button with a one-line explanation. Plain copy replaces "initialise / .agentlearn" on the first screen.                                                                             |
+| 4   | fixed  | A non-set-up project always lands on Start; the numbers wall stays on **Overview & setup** only.                                                                                                                |
+| 5   | fixed  | Navigation grouped as Start / Work (Teams, Approvals, Runs) / Learning (Lessons, Skills, Tests, Sessions) / Project (Overview & setup, Audit log). "Orgs" is "Teams", "Traces" is "Runs".                       |
+| 6   | fixed  | Every empty view is a state with a reason and a next-step button.                                                                                                                                               |
+| 7   | partly | Quick start replaces the wizard for a first run (four starter teams). The custom wizard is still four steps and a few of its step descriptions still say "org".                                                 |
+| 8   | fixed  | Stats read "agents working now", "waiting for your approval", "17 blocked" with an explanation; "Emergency stop" is visually separate and still needs its typed confirmation.                                   |
+| 9   | fixed  | Global **Approvals** inbox + bell + toast + page title count, the waiting agent and its task shown, inline Approve once / Reject (typed human name and "I decide this myself" still required). "0s" copy fixed. |
+| 10  | fixed  | Quality checks card: one switch, plain explainers per check, a "may be outdated" note on proposals made at an older score, plain "Goal reached / Getting better / Stuck / Not enough data" wording.             |
+| 11  | partly | Runs is renamed and relabelled ("team agent"), rows are keyboard-operable. Agent runs can still appear twice (team record and hook session); there is no default filter yet.                                    |
+| 12  | fixed  | Errors map to a title, plain explanation and next steps (git missing, Claude CLI missing, budget used up, session expired, confirmation needed…); job toasts are in words; the jobs panel is a slim bar.        |
+| 13  | fixed  | At ≤ 900 px the sidebar is an off-canvas drawer with a hamburger; tables scroll; 40 px touch targets; e2e asserts no sideways scroll on six pages at 390 px.                                                    |
+| 14  | fixed  | Leftover-branch card on a team page and `evolve org clean <id> --branches [--include-unmerged] [--dry-run]`; unmerged work is never deleted without an explicit flag and a confirmation.                        |
+
+Accessibility after: skip link is the first tab stop; one `aria-live` announcer and toasts with `role=status|alert`; every modal is `role=dialog` with a label, traps and restores focus and closes on Escape; clickable rows are focusable and respond to Enter/Space; inputs have accessible names; text and focus-ring colours are unit-tested for WCAG AA in light, OS-dark and chosen-dark; 3-state theme (auto/light/dark) persisted in `localStorage`.
+
+### Found while testing the new UI (and fixed)
+
+- The jobs output panel sat over the bottom-right of the page and **blocked clicks** on "Give it another task". It is now a slim bar, collapsed until opened, with a dismiss button; it opens by itself only when a job fails.
+- The live team page rebuilt itself every 3 s, **taking focus out of an open dialog**. It no longer rebuilds under a dialog or a focused field, keeps focus on elements with ids across a refresh, and the dialog trap pulls focus back in if it ever escapes.
+- The bell number added "pending" and "unread" together, so one waiting agent showed as 2. It is now the number waiting for you (unread only when nothing is waiting, in a quieter colour).
+- The first Tab on page load landed past the skip link because the page focused `<main>` on load. It no longer does that on the first view.
+
+### Still rough
+
+- The live team page still re-renders on a timer (its scroll position is kept; focus on non-id elements is not).
+- The Runs list still lists some agent runs twice; no default filter.
+- The custom-team wizard text still says "org" in two places.
+- No automated screen-reader pass (only structural checks); no translation; the folder picker only browses the machine the server runs on (by design: local-first).
