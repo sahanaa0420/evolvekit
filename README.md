@@ -13,7 +13,8 @@ observe → record → reflect → lessons → skills → evaluate → promote �
 
 ```bash
 pnpm install && pnpm build
-alias evolve="node $PWD/packages/cli/dist/bin.js"
+export EVOLVEKIT_SRC="$PWD"          # fixtures below live in this checkout, not in your project
+alias evolve="node $EVOLVEKIT_SRC/packages/cli/dist/bin.js"
 cd ~/some-project
 evolve init
 evolve attach claude      # reversible; project-local hooks
@@ -21,7 +22,7 @@ claude                    # work as usual
 evolve inspect last
 evolve reflect --provider claude --verify && evolve lessons   # model use is opt-in
 evolve forge --provider claude && evolve skills
-evolve eval <skill> --suite fixtures/demo/suite-owner.json --trials 6 --runner claude --model haiku
+evolve eval <skill> --suite "$EVOLVEKIT_SRC/fixtures/demo/suite-owner.json" --trials 6 --runner claude --model haiku
 evolve promote <skill>          # candidate → validated only if the gate passes
 evolve reuse install            # reversible; `evolve reuse uninstall` undoes it
 evolve review <skill> --by YOU  # human-only steps: review, then trust
@@ -39,6 +40,17 @@ cd ~/some-project && evolve ui     # http://127.0.0.1:8770, local-only; first-ru
 A local dashboard (no CDN, binds 127.0.0.1, secrets redacted) for trajectories, lessons with evidence, skills by lifecycle, A/B results and the audit log, with buttons for init/attach/detach, reflect, forge, evaluate (cost confirmation), install/export. Review and trust stay human-only: a typed-name form. Quickstart for your own project, a zero-cost sample, and the security model: [`docs/ui.md`](docs/ui.md).
 
 ### Orgs: policy-enforced agent teams
+
+```bash
+cd ~/some-git-project && evolve init
+evolve org doctor                                   # which isolation backend this machine has (bwrap / Seatbelt / none)
+evolve org create "Calc team" --type engineering --goal "keep calc.js correct" --budget-org 0.50 --budget-agent 0.10
+evolve org start calc-team --role backend-engineer --task "add a divide() with a test" --wait   # a real Claude run; haiku ≈ $0.002–0.005
+evolve org approvals calc-team                      # risky calls wait here (default 5 min); approve = the agent continues
+evolve org approve calc-team <id> --by "Your Name"  # or click it in `evolve ui` → Orgs
+evolve org collect calc-team --agent backend-engineer-1   # the agent's commits as a branch in your repo
+evolve trace list                                   # what each agent thought, called, and was allowed to do (UI: Traces)
+```
 
 `evolve org create|start|kill|…` and the UI's **Orgs** tab run Claude agents under IAM-style role policies (default deny, shell parsed not regex-matched, enforced in a PreToolUse hook, every decision audited, risky actions queued for a typed-name human approval), in per-type sandboxes, with budgets, a kill switch and org-scoped learning that never leaks across orgs. Design and honest limits: [`docs/orgs.md`](docs/orgs.md), [ADR-0011](docs/adr/0011-orgs.md); real run and screenshots: [`docs/evidence/orgs/`](docs/evidence/orgs/README.md).
 
