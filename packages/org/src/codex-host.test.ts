@@ -88,6 +88,7 @@ beforeEach(() => {
   sh("add", "-A");
   sh("commit", "-qm", "init");
   createOrg(root, {
+    approvals: { waitSeconds: 0 },
     name: "C",
     goal: "g",
     type: "engineering",

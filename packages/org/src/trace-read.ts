@@ -110,6 +110,7 @@ function decisionEvents(root: string, org: string, agent: string): TraceEvent[] 
     ...(r.callId ? { callId: r.callId } : {}),
     ...(r.approvalId ? { approvalId: r.approvalId } : {}),
     ...(r.approvalClass ? { approvalClass: r.approvalClass } : {}),
+    ...(r.waitedMs !== undefined ? { waitedMs: r.waitedMs } : {}),
   }));
 }
 
@@ -145,6 +146,32 @@ function approvalEvents(root: string, org: string, agent: string): TraceEvent[] 
       });
     }
   }
+  return out;
+}
+
+/** "Resumed from / as" markers, derived from the two agent records (ADR-0014). */
+function resumeEvents(a: AgentRecord): TraceEvent[] {
+  const out: TraceEvent[] = [];
+  if (a.resumedFrom)
+    out.push({
+      v: 1,
+      ts: a.startedAt,
+      kind: "status",
+      agent: a.id,
+      role: a.role,
+      title: `Resumed run: continues ${a.resumedFrom} in the same sandbox, with its context and the human's decisions`,
+      data: { resumedFrom: a.resumedFrom },
+    });
+  if (a.resumedBy)
+    out.push({
+      v: 1,
+      ts: a.endedAt ?? a.startedAt,
+      kind: "status",
+      agent: a.id,
+      role: a.role,
+      title: `Run resumed as ${a.resumedBy}`,
+      data: { resumedBy: a.resumedBy },
+    });
   return out;
 }
 
@@ -206,6 +233,7 @@ export function readOrgTrace(root: string, org: string, agentId: string): OrgTra
     ...base,
     ...decisionEvents(root, org, agentId),
     ...approvalEvents(root, org, agentId),
+    ...resumeEvents(a),
     ...boardEvents(root, org, agentId),
   ]);
   return {

@@ -38,6 +38,10 @@ export interface AgentRecord {
   error?: string;
   /** Final assistant message (redacted, truncated). */
   summary?: string;
+  /** This run continues an earlier agent's work (same sandbox, carried context): see resume.ts. */
+  resumedFrom?: string;
+  /** A later run that continued this one. */
+  resumedBy?: string;
 }
 
 export const ACTIVE: AgentStatus[] = ["starting", "running"];

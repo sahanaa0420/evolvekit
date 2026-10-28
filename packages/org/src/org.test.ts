@@ -187,6 +187,7 @@ function setupAgent(
 ) {
   gitRepo({ "README.md": "# hi\n", "src/a.js": "export const a = 1;\n", ".env": "TOKEN=abc\n", "secrets/k.txt": "x" });
   const org = createOrg(root, {
+    approvals: { waitSeconds: 0 },
     name: "T",
     goal: "g",
     type: opts.type ?? "engineering",

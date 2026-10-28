@@ -18,6 +18,7 @@ import {
   orgLearning,
   paths,
   readAudit,
+  resumeInfo,
   removeRole,
   spendOf,
   summarizeOrg,
@@ -145,6 +146,9 @@ export function orgDetail(root: string, id: string, auditLimit = 80) {
     summary: summary ?? "",
     error: error ?? "",
     feed: runFeed(root, id, a.id),
+    resume: ((r) => ({ canResume: r.canResume, reason: r.reason, approved: r.approved.length }))(
+      resumeInfo(root, id, a.id),
+    ),
   }));
   const audit = readAudit(root, id, { limit: auditLimit });
   const all = readAudit(root, id);
@@ -160,7 +164,15 @@ export function orgDetail(root: string, id: string, auditLimit = 80) {
     agents,
     audit,
     tally,
-    approvals: listApprovals(root, id),
+    approvals: listApprovals(root, id).map((a) => {
+      // A pending approval whose agent is alive and inside its wait window has that agent's call HELD right now.
+      const ag = agents.find((x) => x.id === a.agent);
+      const left =
+        a.status === "pending" && ag && (ag.status === "running" || ag.status === "starting")
+          ? Math.round((Date.parse(a.createdAt) + org.approvals.waitSeconds * 1000 - Date.now()) / 1000)
+          : 0;
+      return { ...a, agentStatus: ag?.status ?? "unknown", holdingSeconds: Math.max(0, left) };
+    }),
     spend,
     startCapUsd: startCap(root, id),
     learning: orgLearning(root, id),
@@ -235,6 +247,9 @@ export function createOrgFromBody(root: string, b: Body) {
       ...(scope ? { scope: scope as never } : {}),
       ...(budget ? { budget: budget as never } : {}),
       sandbox: { mode: (sandbox ?? "auto") as never, isolation: isolation as never },
+      ...(b["approvalWaitSeconds"] !== undefined
+        ? { approvals: { waitSeconds: Number(b["approvalWaitSeconds"]) } }
+        : {}),
       ...(s(b["model"]) ? { model: s(b["model"])! } : {}),
     });
     logUi(root, { action: "org.create", org: org.id, type: org.type, roles: org.roles.map((r) => r.id) });
@@ -262,6 +277,11 @@ export function updateOrgFromBody(root: string, id: string, b: Body) {
       if (!iso || !(ISOLATION_MODES as readonly string[]).includes(iso))
         throw new ActionError("Unknown isolation mode.");
       patch.sandbox = { mode: m as never, isolation: iso as never };
+    }
+    if (b["approvalWaitSeconds"] !== undefined) {
+      const n = Number(b["approvalWaitSeconds"]);
+      if (!Number.isInteger(n) || n < 0 || n > 900) throw new ActionError("Approval wait must be 0–900 seconds.");
+      patch.approvals = { waitSeconds: n };
     }
     const org = updateOrg(root, id, patch);
     logUi(root, { action: "org.update", org: id, fields: Object.keys(patch) });
@@ -388,6 +408,22 @@ export function planOrgAction(root: string, id: string, name: string, b: Body): 
         }
         const note = (s(b["note"]) ?? "").trim().slice(0, 500);
         return { args: ["org", name, id, approval, "--by", by, ...(note ? ["--note", note] : [])] };
+      }
+      case "resume-run": {
+        const agent = s(b["agent"]) ?? "";
+        const info = resumeInfo(root, id, agent);
+        if (!info.canResume) throw new ActionError(`Cannot resume ${agent}: ${info.reason}`, 409);
+        const capped = startCap(root, id);
+        if (!(capped > 0)) throw new ActionError("The org budget is exhausted.", 409);
+        if (b["confirmCost"] !== true || Number(b["confirmedCapUsd"]) !== capped)
+          throw new ActionError(
+            `This relaunches ${agent} as a new real ${org.model} agent that can spend up to $${capped.toFixed(4)}. Confirm to proceed.`,
+            428,
+          );
+        const note = (s(b["note"]) ?? "").trim().slice(0, 500);
+        return {
+          args: ["org", "resume-run", id, agent, "--max-budget-usd", String(capped), ...(note ? ["--note", note] : [])],
+        };
       }
       case "learn": {
         const role = s(b["role"]);

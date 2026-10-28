@@ -293,7 +293,7 @@
           break;
         case "decision":
           parts.push(wrap("Policy decision", kvList([
-            ["Effect", e.effect], ["Matched rule", e.rule || (e.approvalClass ? "approval class: " + e.approvalClass : "(default policy)")], ["Reason", e.reason], ["Resource", e.resource], ["Approval", e.approvalId]
+            ["Effect", e.effect], ["Matched rule", e.rule || (e.approvalClass ? "approval class: " + e.approvalClass : "(default policy)")], ["Reason", e.reason], ["Resource", e.resource], ["Approval", e.approvalId], ["Call was held for", e.waitedMs != null ? fmtMs(e.waitedMs) : null]
           ])));
           break;
         case "approval":

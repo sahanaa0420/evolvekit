@@ -210,6 +210,8 @@ export async function main(argv: string[], io: IO): Promise<number> {
       network: { type: "string" },
       sandbox: { type: "string" },
       isolation: { type: "string" },
+      "approval-wait": { type: "string" },
+      resume: { type: "boolean" },
       host: { type: "string" },
       lead: { type: "string" },
       file: { type: "string" },

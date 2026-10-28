@@ -145,7 +145,9 @@ export function systemPrompt(org: Org, role: Role, agent: string): string {
     `Org goal: ${org.goal}`,
     role.description ? `Your role: ${role.description}` : "",
     "Your permissions are enforced by a policy outside your control. A denied action is final: do not try to work around it with other commands, encodings or paths.",
-    "If an action needs human approval it is queued automatically; do not retry it, continue with other permitted work, and mention the pending approval in your final message.",
+    org.approvals.waitSeconds > 0
+      ? `If an action needs human approval, the tool call is held for up to ${org.approvals.waitSeconds}s while a human decides: be patient, do not poll or retry it. If it is approved the call simply continues. If the result says it was rejected or not decided in time, do not retry it or look for a way around it: continue with other permitted work and mention the approval id in your final message.`
+      : "If an action needs human approval it is queued automatically; do not retry it, continue with other permitted work, and mention the pending approval in your final message.",
     "Work only inside the current directory.",
   ]
     .filter(Boolean)
@@ -169,6 +171,8 @@ export interface StartOptions {
   codexCommand?: string;
   /** Extra TOML appended to the per-agent Codex config (tests point it at a mock provider). */
   codexConfig?: string;
+  /** Continue an ended agent: reuse its sandbox and carry `brief` as the task (see resume.ts). */
+  resume?: { from: string };
 }
 
 /** Verifies the very hook command the host will run: a malformed deploy must fail closed, not open. */
@@ -208,7 +212,9 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
     throw new OrgError(`Org ${orgId} is stopped (no new agents). Resume it first: evolve org resume ${orgId}`);
   const task = o.task.trim();
   if (!task) throw new OrgError("A task is required.");
-  if (task.length > 8_000) throw new OrgError("Task is too long (max 8000 characters).");
+  if (task.length > (o.resume ? 14_000 : 8_000)) throw new OrgError("Task is too long (max 8000 characters).");
+  const prev = o.resume ? getAgent(root, orgId, o.resume.from) : undefined;
+  if (o.resume && !prev) throw new OrgError(`No agent ${o.resume.from} to resume.`);
 
   const sp = spendOf(root, orgId);
   const remaining = Math.round((org.budget.orgUsd - sp.actualUsd - sp.reservedUsd) * 1e6) / 1e6;
@@ -220,10 +226,24 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
 
   const id = nextAgentId(root, orgId, role.id);
   const isolation = resolveIsolation(org);
-  const sandbox = createSandbox(root, org, id, role.id, {
-    isolated: isolation === "bwrap",
-    ...(o.base ? { base: o.base } : {}),
-  });
+  if (prev && Boolean(prev.isolation) !== (isolation === "bwrap"))
+    throw new OrgError(
+      `Cannot resume ${prev.id}: the org's isolation setting changed since it ran (its sandbox was prepared for ${prev.isolation ? "bwrap" : "no isolation"}). Start a new agent instead.`,
+    );
+  if (prev && !existsSync(prev.sandbox.dir))
+    throw new OrgError(
+      `Cannot resume ${prev.id}: its sandbox was cleaned (${prev.sandbox.dir}). Start a new agent instead.`,
+    );
+  const sandbox = prev
+    ? {
+        mode: prev.sandbox.mode as "worktree",
+        dir: prev.sandbox.dir,
+        ...(prev.sandbox.branch ? { branch: prev.sandbox.branch } : {}),
+      }
+    : createSandbox(root, org, id, role.id, {
+        isolated: isolation === "bwrap",
+        ...(o.base ? { base: o.base } : {}),
+      });
   const codex = org.host === "codex";
   const model = o.model ?? (codex ? "codex-default" : org.model);
   const rec: AgentRecord = {
@@ -235,6 +255,7 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
     model,
     ...(codex ? { host: "codex" as const } : {}),
     startedAt: now(),
+    ...(prev ? { resumedFrom: prev.id } : {}),
     sandbox: { mode: sandbox.mode, dir: sandbox.dir, ...(sandbox.branch ? { branch: sandbox.branch } : {}) },
     reservedUsd: cap,
     ...(isolation === "bwrap"
@@ -248,9 +269,10 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
       : {}),
   };
   saveAgent(root, rec);
+  if (prev) updateAgent(root, orgId, prev.id, { resumedBy: id });
   try {
     const env = agentEnv(process.env, { org: orgId, role: role.id, agent: id, root, sandbox: sandbox.dir });
-    if (codex) prepareCodexHome(root, orgId, role.id, id, sandbox.dir, o.cli, o.codexConfig);
+    if (codex) prepareCodexHome(root, orgId, role.id, id, sandbox.dir, o.cli, o.codexConfig, org.approvals.waitSeconds);
     else {
       const settings = settingsPath(root, orgId, id);
       writeAtomic(settings, JSON.stringify(buildSettings(o.cli, org, isolation === "bwrap"), null, 2) + "\n");
@@ -347,7 +369,9 @@ export async function superviseAgent(
   ];
   const env = agentEnv(process.env, { org: orgId, role: role.id, agent: agentId, root, sandbox: rec.sandbox.dir });
   const command = opts.claudeCommand ?? process.env["EVOLVEKIT_CLAUDE"] ?? "claude";
-  const timeoutMs = opts.timeoutMs ?? Number(process.env["EVOLVEKIT_AGENT_TIMEOUT_MS"] || 900_000);
+  // Time spent holding a call for a human decision is not the agent's fault: allow for one full wait on top.
+  const timeoutMs =
+    opts.timeoutMs ?? Number(process.env["EVOLVEKIT_AGENT_TIMEOUT_MS"] || 900_000) + org.approvals.waitSeconds * 1000;
 
   // ── kernel isolation (bwrap): sockets served from here, the host agent runs inside the namespaces ──
   const cli = opts.cli ?? { node: process.execPath, bin: process.argv[1] ?? "" };

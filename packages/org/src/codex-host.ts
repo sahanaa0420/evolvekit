@@ -55,6 +55,7 @@ export function prepareCodexHome(
   sandbox: string,
   cli: CliRef,
   extraConfig = "",
+  approvalWaitSeconds = 0,
 ): CodexPrep {
   const home = codexHomeDir(root, org, agent);
   ensureDir(home);
@@ -76,7 +77,7 @@ export function prepareCodexHome(
   const guard = `${env} ${guardCommand(cli)}`;
   const record = `${env} ${q(cli.node)} ${q(cli.bin)} hook codex`;
   const entry = (command: string, matcher?: string) => [
-    { ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command, timeout: 30 }] },
+    { ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command, timeout: 30 + approvalWaitSeconds }] },
   ];
   writeFileSync(
     join(home, "hooks.json"),

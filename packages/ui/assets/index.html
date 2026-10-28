@@ -433,7 +433,7 @@ function liveBody(id,d){
     h("div",{class:"card stat"},h("div",{class:"v"},pending.length),h("div",{class:"l"},"pending approvals")),
     h("div",{class:"card stat"},h("div",{class:"v"},`${d.tally.deny||0} deny`),h("div",{class:"l"},`${d.tally.allow||0} allow · ${d.tally["needs-approval"]||0} needs approval · ${d.tally.granted||0} granted`))),
    d.summary.state!=="active"&&h("div",{class:"note "+(d.summary.state==="killed"?"bad":"warn")},d.summary.state==="killed"?"This org was killed: every tool call is denied until you resume it.":"This org is stopped: running agents finish, no new ones start."),
-   h("div",{class:"grid g2",style:"margin-top:14px"},agentsCard(id,d),approvalsCard(id,pending,past)),
+   h("div",{class:"grid g2",style:"margin-top:14px"},agentsCard(id,d),approvalsCard(id,pending,past,d)),
    boardCard(id,d),feedCard(d),learningCard(id,d))
 }
 const TASK_CLS={todo:"",running:"b-info",done:"b-ok",failed:"b-bad",blocked:"b-warn"};
@@ -471,21 +471,35 @@ function agentsCard(id,d){
   return h("div",{class:"card",id:"agents-card"},h("h2",null,"Agents"),d.agents.length?d.agents.slice().reverse().map(a=>h("details",{class:"ev",style:"border-bottom:1px solid var(--line);padding:8px 0",open:a.status==="running"||a.status==="starting"},
     h("summary",null,h("b",null,a.id)," ",h("span",{class:"badge "+(AGENT_CLS[a.status]||"")},a.status)," ",h("a",{class:"badge b-acc",href:`#/traces/org/${id}/${a.id}`,title:"See how this agent thought and acted",onclick:e=>{e.preventDefault();location.hash=`#/traces/org/${id}/${a.id}`}},"Trace")," ",h("span",{class:"mut"},`${a.role} · ${a.costUsd!=null?money(a.costUsd)+(a.costKind&&a.costKind!=="actual"?" ("+a.costKind+")":""):(a.liveUsd!=null?"≈"+money(a.liveUsd)+" live of cap ":"cap ")+money(a.reservedUsd)}${a.isolation?" · bwrap":""}${a.turns!=null?" · "+a.turns+" turns":""}`)),
     h("div",{class:"mut",style:"margin:4px 0"},"Task: "+a.task),a.sandbox.branch&&h("div",{class:"mono mut"},`${a.sandbox.mode}: branch ${a.sandbox.branch}`),
+    a.resumedFrom&&h("div",{class:"mut"},"Resumes "+a.resumedFrom),a.resumedBy&&h("div",{class:"mut"},"Resumed as "+a.resumedBy),
+    a.resume&&a.resume.canResume&&(a.resume.approved>0||a.status!=="done"||d.approvals.some(x=>x.agent===a.id&&x.status==="pending"))&&h("div",{class:"row"},h("button",{class:"sm pri","data-resume":a.id,onclick:()=>resumeDialog(id,d,a.id)},"Resume run"),h("span",{class:"mut"},a.resume.reason)),
     a.error&&h("div",{class:"note bad"},a.error),a.summary&&h("pre",null,a.summary),
     a.feed.length>0&&h("div",{class:"mono mut"},a.feed.map(f=>h("div",null,(f.kind==="tool"?"⚙ ":"💬 ")+oneLine(f.text,160))))))
    :h("div",{class:"empty"},"No agents yet. Press “Start agent”."))
 }
-function approvalsCard(id,pending,past){
+function resumeDialog(id,d,agentId,preset){
+  const ck=h("input",{type:"checkbox"}),cap=d.startCapUsd,note=h("textarea",{rows:2,placeholder:"Optional note for the agent (what you want it to do next)"});
+  const a=d.agents.find(x=>x.id===agentId);
+  modal("Resume run",h("div",null,h("p",null,`${agentId} (${a?a.status:"?"}) ended. This starts a new agent in the same sandbox and branch. It is told the original task, how the run ended, its last actions and your decisions (an approved action is allowed once, so it simply retries it).`),
+    field("Note",note),
+    h("div",{class:"note warn"},`This runs one real ${d.org.model} agent, up to $${cap.toFixed(4)}.`),
+    h("label",{class:"ck"},ck,"I approve spending up to this cap.")),
+   close=>[h("button",{onclick:close},"Cancel"),h("button",{class:"pri",id:"resume-go",onclick:async()=>{if(!ck.checked){toast("Tick the cost confirmation first.","warn");return}
+     try{await orgAction(id,"resume-run",{agent:agentId,note:note.value.trim()||undefined,confirmCost:true,confirmedCapUsd:cap});close()}catch{}}},"Resume run")])}
+function approvalsCard(id,pending,past,d){
   return h("div",{class:"card",id:"approvals-card"},h("h2",null,"Approval queue"),
-   h("p",{class:"mut"},"Actions a role may only take with a human decision. The agent is told no; a human can approve one matching action for that role. Only you can decide: type your own name."),
+   h("p",{class:"mut"},`Actions a role may only take with a human decision. The agent's call is held for up to ${d.org.approvals.waitSeconds}s while you decide: approve releases it, reject or no answer tells it no. If it has already finished, approve and press “Resume run”. Only you can decide: type your own name.`),
    pending.length?pending.map(a=>{
      const by=h("input",{placeholder:"Your name","data-apr":a.id,value:orgUi.by});by.addEventListener("input",()=>{orgUi.by=by.value;localStorage.setItem("evk.by",by.value)});
      const ck=h("input",{type:"checkbox"});ck.checked=!!orgUi.confirmed[a.id];ck.addEventListener("change",()=>{orgUi.confirmed[a.id]=ck.checked});
      const go=(what)=>orgAction(id,what,{approval:a.id,by:by.value.trim(),confirm:ck.checked}).catch(()=>{});
      return h("div",{class:"note warn",style:"background:var(--warnbg);color:var(--ink);border:1px solid var(--line)"},h("div",{class:"row"},h("b",null,a.id),h("span",{class:"badge b-warn"},a.approvalClass),h("span",{class:"mut"},`${a.role} / ${a.agent}`)),h("pre",null,a.resource),h("div",{class:"mut"},a.reason),
+       a.holdingSeconds>0?h("div",{class:"note warn",style:"margin-top:6px",id:"holding-"+a.id},`⏸ ${a.agent} is paused on this call right now (about ${a.holdingSeconds}s of its wait left). Approve and it continues; reject and it is told no.`)
+        :(a.agentStatus==="running"||a.agentStatus==="starting"?h("div",{class:"mut",style:"margin-top:6px"},`${a.agent} is running but not holding this call; it will be allowed once if it asks again.`)
+        :h("div",{class:"mut",style:"margin-top:6px"},`${a.agent} has ended (${a.agentStatus}). After you approve, press “Resume run” to continue it.`)),
        h("div",{class:"grid g2",style:"margin-top:6px"},by,h("label",{class:"ck",style:"margin:0"},ck,"I decide this myself")),h("div",{class:"row",style:"margin-top:8px"},h("button",{class:"pri sm",onclick:()=>go("approve")},"Approve once"),h("button",{class:"sm danger",onclick:()=>go("reject")},"Reject")))})
    :h("div",{class:"empty",style:"padding:12px"},"Nothing waiting for you."),
-   past.length>0&&h("details",null,h("summary",{class:"mut"},`Decided (${past.length})`),past.slice(0,20).map(a=>h("div",{style:"padding:4px 0"},h("span",{class:"badge "+(a.status==="approved"||a.status==="consumed"?"b-ok":a.status==="rejected"?"b-bad":"")},a.status)," ",h("span",{class:"mono"},oneLine(a.resource,80))," ",h("span",{class:"mut"},a.resolvedBy?`by ${a.resolvedBy}`:"")))))
+   past.length>0&&h("details",null,h("summary",{class:"mut"},`Decided (${past.length})`),past.slice(0,20).map(a=>h("div",{style:"padding:4px 0"},h("span",{class:"badge "+(a.status==="approved"||a.status==="consumed"?"b-ok":a.status==="rejected"?"b-bad":"")},a.status)," ",h("span",{class:"mono"},oneLine(a.resource,80))," ",h("span",{class:"mut"},a.resolvedBy?`by ${a.resolvedBy}`:""),(()=>{const ag=d.agents.find(x=>x.id===a.agent);return a.status==="approved"&&ag&&ag.resume.canResume?h("button",{class:"sm pri",style:"margin-left:8px","data-resume":a.agent,onclick:()=>resumeDialog(id,d,a.agent)},"Resume run"):null})()))))
 }
 function feedCard(d){
   return h("div",{class:"card",style:"margin-top:14px",id:"feed-card"},h("h2",null,"Allow / deny feed ",h("span",{class:"mut",style:"font-weight:400"},`(last ${d.audit.length} decisions, newest first)`)),
@@ -549,12 +563,12 @@ function rolesTab(id,d0,tpl,body){
   draw()
 }
 function settingsTab(id,d,body){
-  const o=d.org,f={name:h("input",{value:o.name}),goal:h("textarea",{rows:3,value:o.goal}),model:h("input",{value:o.model}),orgUsd:h("input",{type:"number",step:"0.05",value:String(o.budget.orgUsd)}),agentUsd:h("input",{type:"number",step:"0.05",value:String(o.budget.agentUsd)}),maxTurns:h("input",{type:"number",value:String(o.budget.maxTurns)}),
-   paths:h("textarea",{rows:2,value:o.scope.paths.join("\n")}),tools:h("textarea",{rows:2,value:o.scope.tools.join("\n")}),connectors:h("textarea",{rows:2,value:o.scope.connectors.join("\n")}),network:h("textarea",{rows:2,value:o.scope.network.join("\n")}),isolation:h("select",{id:"settings-isolation"},["auto","bwrap","none"].map(m=>h("option",{value:m,selected:m===o.sandbox.isolation},m))),repos:h("textarea",{rows:2,value:o.scope.repos.join("\n")})};
+  const o=d.org,f={name:h("input",{value:o.name}),goal:h("textarea",{rows:3,value:o.goal}),model:h("input",{value:o.model}),orgUsd:h("input",{type:"number",step:"0.05",value:String(o.budget.orgUsd)}),agentUsd:h("input",{type:"number",step:"0.05",value:String(o.budget.agentUsd)}),maxTurns:h("input",{type:"number",value:String(o.budget.maxTurns)}),approvalWait:h("input",{type:"number",min:"0",max:"900",id:"settings-approval-wait",value:String(o.approvals.waitSeconds)}),
+   paths:h("textarea",{rows:2,value:o.scope.paths.join("\n")}),tools:h("textarea",{rows:2,value:o.scope.tools.join("\n")}),connectors:h("textarea",{rows:2,value:o.scope.connectors.join("\n")}),network:h("textarea",{rows:2,value:o.scope.network.join("\n")}),isolation:h("select",{id:"settings-isolation"},["auto","bwrap","seatbelt","none"].map(m=>h("option",{value:m,selected:m===o.sandbox.isolation},m))),repos:h("textarea",{rows:2,value:o.scope.repos.join("\n")})};
   body.append(h("div",{class:"card"},h("h2",null,"Org settings"),h("div",{class:"grid g2"},field("Name",f.name),field("Model alias",f.model),field("Goal",f.goal),field("Isolation",f.isolation,"bwrap = kernel sandbox (private fs, proxied network). none = policy checks only."),
-    field("Org budget (USD)",f.orgUsd),field("Per-agent budget (USD)",f.agentUsd),field("Max turns",f.maxTurns),h("div",null),
+    field("Org budget (USD)",f.orgUsd),field("Per-agent budget (USD)",f.agentUsd),field("Max turns",f.maxTurns),field("Approval wait (seconds)",f.approvalWait,"How long an agent's call is held while you decide. Approve releases it; reject or timeout returns a clear message. 0 = fail at once and queue (old behaviour)."),
     field("Repositories",f.repos),field("Modify paths (globs)",f.paths),field("Tools (org-wide limit)",f.tools),field("Connectors",f.connectors),field("Network allowlist",f.network)),
-   h("div",{class:"row",style:"margin-top:12px"},h("button",{class:"pri",id:"settings-save",onclick:async()=>{try{await api(`${orgBase(id)}/settings`,{body:{name:f.name.value.trim(),goal:f.goal.value.trim(),model:f.model.value.trim(),isolation:f.isolation.value,budget:{orgUsd:Number(f.orgUsd.value),agentUsd:Number(f.agentUsd.value),maxTurns:Number(f.maxTurns.value)},scope:{repos:lines(f.repos.value),paths:lines(f.paths.value),tools:csv(f.tools.value),connectors:csv(f.connectors.value),network:csv(f.network.value)}}});toast("Saved","ok");route(true)}catch(e){toast(e.message,"bad")}}},"Save settings"),h("span",{class:"mut"},"The source of truth is .agentlearn/orgs/"+id+"/org.yaml; this form writes the same file."))));
+   h("div",{class:"row",style:"margin-top:12px"},h("button",{class:"pri",id:"settings-save",onclick:async()=>{try{await api(`${orgBase(id)}/settings`,{body:{name:f.name.value.trim(),goal:f.goal.value.trim(),model:f.model.value.trim(),isolation:f.isolation.value,approvalWaitSeconds:Number(f.approvalWait.value),budget:{orgUsd:Number(f.orgUsd.value),agentUsd:Number(f.agentUsd.value),maxTurns:Number(f.maxTurns.value)},scope:{repos:lines(f.repos.value),paths:lines(f.paths.value),tools:csv(f.tools.value),connectors:csv(f.connectors.value),network:csv(f.network.value)}}});toast("Saved","ok");route(true)}catch(e){toast(e.message,"bad")}}},"Save settings"),h("span",{class:"mut"},"The source of truth is .agentlearn/orgs/"+id+"/org.yaml; this form writes the same file."))));
 }
 
 async function boot(){const want=new URLSearchParams(location.search).get("project");await loadProjects();

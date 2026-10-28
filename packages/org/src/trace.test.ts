@@ -76,6 +76,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const mkOrg = () =>
   createOrg(root, {
+    approvals: { waitSeconds: 0 },
     name: "T",
     goal: "g",
     type: "engineering",

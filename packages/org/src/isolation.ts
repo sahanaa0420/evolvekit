@@ -147,7 +147,7 @@ process.stdin.on("end", () => {
   let out = "";
   const fail = (m) => { process.stderr.write("EvolveKit guard unreachable: " + m + "; failing closed\\n"); process.exit(2); };
   s.on("error", (e) => fail(e.message));
-  s.setTimeout(900000, () => fail("timeout"));
+  s.setTimeout(960000, () => fail("timeout"));
   s.on("data", (d) => (out += d.toString("utf8")));
   s.on("end", () => {
     let r;

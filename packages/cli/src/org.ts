@@ -16,6 +16,9 @@ import {
   runBoard,
   collectBranch,
   guardDecision,
+  getAgent,
+  resumeInfo,
+  resumeRun,
   killOrg,
   learnOrg,
   listAgents,
@@ -65,14 +68,16 @@ export interface OrgCtx {
 const USAGE = `Usage: evolve org <command>
   templates [--type T]                     list role templates (25 from agent-org plus marketing roles)
   create <name> --type engineering|marketing|testing|custom [--goal TEXT] [--id ID] [--roles a,b,c]
-         [--budget-org USD] [--budget-agent USD] [--network host,host] [--sandbox auto|worktree|copy|empty] [--isolation auto|bwrap|none] [--host claude|codex]
+         [--budget-org USD] [--budget-agent USD] [--network host,host] [--sandbox auto|worktree|copy|empty] [--isolation auto|bwrap|seatbelt|none] [--host claude|codex]
+         [--approval-wait SECONDS]               hold an approval-needing call this long for a human (default 300; 0 = fail at once)
   list | show <id> | validate <id> | agents <id> | audit <id> [--effect deny|needs-approval|allow] [--limit N]
   start <id> --role ROLE --task TEXT [--wait] [--model M] [--max-budget-usd N]
   stop <id>                                no new agents; running agents finish
   kill <id>                                kill switch: deny every action now and stop all agents
   resume <id>                              clear stop/kill flags
   approvals <id> [--status pending]        the human approval queue
-  approve|reject <id> <approval> --by NAME [--note TEXT]
+  approve|reject <id> <approval> --by NAME [--note TEXT] [--resume]   --resume also relaunches the agent if it already ended
+  resume-run <id> <agent> [--note TEXT] [--wait]   relaunch an ended agent in its sandbox with its context and your decisions
   learn <id> [--role R]                    reflect and forge from this org's sessions only
   clean <id> [--agent A]                   remove sandboxes (branches are kept) | delete <id> removes the org
   collect <id> --agent A                   bring an isolated agent's git branch home (a fetch; review before merging)
@@ -186,7 +191,11 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
       const net = list(values["network"]);
       const sandbox = str(values["sandbox"]);
       const isolation = str(values["isolation"]) ?? "auto";
-      if (!["auto", "bwrap", "none"].includes(isolation)) throw new OrgError("--isolation must be auto, bwrap or none");
+      if (!["auto", "bwrap", "seatbelt", "none"].includes(isolation))
+        throw new OrgError("--isolation must be auto, bwrap, seatbelt or none");
+      const aw = str(values["approval-wait"]);
+      if (aw !== undefined && (!/^\d+$/.test(aw) || Number(aw) > 900))
+        throw new OrgError("--approval-wait must be a whole number of seconds from 0 to 900");
       const host = str(values["host"]) ?? "claude";
       if (host !== "claude" && host !== "codex") throw new OrgError("--host must be claude or codex");
       const roles = list(values["roles"]);
@@ -200,6 +209,7 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
         ...(net ? { scope: { network: net } } : {}),
         sandbox: { mode: (sandbox ?? "auto") as "auto", isolation: (host === "codex" ? "none" : isolation) as "auto" },
         host,
+        ...(aw !== undefined ? { approvals: { waitSeconds: Number(aw) } } : {}),
         ...(str(values["model"]) ? { model: str(values["model"])! } : {}),
       });
       out(
@@ -418,9 +428,47 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
       const aid = need(1, "approval id");
       const by = assertHumanName(str(values["by"]));
       const a = resolveApproval(root, id, aid, sub, by, str(values["note"]));
+      const ag = getAgent(root, id, a.agent);
+      const live = ag && (ag.status === "running" || ag.status === "starting");
       out(
-        `${a.id}: ${a.status} by ${by}${sub === "approve" ? "\nThe next matching action by this role will be allowed once." : ""}`,
+        `${a.id}: ${a.status} by ${by}` +
+          (sub === "approve"
+            ? live
+              ? `\n${a.agent} is still running: a call it is holding is released now; otherwise its next matching action is allowed once.`
+              : `\n${a.agent} has ended (${ag?.status ?? "unknown"}). The action is allowed once for the role, but nothing runs it until the agent is resumed:\n  evolve org resume-run ${id} ${a.agent}`
+            : ""),
       );
+      if (sub === "approve" && values["resume"] === true && ag && !live) {
+        const rec = await resumeRun(root, id, a.agent, {
+          cli: cli(),
+          ...(str(values["note"]) ? { note: str(values["note"])! } : {}),
+        });
+        out(`Resumed as ${rec.id} (cap ${money(rec.reservedUsd)}). Watch: evolve org audit ${id}`);
+      }
+      return 0;
+    }
+    case "resume-run": {
+      const id = need(0, "org id");
+      const agent = need(1, "agent id");
+      const wait = values["wait"] === true;
+      const model = str(values["model"]);
+      const budget = numOpt(values["max-budget-usd"], "max-budget-usd");
+      const info = resumeInfo(root, id, agent);
+      if (!info.canResume) throw new OrgError(`Cannot resume ${agent}: ${info.reason}`);
+      const rec = await resumeRun(root, id, agent, {
+        cli: cli(),
+        wait,
+        ...(str(values["note"]) ? { note: str(values["note"])! } : {}),
+        ...(model ? { model } : {}),
+        ...(budget ? { maxBudgetUsd: budget } : {}),
+      });
+      if (json) out(JSON.stringify(rec));
+      else
+        out(
+          wait
+            ? `agent ${rec.id} (resumes ${agent}) ${rec.status}  cost ${money(rec.costUsd ?? 0)}  turns ${rec.turns ?? "?"}\n${rec.summary ?? ""}`
+            : `Resumed ${agent} as ${rec.id} (cap ${money(rec.reservedUsd)}). ${info.reason}\nWatch: evolve org audit ${id}   Trace: evolve ui → Traces`,
+        );
       return 0;
     }
     case "learn": {

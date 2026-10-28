@@ -15,6 +15,11 @@ import {
   killOrg,
   listApprovals,
   recordSpend,
+  saveAgent,
+  resolveApproval,
+  resumeInfo,
+  resumeRun,
+  readOrgTrace,
   loadOrg,
   paths,
   readAudit,
@@ -80,6 +85,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const mkOrg = (budget = { orgUsd: 0.1, agentUsd: 0.05 }) =>
   createOrg(root, {
+    approvals: { waitSeconds: 0 },
     name: "R",
     goal: "g",
     type: "engineering",
@@ -345,5 +351,73 @@ describe("live budget metering", () => {
     const rec = await start("plain");
     expect(rec.costKind).toBe("actual");
     expect(rec.costUsd).toBeCloseTo(0.02, 6);
+  });
+});
+
+describe("resume run (ADR-0014)", () => {
+  const resume = (agent: string, extra: Record<string, unknown> = {}) =>
+    resumeRun(root, "r", agent, { cli, wait: true, claudeCommand: fake, timeoutMs: 30_000, ...extra });
+
+  it("relaunches an ended agent in its sandbox with its context; the approved action now goes through", async () => {
+    mkOrg({ orgUsd: 0.2, agentUsd: 0.05 });
+    const first = await start("push the release branch");
+    // the fake tried `git push` (queued: waitSeconds is 0 here), a secret read (denied) and README (allowed)
+    expect(readFileSync(join(root, `fake-out-${first.id}.json`), "utf8")).toContain("push the release branch");
+    expect(first.summary).toBe("hook statuses 2,2,0");
+    const [apr] = listApprovals(root, "r", "pending");
+    expect(apr!.agent).toBe(first.id);
+    expect(resumeInfo(root, "r", first.id).pending).toHaveLength(1);
+
+    resolveApproval(root, "r", apr!.id, "approve", "Sahana PS", "go ahead");
+    const info = resumeInfo(root, "r", first.id);
+    expect(info.canResume).toBe(true);
+    expect(info.approved.map((a) => a.id)).toEqual([apr!.id]);
+
+    const second = await resume(first.id, { note: "finish the push" });
+    expect(second.id).not.toBe(first.id);
+    expect(second.resumedFrom).toBe(first.id);
+    expect(second.sandbox.dir).toBe(first.sandbox.dir); // same files, same branch
+    expect(second.sandbox.branch).toBe(first.sandbox.branch);
+    expect(getAgent(root, "r", first.id)!.resumedBy).toBe(second.id);
+    // the retried push was released by the grant (exit 0), the other two behaved as before
+    expect(second.summary).toBe("hook statuses 0,2,0");
+
+    const out = JSON.parse(readFileSync(join(root, `fake-out-${second.id}.json`), "utf8")) as {
+      task: string;
+      cwd: string;
+    };
+    expect(out.task).toMatch(/^RESUMED RUN/);
+    expect(out.task).toContain("push the release branch");
+    expect(out.task).toContain(`${apr!.id} (push) APPROVED by Sahana PS`);
+    expect(out.task).toContain("finish the push");
+    expect(out.task).toContain(first.sandbox.branch!);
+    // the resumed run is its own agent with its own budget and a trace that says where it came from
+    const tr = readOrgTrace(root, "r", second.id)!;
+    expect(tr.events.find((e) => e.kind === "prompt")!.text).toMatch(/^RESUMED RUN/);
+    expect(tr.events.some((e) => e.kind === "status" && /Resumed run: continues /.test(e.title))).toBe(true);
+    const old = readOrgTrace(root, "r", first.id)!;
+    expect(old.events.some((e) => e.kind === "status" && e.title === `Run resumed as ${second.id}`)).toBe(true);
+    expect(spendOf(root, "r").reservedUsd).toBe(0);
+  });
+
+  it("says why it cannot: running, already resumed, killed org, cleaned sandbox, unknown agent", async () => {
+    mkOrg({ orgUsd: 0.3, agentUsd: 0.05 });
+    const first = await start("a task");
+    await resume(first.id);
+    await expect(resume(first.id)).rejects.toThrow(/Already resumed/);
+    await expect(resume("nope-1")).rejects.toThrow(/No agent/);
+    const second = (await start("another"))!;
+    rmSync(second.sandbox.dir, { recursive: true, force: true });
+    await expect(resume(second.id)).rejects.toThrow(/sandbox was cleaned/);
+    const third = await start("third");
+    killOrg(root, "r", "test");
+    await expect(resume(third.id)).rejects.toThrow(/killed/);
+    resumeOrg(root, "r");
+    const third2 = getAgent(root, "r", third.id)!;
+    saveAgent(root, { ...third2, id: "backend-engineer-99", status: "running", sandbox: third2.sandbox });
+    expect(resumeInfo(root, "r", "backend-engineer-99")).toMatchObject({
+      canResume: false,
+      reason: expect.stringMatching(/still running/),
+    });
   });
 });

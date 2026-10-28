@@ -197,6 +197,9 @@ describe("org actions", () => {
 
   it("approvals are human-only: typed name, confirmation, pending item; the decision is recorded", async () => {
     await create({ templates: ["backend-engineer"] });
+    // this test is about the human-only decision, not the wait (the default hold is covered in org.test.ts)
+    const { updateOrg } = await import("@evolvekit/org");
+    updateOrg(root, "acme", { approvals: { waitSeconds: 0 } });
     // a real guard decision creates the pending item (as an agent's hook would)
     const sbx = join(paths(root, "acme").sandboxes, "backend-engineer-1");
     execFileSync("mkdir", ["-p", sbx]);
@@ -289,5 +292,52 @@ describe("org actions", () => {
     expect(clear.status).toBe(202);
     const job = await ui.jobs.wait((await j(clear)).job.id);
     expect(job?.status, job?.output).toBe("done");
+  });
+
+  it("resume run: cost-confirmed, only for an ended agent, and the detail says who is holding a call", async () => {
+    await create({ templates: ["backend-engineer"] });
+    const sbx = join(paths(root, "acme").sandboxes, "backend-engineer-1");
+    execFileSync("mkdir", ["-p", sbx]);
+    const { saveAgent, requestApproval } = await import("@evolvekit/org");
+    const agent = {
+      id: "backend-engineer-1",
+      org: "acme",
+      role: "backend-engineer",
+      task: "t",
+      status: "running" as const,
+      model: "haiku",
+      startedAt: new Date().toISOString(),
+      sandbox: { mode: "copy", dir: sbx },
+      reservedUsd: 0.1,
+    };
+    saveAgent(root, agent);
+    const apr = requestApproval(root, {
+      org: "acme",
+      role: "backend-engineer",
+      agent: agent.id,
+      tool: "Bash",
+      resource: "git push origin HEAD",
+      approvalClass: "push",
+      reason: "push",
+      fingerprint: "fp1",
+    });
+    const act = (body: Record<string, unknown>) => post(api("orgs/acme/actions/resume-run"), body);
+    // running: the approval shows the agent is holding the call (default wait 300s) and cannot be resumed
+    let d = await j(await get(api("orgs/acme")));
+    const row = d.approvals.find((a: { id: string }) => a.id === apr.id);
+    expect(row.holdingSeconds).toBeGreaterThan(250);
+    expect(row.agentStatus).toBe("running");
+    expect(d.agents[0].resume.canResume).toBe(false);
+    expect((await act({ agent: agent.id })).status).toBe(409);
+    // ended: it can be resumed, but not without the cost confirmation
+    saveAgent(root, { ...agent, status: "done", endedAt: new Date().toISOString() });
+    d = await j(await get(api("orgs/acme")));
+    expect(d.approvals.find((a: { id: string }) => a.id === apr.id).holdingSeconds).toBe(0);
+    expect(d.agents[0].resume.canResume).toBe(true);
+    const r = await act({ agent: agent.id });
+    expect(r.status).toBe(428);
+    expect((await j(r)).error).toMatch(/up to \$/);
+    expect((await act({ agent: agent.id, confirmCost: true, confirmedCapUsd: 99 })).status).toBe(428);
+    expect((await act({ agent: "nope-1", confirmCost: true, confirmedCapUsd: 0.2 })).status).toBe(409);
   });
 });

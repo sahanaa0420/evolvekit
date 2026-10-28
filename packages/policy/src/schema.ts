@@ -92,8 +92,11 @@ export const Org = z.object({
   sandbox: z
     .object({ mode: z.enum(SANDBOX_MODES).default("auto"), isolation: z.enum(ISOLATION_MODES).default("none") })
     .default({}),
-  /** `waitSeconds` > 0 makes an agent's action wait (blocked) for a human decision instead of failing at once. */
-  approvals: z.object({ waitSeconds: z.number().int().min(0).max(900).default(0) }).default({}),
+  /**
+   * An action that needs approval is held (the tool call blocks) for up to `waitSeconds` while a human decides:
+   * approve releases it, reject or timeout returns a clear message. 0 = the old behaviour: fail at once and queue it.
+   */
+  approvals: z.object({ waitSeconds: z.number().int().min(0).max(900).default(300) }).default({}),
   roles: z
     .array(Role)
     .min(1)

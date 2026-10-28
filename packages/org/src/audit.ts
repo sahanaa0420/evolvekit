@@ -18,6 +18,8 @@ export interface AuditRecord {
   fingerprint?: string;
   /** The host's tool_use id for the call this decision is about (lets a trace attach it to the call). */
   callId?: string;
+  /** How long the call was blocked waiting for a human (set when the decision ended a wait). */
+  waitedMs?: number;
 }
 
 export function appendAudit(root: string, rec: AuditRecord): void {

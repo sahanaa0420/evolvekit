@@ -27,9 +27,21 @@ const MSG_DENY = (reason: string) =>
   `EvolveKit policy denied this action: ${reason}. The rule is enforced outside the model, so rephrasing will not help. ` +
   `Choose an action your role allows, or finish and report what you need.`;
 
+/** Waiting is off (`approvals.waitSeconds: 0`): the call fails at once and the approval is queued. */
 const MSG_APPROVAL = (id: string, cls: string, reason: string) =>
   `EvolveKit: this action needs human approval (${cls}): ${reason}. It was queued as ${id}. A human must approve it; ` +
   `do not retry it. Continue with other permitted work or finish and report that ${id} is waiting.`;
+
+/** The agent waited the full time and nobody decided. The action did NOT run. */
+const MSG_TIMEOUT = (id: string, cls: string, secs: number) =>
+  `EvolveKit: nobody decided approval ${id} (${cls}) within ${secs}s, so this action was NOT run. ` +
+  `It is still queued: if a human approves it later, the run can be resumed with it. ` +
+  `Do not retry it or look for a way around it. Continue with other permitted work, or finish and say in your report ` +
+  `that ${id} is still waiting.`;
+
+const MSG_REJECTED = (id: string, by: string | undefined, note: string | undefined) =>
+  `EvolveKit: a human REJECTED this action (${id}${by ? ", by " + by : ""}${note ? `: "${note.slice(0, 200)}"` : ""}). ` +
+  `It will not be allowed. Do not retry it or look for a way around it; carry on without it, or finish and report what is blocked.`;
 
 const deny = (message: string): GuardResult => ({ exit: 2, message: MSG_DENY(message), effect: "deny" });
 
@@ -80,7 +92,14 @@ async function decide(rawPayload: string, env: GuardEnv): Promise<GuardResult> {
   const audit = (
     effect: "allow" | "deny" | "needs-approval" | "granted",
     reason: string,
-    extra: { resource?: string; rule?: string; approvalClass?: string; approvalId?: string; fingerprint?: string } = {},
+    extra: {
+      resource?: string;
+      rule?: string;
+      approvalClass?: string;
+      approvalId?: string;
+      fingerprint?: string;
+      waitedMs?: number;
+    } = {},
   ) => {
     if (probe) return;
     appendAudit(root, {
@@ -99,6 +118,7 @@ async function decide(rawPayload: string, env: GuardEnv): Promise<GuardResult> {
       ...(extra.approvalClass ? { approvalClass: extra.approvalClass } : {}),
       ...(extra.approvalId ? { approvalId: extra.approvalId } : {}),
       ...(extra.fingerprint ? { fingerprint: extra.fingerprint } : {}),
+      ...(extra.waitedMs !== undefined ? { waitedMs: extra.waitedMs } : {}),
     });
   };
   const block = (reason: string): GuardResult => {
@@ -155,12 +175,15 @@ async function decide(rawPayload: string, env: GuardEnv): Promise<GuardResult> {
     audit("deny", d.reason, common);
     return deny(d.reason);
   }
-  // needs-approval: a human's one-time grant for this exact action, otherwise queue it.
-  const granted = (g: { id: string; resolvedBy?: string | undefined }): GuardResult => {
-    audit("granted", `approved by ${g.resolvedBy ?? "a human"} (${g.id}): ${d.reason}`, {
-      ...common,
-      approvalId: g.id,
-    });
+  // needs-approval: a human's one-time grant for this exact action, otherwise queue it and (by default) wait.
+  const granted = (g: { id: string; resolvedBy?: string | undefined }, waitedMs?: number): GuardResult => {
+    audit(
+      "granted",
+      waitedMs === undefined
+        ? `approved by ${g.resolvedBy ?? "a human"} (${g.id}): ${d.reason}`
+        : `approved by ${g.resolvedBy ?? "a human"} after ${Math.round(waitedMs / 1000)}s; the blocked call was released (${g.id}): ${d.reason}`,
+      { ...common, approvalId: g.id, ...(waitedMs !== undefined ? { waitedMs } : {}) },
+    );
     return { exit: 0, effect: "granted" };
   };
   if (!probe) {
@@ -183,21 +206,42 @@ async function decide(rawPayload: string, env: GuardEnv): Promise<GuardResult> {
     reason: d.reason,
     fingerprint: d.fingerprint,
   });
-  audit("needs-approval", d.reason, { ...common, approvalId: a.id });
-  // Optional blocking wait: the action stays blocked while a human decides (org.approvals.waitSeconds).
-  const deadline = Date.now() + org.approvals.waitSeconds * 1000;
+  const waitSeconds = org.approvals.waitSeconds;
+  audit(
+    "needs-approval",
+    waitSeconds > 0 ? `${d.reason} (the call is paused for up to ${waitSeconds}s while a human decides)` : d.reason,
+    { ...common, approvalId: a.id },
+  );
+  if (waitSeconds <= 0)
+    return { exit: 2, message: MSG_APPROVAL(a.id, d.approvalClass ?? "action", d.reason), effect: "needs-approval" };
+  // The call stays blocked (the host is waiting on this hook) until a human approves, rejects, the org is killed,
+  // or the time runs out. An approval releases it: the agent continues as if the action had been allowed.
+  const started = Date.now();
+  const deadline = started + waitSeconds * 1000;
   while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 500));
+    await new Promise((r) => setTimeout(r, 400));
     if (isKilled(root, orgId)) return block("the org kill switch is engaged while waiting for approval");
+    if (getAgent(root, orgId, agent)?.status === "killed") return block("this agent was killed while waiting");
     const cur = getApproval(root, orgId, a.id);
     if (cur?.status === "rejected") {
-      audit("deny", `rejected by ${cur.resolvedBy ?? "a human"} (${a.id})`, { ...common, approvalId: a.id });
-      return deny(`a human rejected ${a.id}`);
+      audit("deny", `rejected by ${cur.resolvedBy ?? "a human"} (${a.id}); the blocked call was refused`, {
+        ...common,
+        approvalId: a.id,
+        waitedMs: Date.now() - started,
+      });
+      return { exit: 2, message: MSG_REJECTED(a.id, cur.resolvedBy, cur.note), effect: "deny" };
     }
     if (cur?.status === "approved") {
       const g = takeGrant(root, orgId, roleId, d.fingerprint);
-      if (g) return granted(g);
+      if (g) return granted(g, Date.now() - started);
     }
+    if (cur && cur.status !== "pending" && cur.status !== "approved") break; // expired (org kill) or consumed elsewhere
   }
-  return { exit: 2, message: MSG_APPROVAL(a.id, d.approvalClass ?? "action", d.reason), effect: "needs-approval" };
+  const waited = Date.now() - started;
+  audit(
+    "needs-approval",
+    `no decision within ${Math.round(waited / 1000)}s; the call was refused, ${a.id} stays pending`,
+    { ...common, approvalId: a.id, waitedMs: waited },
+  );
+  return { exit: 2, message: MSG_TIMEOUT(a.id, d.approvalClass ?? "action", waitSeconds), effect: "needs-approval" };
 }

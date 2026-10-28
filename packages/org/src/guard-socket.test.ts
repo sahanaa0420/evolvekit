@@ -26,6 +26,7 @@ afterEach(() => {
 
 function start(probeToken?: string) {
   const org = createOrg(root, {
+    approvals: { waitSeconds: 0 },
     name: "Sock",
     goal: "g",
     type: "engineering",

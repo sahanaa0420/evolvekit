@@ -36,6 +36,7 @@ export interface CreateOrgInput {
   model?: string;
   host?: "claude" | "codex";
   sandbox?: OrgInput["sandbox"];
+  approvals?: OrgInput["approvals"];
   /** Role template ids, or `{template, id}` to instantiate under another role id. Defaults per org type. */
   templates?: (string | { template: string; id?: string })[];
   /** Fully specified roles (merged after the templates). */
@@ -71,6 +72,7 @@ export function buildOrg(i: CreateOrgInput): Org {
     ...(i.model ? { model: i.model } : {}),
     ...(i.host ? { host: i.host } : {}),
     ...(i.sandbox ? { sandbox: i.sandbox } : {}),
+    ...(i.approvals ? { approvals: i.approvals } : {}),
     roles,
   });
   if (!r.success)
@@ -138,7 +140,9 @@ export function removeRole(root: string, orgId: string, roleId: string): Org {
   return next;
 }
 
-export type OrgPatch = Partial<Pick<Org, "name" | "goal" | "model" | "host" | "scope" | "budget" | "sandbox">>;
+export type OrgPatch = Partial<
+  Pick<Org, "name" | "goal" | "model" | "host" | "scope" | "budget" | "sandbox" | "approvals">
+>;
 
 export function updateOrg(root: string, orgId: string, patch: OrgPatch): Org {
   const org = loadOrg(root, orgId);

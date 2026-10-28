@@ -13,6 +13,7 @@ export * from "./isolation-check.js";
 export * from "./meter.js";
 export * from "./learn.js";
 export * from "./runner.js";
+export * from "./resume.js";
 export * from "./board.js";
 export * from "./trace.js";
 export * from "./trace-read.js";
