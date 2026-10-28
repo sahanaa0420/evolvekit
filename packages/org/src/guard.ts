@@ -55,7 +55,13 @@ async function decide(rawPayload: string, env: GuardEnv): Promise<GuardResult> {
     EVOLVEKIT_SANDBOX: sb,
   } = env;
   if (!orgId || !roleId || !agent || !root || !sb) return deny("agent identity is missing from the environment");
-  let payload: { tool_name?: unknown; tool_input?: unknown; cwd?: unknown; hook_event_name?: unknown };
+  let payload: {
+    tool_name?: unknown;
+    tool_input?: unknown;
+    cwd?: unknown;
+    hook_event_name?: unknown;
+    tool_use_id?: unknown;
+  };
   try {
     payload = JSON.parse(rawPayload) as typeof payload;
   } catch {
@@ -86,6 +92,9 @@ async function decide(rawPayload: string, env: GuardEnv): Promise<GuardResult> {
       effect,
       reason,
       resource: extra.resource ?? tool,
+      ...(typeof payload.tool_use_id === "string" && payload.tool_use_id.length <= 100
+        ? { callId: payload.tool_use_id }
+        : {}),
       ...(extra.rule ? { rule: extra.rule } : {}),
       ...(extra.approvalClass ? { approvalClass: extra.approvalClass } : {}),
       ...(extra.approvalId ? { approvalId: extra.approvalId } : {}),

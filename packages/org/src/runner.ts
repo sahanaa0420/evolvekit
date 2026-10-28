@@ -36,6 +36,7 @@ import {
   startProxy,
 } from "./isolation.js";
 import { Meter } from "./meter.js";
+import { TraceSink } from "./trace-read.js";
 import { prepareCodexHome, superviseCodex } from "./codex-host.js";
 
 export interface CliRef {
@@ -445,6 +446,12 @@ export async function superviseAgent(
     }
   }
   const meter = new Meter();
+  const sink = new TraceSink(root, orgId, agentId, role.id, "claude");
+  sink.start(
+    rec.task,
+    rec.model,
+    `sandbox ${rec.sandbox.mode}${rec.isolation ? " · isolation " + rec.isolation.kind + " (network " + rec.isolation.network + ")" : ""} · budget $${rec.reservedUsd}`,
+  );
   let lastLive = 0;
   let lastWrite = 0;
 
@@ -500,6 +507,7 @@ export async function superviseAgent(
         }
         enforceBudget();
       }
+      sink.line(j);
       if (j["type"] !== "system" || j["subtype"] === "init")
         appendFileSync(runLog, JSON.stringify(redactValue({ ts: now(), ...j })).slice(0, 20_000) + "\n");
     };
@@ -594,6 +602,16 @@ export async function superviseAgent(
           : !result
             ? `no result from host (exit ${String(code)}) ${stderr.replace(/\s+/g, " ")}`.slice(0, 300)
             : undefined);
+      if (!result)
+        sink.emit([
+          {
+            kind: "usage",
+            title: `Final cost booked · ${cost.toFixed(4)} USD (${costKind})`,
+            usage: { usd: cost, kind: costKind === "actual" ? "actual" : "estimated" },
+            data: { costKind },
+          },
+        ]);
+      sink.end(`Agent ${status}${error ? " · " + error : ""}`, status === "done", { status, costKind });
       const done = updateAgent(root, orgId, agentId, {
         status,
         endedAt: now(),

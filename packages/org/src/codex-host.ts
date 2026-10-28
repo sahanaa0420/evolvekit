@@ -11,6 +11,7 @@
  * been made (no credentials on the box).
  */
 import { spawn } from "node:child_process";
+import { TraceSink } from "./trace-read.js";
 import { appendFileSync, chmodSync, copyFileSync, existsSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -145,6 +146,12 @@ export async function superviseCodex(
   const timeoutMs = opts.timeoutMs ?? Number(process.env["EVOLVEKIT_AGENT_TIMEOUT_MS"] || 900_000);
   const prompt = `${systemPrompt(org, role, agentId)}\n\nTask:\n${rec.task}\n`;
 
+  const sink = new TraceSink(root, orgId, agentId, role.id, "codex");
+  sink.start(
+    rec.task,
+    rec.model,
+    `sandbox ${rec.sandbox.mode} · budget $${rec.reservedUsd} (Codex reports tokens, not dollars)`,
+  );
   return new Promise<ReturnType<typeof updateAgent>>((resolveRun) => {
     updateAgent(root, orgId, agentId, { status: "running", workerPid: process.pid });
     const child = spawn(command, codexArgs(rec.sandbox.dir, rec.model), {
@@ -192,6 +199,7 @@ export async function superviseCodex(
             output: (tokens?.output ?? 0) + (u["output_tokens"] ?? 0),
           };
       }
+      sink.line(j);
       appendFileSync(runLog, JSON.stringify(redactValue({ ts: now(), ...j })).slice(0, 20_000) + "\n");
     };
     child.stdout.on("data", (d: Buffer) => {
@@ -247,6 +255,7 @@ export async function superviseCodex(
               300,
             )
           : undefined);
+      sink.end(`Agent ${status}${error ? " · " + error : ""}`, status === "done", { status, costKind: "upper-bound" });
       resolveRun(
         updateAgent(root, orgId, agentId, {
           status,

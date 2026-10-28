@@ -14,3 +14,5 @@ export * from "./meter.js";
 export * from "./learn.js";
 export * from "./runner.js";
 export * from "./board.js";
+export * from "./trace.js";
+export * from "./trace-read.js";

@@ -106,6 +106,21 @@ export class Meter {
     return this.msgs.size;
   }
 
+  /** Token totals so far (output is the larger of the reported count and the length-based estimate). */
+  get tokens(): { input: number; output: number; cacheRead: number; cacheWrite: number } {
+    const t = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    for (const s of this.msgs.values()) {
+      const u = s.usage;
+      t.input += u.input_tokens ?? 0;
+      t.output += Math.max(u.output_tokens ?? 0, Math.ceil(s.chars / CHARS_PER_OUTPUT_TOKEN));
+      t.cacheRead += u.cache_read_input_tokens ?? 0;
+      t.cacheWrite +=
+        (u.cache_creation_input_tokens ?? 0) ||
+        (u.cache_creation?.ephemeral_5m_input_tokens ?? 0) + (u.cache_creation?.ephemeral_1h_input_tokens ?? 0);
+    }
+    return t;
+  }
+
   /** Estimated cost so far, in USD (rounded to 6 places). */
   get usd(): number {
     let total = 0;

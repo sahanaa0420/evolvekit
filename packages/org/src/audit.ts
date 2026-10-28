@@ -16,6 +16,8 @@ export interface AuditRecord {
   approvalClass?: string;
   approvalId?: string;
   fingerprint?: string;
+  /** The host's tool_use id for the call this decision is about (lets a trace attach it to the call). */
+  callId?: string;
 }
 
 export function appendAudit(root: string, rec: AuditRecord): void {
