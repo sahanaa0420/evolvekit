@@ -3,7 +3,7 @@
 An **org** is a named team of agents with a goal, a scope, a budget and **roles whose permissions are enforced in code**. Everything below works from `evolve ui` (Orgs tab) and from the CLI. Design: [ADR-0011](adr/0011-orgs.md).
 
 ```bash
-evolve org templates                       # role templates (25 from agent-org + marketing roles)
+evolve org templates                       # role templates (29: 25 from agent-org + 4 marketing roles)
 evolve org create --name "Payments eng" --type engineering --goal "Fix bugs" --roles backend-engineer,code-reviewer,unit-test-engineer
 evolve org list | show <id> | validate <id>
 evolve org start <id> --role backend-engineer --task "…"   # real Claude agent in a sandbox, policy enforced
@@ -50,6 +50,12 @@ roles:
 1. Principal = (org, role, agent). Policy = role policy ∩ org scope. Default **deny**.
 2. A tool call is mapped to checks: the tool name; each file path it touches (symlinks resolved, must stay inside the sandbox); for `Bash` every simple command in the parsed command line, every redirect target and every path-like argument; for web tools the host.
 3. Any deny wins. If everything is allowed but an action falls in an approval class (`git push`, `rm`, `npm install`, `kubectl`, `mcp__*__send*`…), the result is `needs-approval`: the call is blocked, an approval item is queued, and the agent is told the id. A human resolves it in the UI or CLI with a typed name.
+   What the shell check covers beyond "is this command allowed":
+   - **Flags that write.** Output-file flags (`sort -o`, `tree -o`, `eslint -o`, `curl -o`, `gcc -o`, `find -fprint*`/`-fls`, `tar`/`zip`/`unzip` targets, `git --output`, `dd of=`, test-runner report flags …) are checked as writes. In-place rewriters (`prettier --write`, `eslint --fix`, `ruff format`, `gofmt -w`, `black`, `gzip` without `-c`, …) make every path argument a write. A read-only role is denied both.
+   - **Flags that run code or dump the environment.** `jq`/`yq` `env`, `$ENV`, `-f`/`-L`; `awk` `ENVIRON`; `rg --pre`; `sort --compress-program`; `git grep -O`, `git difftool/mergetool/filter-branch/bisect run/rebase --exec/submodule foreach`, `git --ext-diff` are denied.
+   - **`find -delete`** is classified as `delete` (approval) and its starting points are checked as writes.
+   - **Secrets in git history.** Unless the role is allowed secrets, a git argument such as `HEAD:.env`, `rev:path/.env.local` or a `:(top).env` pathspec that names a secret glob is denied, as are `git cat-file` (content), `git grep` over history/index, `git archive/bundle/fast-export`, and content-producing history commands (`log -p`, `-S`, `-G`, `-L`, `show --text`, …) unless limited to an explicit non-secret `-- <path>`.
+   - **Approval fingerprints** hash the whole canonical (recursively key-sorted) input, so approving one action never authorises a different one with the same top-level keys.
 4. Every decision (allow included) is a line in `.agentlearn/orgs/<id>/audit.jsonl`, with redacted resource text.
 
 ## Files
@@ -78,6 +84,9 @@ What is **enforced by the kernel** for a Claude agent started with `bwrap`:
 - No route out: the only network is loopback. A bridge on `127.0.0.1:3128` forwards to a unix socket served by the host: an HTTPS `CONNECT` proxy that allows port 443 only, applies the org's `net:connect` policy, always allows `api.anthropic.com` (the agent host needs it), refuses loopback/link-local/metadata addresses, and audits each attempt as tool `Network`. Real run: agents that tried `npm` against `registry.npmjs.org` were denied by the proxy (`docs/evidence/orgs-v2/board/run2.audit.jsonl`).
 - The PreToolUse guard and the recorder run in the sandbox but ask the **host-side** guard server over a unix socket; if it does not answer the hook fails closed.
 - Engineering orgs use a standalone `git clone` sandbox (origin removed) under isolation. `collectBranch` fetches the agent's branch back into the project repo as `evolvekit/org/<id>/<agent>`. Treat that branch as untrusted code (its `.git/config` and hooks were agent-controlled; EvolveKit never runs host git inside a clone, see "Board" for the commit helper).
+
+- `guard.sock` is not authenticated (the agent runs as the same OS user as the hook client, so it could read any secret the client has). What the host does with it: `probe` mode (no audit) needs a per-run random token that exists only during the pre-flight; `record` requests are accepted only for known hook events, tool events only for a `tool_use_id` the guard has already audited, the task prompt once, with size and count caps; identity always comes from the host, never the request. A sandboxed agent can therefore still add noise to its own trajectory, but not forge user prompts or tool results for calls it never made.
+- The agent's environment is an allowlist. From the harness's own `CLAUDE_*` variables only `CLAUDE_CONFIG_DIR` and the `CLAUDE_CODE_{OAUTH_TOKEN,USE_*,DISABLE_*,API_KEY_HELPER*}` family the host needs are passed. `jq`/`env`-style dumps are denied by policy, but the credential the agent host needs is still in the agent host's process environment (see below).
 
 What is **not** enforced: no seccomp filter, no cgroup memory/CPU limits, no separate uid, the API credential is visible to the agent host process inside, a nested user namespace is possible, `/etc` is a partial view, and a kernel or bubblewrap bug would break all of it. It is process isolation, not a VM.
 
@@ -121,9 +130,12 @@ Real demo (3 haiku agents + a lead on a tiny text library, bwrap isolation on, r
 - Container mode is not implemented (no docker/podman here); bubblewrap is the real mechanism. Nothing pretends otherwise.
 - Network: under bwrap it is enforced (no route, allowlisted CONNECT proxy, port 443 only, no TLS inspection, so the proxy sees hostnames, not content). Without it, allowlists are policy checks on web tools and shell network commands.
 
+- Committed secrets: the policy refuses the common ways to print a secret out of git history, but a sandbox clone carries history. A commit that once touched `.env` can still be shown with `git show <sha>` (its diff is not path-filtered), and secrets under an allowed directory are not recognised by name. Keep secrets out of history (rotate if committed), or use `--depth 1` style sandboxes.
+- "Human" decisions are a typed name, not authentication. The name check rejects bot-like names, role and agent ids, Latin lookalikes (Cyrillic/Greek, fullwidth, zero-width characters) and refuses to run at all when `EVOLVEKIT_AGENT`/`EVOLVEKIT_ROLE` is set. Anyone who can run `evolve` as your OS user can still type any other name; with `isolation: none` an agent can also write approval files directly.
+
 ## In the UI (`evolve ui` → **Orgs**)
 
-- **New org** wizard: goal and type → scope and budgets → role templates (the 25 roles, each with a one-line policy summary) → review. Nothing is started by creating an org.
+- **New org** wizard: goal and type → scope and budgets → role templates (the 29 roles, each with a one-line policy summary) → review. Nothing is started by creating an org.
 - **Live** tab: agents (with tool feed and error), approval queue, spend vs. budget, allow/deny feed (refreshes every 2.5 s), what each role has learned. Buttons: Start agent (shows the cap and needs a cost confirmation), Stop (no new agents), Kill all (typed confirmation; stops process groups, denies every call, expires approvals), Resume.
 - **Roles & permissions** tab: checkbox matrix per role (tools; approval classes), plus an advanced editor for globs and patterns (read/write/shell/network/secrets). Edits are validated by the same zod schema as `org.yaml`, saved at once and apply to the agent's next tool call. The hard invariants (`.git`, `.claude`, `.agentlearn`, `.mcp.json`) cannot be widened here.
 - **Approvals**: a human types their own name (names like `claude`, `agent`, `bot` are refused) and approves once or rejects. A grant is one-time and bound to that role.
