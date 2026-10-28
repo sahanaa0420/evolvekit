@@ -164,6 +164,32 @@ process.stdin.on("end", () => {
 
 export const INFRA_HOSTS = ["api.anthropic.com"];
 
+/** The eight 16-bit groups of an IPv6 literal (with `::`, an embedded dotted quad or a zone id), or undefined. */
+function ipv6Groups(ip: string): number[] | undefined {
+  let l = ip.toLowerCase();
+  const zone = l.indexOf("%");
+  if (zone >= 0) l = l.slice(0, zone);
+  const dotted = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(l);
+  if (dotted) {
+    const q = dotted.slice(1).map(Number) as [number, number, number, number];
+    if (q.some((n) => n > 255)) return undefined;
+    l = l.slice(0, dotted.index) + ((q[0] << 8) | q[1]).toString(16) + ":" + ((q[2] << 8) | q[3]).toString(16);
+  }
+  const halves = l.split("::");
+  if (halves.length > 2) return undefined;
+  const parse = (x: string) => (x === "" ? [] : x.split(":"));
+  const head = parse(halves[0] ?? "");
+  const tail = halves.length === 2 ? parse(halves[1] ?? "") : [];
+  const fill = 8 - head.length - tail.length;
+  if (halves.length === 2 ? fill < 1 : fill !== 0) return undefined;
+  const all = [...head, ...Array<string>(halves.length === 2 ? fill : 0).fill("0"), ...tail];
+  const nums = all.map((g) => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN));
+  return nums.length === 8 && nums.every((n) => !Number.isNaN(n)) ? nums : undefined;
+}
+
+const v4Of = (hi: number, lo: number) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+
+/** True for any address a sandboxed agent must not reach through the proxy: loopback, private, link-local, reserved. */
 export function isPrivateAddress(ip: string): boolean {
   const v = isIP(ip);
   if (v === 4) {
@@ -176,24 +202,36 @@ export function isPrivateAddress(ip: string): boolean {
       (p[0] === 169 && p[1] === 254) ||
       (p[0] === 172 && p[1] >= 16 && p[1] <= 31) ||
       (p[0] === 192 && p[1] === 168) ||
-      (p[0] === 192 && p[1] === 0 && p[2] === 0) ||
+      (p[0] === 192 && p[1] === 0 && (p[2] === 0 || p[2] === 2)) ||
+      (p[0] === 192 && p[1] === 88 && p[2] === 99) ||
+      (p[0] === 198 && (p[1] === 18 || p[1] === 19)) ||
+      (p[0] === 198 && p[1] === 51 && p[2] === 100) ||
+      (p[0] === 203 && p[1] === 0 && p[2] === 113) ||
       p[0] >= 224
     );
   }
   if (v === 6) {
-    const l = ip.toLowerCase();
-    if (
-      l === "::" ||
-      l === "::1" ||
-      l.startsWith("fe8") ||
-      l.startsWith("fe9") ||
-      l.startsWith("fea") ||
-      l.startsWith("feb")
-    )
-      return true;
-    if (l.startsWith("fc") || l.startsWith("fd")) return true;
-    const m4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(l);
-    if (m4?.[1]) return isPrivateAddress(m4[1]);
+    const g = ipv6Groups(ip);
+    if (!g) return true; // cannot parse: refuse
+    const [g0, g1, g2, g3, g4, g5, g6, g7] = g as [number, number, number, number, number, number, number, number];
+    if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0) {
+      // ::, ::1, ::ffff:a.b.c.d (mapped) and ::a.b.c.d (deprecated compatible) carry an IPv4 address in the last 32 bits
+      if (g5 === 0xffff) return isPrivateAddress(v4Of(g6, g7));
+      if (g5 === 0) return g6 === 0 && g7 <= 1 ? true : isPrivateAddress(v4Of(g6, g7));
+    }
+    // ::ffff:0:a.b.c.d (SIIT) and 64:ff9b::/96 (NAT64) embed an IPv4 address too
+    if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0xffff && g5 === 0)
+      return isPrivateAddress(v4Of(g6, g7));
+    if (g0 === 0x64 && g1 === 0xff9b)
+      return g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0 ? isPrivateAddress(v4Of(g6, g7)) : true;
+    if (g0 === 0x2002) return isPrivateAddress(v4Of(g1, g2)); // 6to4
+    if (g0 === 0x2001 && g1 === 0) return true; // Teredo hides its IPv4 addresses
+    if (g0 === 0x2001 && g1 === 0xdb8) return true; // documentation
+    if (g0 === 0x2001 && g1 >= 0x10 && g1 <= 0x2f) return true; // ORCHID and other IETF-protocol ranges
+    if (g0 === 0x100 && g1 === 0 && g2 === 0 && g3 === 0) return true; // discard-only
+    if ((g0 & 0xffc0) === 0xfe80 || (g0 & 0xffc0) === 0xfec0) return true; // link-local, deprecated site-local
+    if ((g0 & 0xfe00) === 0xfc00) return true; // unique local
+    if ((g0 & 0xff00) === 0xff00) return true; // multicast
     return false;
   }
   return true;
