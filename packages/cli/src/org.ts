@@ -91,6 +91,13 @@ const USAGE = `Usage: evolve org <command>
 
 const money = (n: number) => `$${n.toFixed(4)}`;
 
+/** What the default sandbox gives the agents, said at creation time (marketing orgs start in an EMPTY directory). */
+function sandboxHint(org: { sandbox: { mode: string }; type: string }): string {
+  if (org.sandbox.mode === "empty" || (org.sandbox.mode === "auto" && org.type === "marketing"))
+    return `\n  note: agents start in an EMPTY working directory (they will not see your project files). Use --sandbox copy to give them a copy of the project.`;
+  return "";
+}
+
 export async function orgCommand(ctx: OrgCtx): Promise<number> {
   const { io, values } = ctx;
   const [sub, ...rest] = ctx.positionals;
@@ -226,7 +233,9 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
         ...(str(values["model"]) ? { model: str(values["model"])! } : {}),
       });
       out(
-        `Created org ${org.id} (${org.type}) with roles: ${org.roles.map((r) => r.id).join(", ")}\n  .agentlearn/orgs/${org.id}/org.yaml`,
+        `Created org ${org.id} (${org.type}) with roles: ${org.roles.map((r) => r.id).join(", ")}\n  .agentlearn/orgs/${org.id}/org.yaml` +
+          sandboxHint(org) +
+          `\nNext: evolve org start ${org.id} --role ${org.roles[0]?.id ?? "ROLE"} --task "…" --wait   (then: evolve org approvals ${org.id})`,
       );
       return 0;
     }

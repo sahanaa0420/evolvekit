@@ -442,6 +442,11 @@ export function planOrgAction(root: string, id: string, name: string, b: Body): 
           args: ["org", "resume-run", id, agent, "--max-budget-usd", String(capped), ...(note ? ["--note", note] : [])],
         };
       }
+      case "collect": {
+        const agent = s(b["agent"]) ?? "";
+        if (!listAgents(root, id).some((a) => a.id === agent)) throw new ActionError("Unknown agent.", 404);
+        return { args: ["org", "collect", id, "--agent", agent] };
+      }
       case "learn": {
         const role = s(b["role"]);
         if (role && !org.roles.some((r) => r.id === role)) throw new ActionError("Unknown role.");

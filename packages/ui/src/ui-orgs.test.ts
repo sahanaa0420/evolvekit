@@ -345,4 +345,25 @@ describe("org actions", () => {
     expect((await act({ agent: agent.id, confirmCost: true, confirmedCapUsd: 99 })).status).toBe(428);
     expect((await act({ agent: "nope-1", confirmCost: true, confirmedCapUsd: 0.2 })).status).toBe(409);
   });
+
+  it("collect: an unknown agent is a 404; a known one starts the fetch job (the UI used to have no way to bring a branch home)", async () => {
+    await create({ templates: ["backend-engineer"] });
+    const { saveAgent } = await import("@evolvekit/org");
+    saveAgent(root, {
+      id: "backend-engineer-1",
+      org: "acme",
+      role: "backend-engineer",
+      task: "t",
+      status: "done",
+      model: "haiku",
+      startedAt: new Date().toISOString(),
+      sandbox: { mode: "clone", dir: join(paths(root, "acme").sandboxes, "backend-engineer-1") },
+      reservedUsd: 0.1,
+    });
+    const act = (body: Record<string, unknown>) => post(api("orgs/acme/actions/collect"), body);
+    expect((await act({ agent: "nope-1" })).status).toBe(404);
+    const ok = await act({ agent: "backend-engineer-1" });
+    expect(ok.status).toBeLessThan(300);
+    expect((await j(ok)).job.command).toMatch(/collect/);
+  });
 });

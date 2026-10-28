@@ -73,7 +73,7 @@ Usage: evolve <command> [options]
   export [--audience self|team|public] [--org ID] [--out F]   write a .agentlearn bundle (org-tagged items only with --org)
   import <bundle> [--from NAME] [--dry-run]        import as untrusted candidates
   org <command>            governed agent orgs: roles as default-deny policies, sandboxes, budgets, approvals
-                           (templates|create|list|show|validate|start|stop|kill|resume|approvals|approve|reject|audit|learn|doctor)
+                           (templates|create|list|show|validate|start|stop|kill|resume|resume-run|approvals|approve|reject|audit|learn|collect|clean|board|doctor; see: evolve org)
   trace list [--json] | export <org/agent|session-id> [--format json|html] [--out F]   per-run traces, redacted
   ui [--port 8770] [--project DIR]...   local web dashboard on 127.0.0.1 (auto-detects .agentlearn from here)
   reindex                  rebuild SQLite index from JSONL

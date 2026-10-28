@@ -196,6 +196,11 @@ async function decide(rawPayload: string, env: GuardEnv): Promise<GuardResult> {
       message: MSG_APPROVAL("apr_probe", d.approvalClass ?? "action", d.reason),
       effect: "needs-approval",
     };
+  // Approving an install that cannot reach a registry would waste the human's decision and the agent's turns.
+  const reasonText =
+    d.approvalClass === "install" && org.scope.network.length === 0
+      ? `${d.reason}. Note: this org's network scope allows no hosts, so the package manager cannot reach a registry even if you approve (add hosts to scope.network first)`
+      : d.reason;
   const a = requestApproval(root, {
     org: orgId,
     role: roleId,
@@ -203,13 +208,13 @@ async function decide(rawPayload: string, env: GuardEnv): Promise<GuardResult> {
     tool,
     resource: d.resource,
     approvalClass: d.approvalClass ?? "unknown",
-    reason: d.reason,
+    reason: reasonText,
     fingerprint: d.fingerprint,
   });
   const waitSeconds = org.approvals.waitSeconds;
   audit(
     "needs-approval",
-    waitSeconds > 0 ? `${d.reason} (the call is paused for up to ${waitSeconds}s while a human decides)` : d.reason,
+    waitSeconds > 0 ? `${reasonText} (the call is paused for up to ${waitSeconds}s while a human decides)` : reasonText,
     { ...common, approvalId: a.id },
   );
   if (waitSeconds <= 0)

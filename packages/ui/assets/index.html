@@ -300,7 +300,7 @@ async function traceDetail(rest){
 
 const ORG_TOOLS=["Read","Grep","Glob","Skill","TodoWrite","Edit","MultiEdit","Write","NotebookEdit","Bash","BashOutput","WebFetch","WebSearch","Task"];
 const APPROVAL_LABEL={push:"git push",deploy:"deploy / release",send:"send email / messages",delete:"delete (rm, branch -D, …)",publish:"publish / post publicly",install:"install packages"};
-const TYPE_INFO={engineering:"Agents work in a git worktree of your repo (one branch per agent).",testing:"Agents work in a throwaway copy of the repo; nothing touches your tree.",marketing:"No shell at all and an empty working dir: connectors and file tools only.",custom:"A throwaway copy of the repo, with the roles you choose."};
+const TYPE_INFO={engineering:"Agents work on their own git branch: a worktree of your repo, or a standalone clone under OS isolation (it has no remote: bring the branch home with Collect / evolve org collect).",testing:"Agents work in a throwaway copy of the repo; nothing touches your tree.",marketing:"No shell at all and an EMPTY working dir by default (agents will not see your project files; pick sandbox “copy” to give them a copy): connectors and file tools only.",custom:"A throwaway copy of the repo, with the roles you choose."};
 const money=x=>"$"+Number(x||0).toFixed(4);
 const EFFECT_CLS={allow:"b-ok",granted:"b-acc",deny:"b-bad","needs-approval":"b-warn"};
 const STATE_CLS={active:"b-ok",stopped:"b-warn",killed:"b-bad"};
@@ -474,6 +474,7 @@ function agentsCard(id,d){
     h("div",{class:"mut",style:"margin:4px 0"},"Task: "+a.task),a.sandbox.branch&&h("div",{class:"mono mut"},`${a.sandbox.mode}: branch ${a.sandbox.branch}`),
     a.resumedFrom&&h("div",{class:"mut"},"Resumes "+a.resumedFrom),a.resumedBy&&h("div",{class:"mut"},"Resumed as "+a.resumedBy),
     a.resume&&a.resume.canResume&&(a.resume.approved>0||a.status!=="done"||d.approvals.some(x=>x.agent===a.id&&x.status==="pending"))&&h("div",{class:"row"},h("button",{class:"sm pri","data-resume":a.id,onclick:()=>resumeDialog(id,d,a.id)},"Resume run"),h("span",{class:"mut"},a.resume.reason)),
+    a.sandbox&&a.sandbox.mode==="clone"&&a.status!=="running"&&a.status!=="starting"&&h("div",{class:"row"},h("button",{class:"sm","data-collect":a.id,title:"git fetch the agent's branch into your repository (a fetch only; nothing is merged)",onclick:async()=>{try{await orgAction(id,"collect",{agent:a.id})}catch{}}},"Collect branch"),h("span",{class:"mut"},"brings evolvekit/org/"+id+"/"+a.id+" into your repo to review; nothing is merged")),
     a.error&&h("div",{class:"note bad"},a.error),a.summary&&h("pre",null,a.summary),
     a.feed.length>0&&h("div",{class:"mono mut"},a.feed.map(f=>h("div",null,(f.kind==="tool"?"⚙ ":"💬 ")+oneLine(f.text,160))))))
    :h("div",{class:"empty"},"No agents yet. Press “Start agent”."))

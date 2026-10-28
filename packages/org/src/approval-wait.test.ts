@@ -177,3 +177,29 @@ describe("approval wait", () => {
     expect(pending()).toHaveLength(0);
   });
 });
+
+describe("usability: an install approval warns when the org has no network", () => {
+  it("says on the approval that approving cannot help without scope.network", async () => {
+    updateOrg(root, "w", { approvals: { waitSeconds: 0 } });
+    const install = JSON.stringify({
+      hook_event_name: "PreToolUse",
+      tool_name: "Bash",
+      tool_input: { command: "npm install lodash" },
+      tool_use_id: "toolu_inst",
+      cwd: sbx,
+    });
+    await guardDecision(install, env);
+    expect(pending()[0]?.reason).toMatch(/network scope allows no hosts/);
+    updateOrg(root, "w", { scope: { network: ["registry.npmjs.org"] } });
+    const second = JSON.stringify({
+      hook_event_name: "PreToolUse",
+      tool_name: "Bash",
+      tool_input: { command: "npm install left-pad" },
+      tool_use_id: "toolu_inst2",
+      cwd: sbx,
+    });
+    await guardDecision(second, env);
+    const reasons = pending().map((a) => a.reason);
+    expect(reasons.filter((r) => /network scope/.test(r))).toHaveLength(1);
+  });
+});
