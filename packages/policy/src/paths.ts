@@ -105,7 +105,8 @@ export function expandGlobWord(word: string, env: PathEnv, cap = 400): string[] 
       } else {
         let names: string[];
         try {
-          names = fs.readdir(base(c));
+          // `c` is relative to the command's cwd (not the process cwd) unless it is absolute
+          names = fs.readdir(c === "" || isAbsolute(c) ? base(c) : join(env.cwd ?? env.root, c));
         } catch {
           continue;
         }

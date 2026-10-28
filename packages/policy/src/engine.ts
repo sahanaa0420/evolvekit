@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { anyWildcard, matchPathGlob, wildcardMatch } from "./glob.js";
+import { analyzeFlags, findRoots } from "./flags.js";
 import { expandGlobWord, resolvePath, type PathEnv } from "./paths.js";
 import type { ApprovalClass, Principal } from "./schema.js";
 import {
@@ -419,6 +420,8 @@ export function classifyCommand(name: string, args: Word[]): ApprovalClass | und
       if (g.sub === "tag" && rest.some((x) => x === "-d" || x === "--delete")) return "delete";
       return undefined;
     }
+    case "find":
+      return has("-delete") ? "delete" : undefined;
     case "gh":
       return has("view", "list", "status", "diff", "checks", "--help") ? undefined : "push";
     case "npm":
@@ -524,6 +527,79 @@ export function classifyCommand(name: string, args: Word[]): ApprovalClass | und
     default:
       return undefined;
   }
+}
+
+// ─────────────── committed credentials: what git can print from history (audit H5) ───────────────
+
+/** The path part of a git argument (`rev:path`, `:path`, pathspec magic `:(exclude)path` / `:!path`), normalised. */
+function gitPathPart(arg: string): string {
+  let s = arg.replace(/^:\([^)]*\)/, "").replace(/^:[!^/]+/, "");
+  const colon = s.lastIndexOf(":");
+  if (colon >= 0 && !/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = s.slice(colon + 1);
+  return s.replace(/^\.\//, "").replace(/^\/+/, "");
+}
+function secretGlobFor(p: Principal, arg: string): string | undefined {
+  const rel = gitPathPart(arg);
+  if (!rel || rel.startsWith("-")) return undefined;
+  if (anyWildcard(p.policy.secrets.allow, "*") || anyWildcard(p.policy.secrets.allow, rel)) return undefined;
+  const dir = rel.replace(/\/+$/, "");
+  return SECRET_PATHS.find((g) => matchPathGlob(g, rel) || matchPathGlob(g, dir + "/x"));
+}
+const BROAD_PATHSPEC = new Set([".", "./", "*", "**", ":/", "/", "..", ":", ""]);
+/** Flags that make `git log`-like commands print file contents (a patch or a content search) for the whole history. */
+const HISTORY_CONTENT_FLAG =
+  /^(-p|-u|--patch|--patch-with-stat|--patch-with-raw|-S.*|-G.*|--pickaxe-(all|regex)|-L.*|--cc|-c|-m|--full-diff|--text|-a|--textconv|--diff-merges.*|--remerge-diff)$/;
+const HISTORY_SUBS = new Set(["log", "whatchanged", "reflog", "format-patch", "diff-tree", "diff-index", "range-diff"]);
+
+function gitHistoryCheck(p: Principal, args: Word[]): Decision | undefined {
+  const a: ActionName = "shell:exec";
+  const g = gitSub(args);
+  const rest = g.rest.map((x) => x.text);
+  const show = ["git", g.sub, ...rest].join(" ");
+  const noSecrets = !anyWildcard(p.policy.secrets.allow, "*");
+  if (!noSecrets) return undefined;
+  const dd = rest.indexOf("--");
+  const before = dd >= 0 ? rest.slice(0, dd) : rest;
+  const pathspecs = dd >= 0 ? rest.slice(dd + 1) : [];
+  const D = (reason: string) => deny(a, show, reason, "secrets (default deny): git history");
+  // 1. any argument that names a credential file, in any revision (`HEAD:.env`, `:.env`, `-- .env`, `:(glob)**/.env`)
+  for (const x of rest) {
+    const hit = secretGlobFor(p, x);
+    if (hit) return D(`git argument "${x}" names a credential file (${hit}); committed secrets stay protected`);
+  }
+  // 2. printing blobs / searching other revisions
+  if (g.sub === "cat-file" && !rest.some((x) => ["-t", "-s", "-e"].includes(x)))
+    return D("git cat-file prints blobs of any revision, including committed credential files");
+  if (g.sub === "grep") {
+    if (rest.some((x) => x === "--cached" || x === "--no-index" || x === "--untracked"))
+      return D("git grep over the index or untracked files can read credential files");
+    const nonOpt = before.filter((x) => !x.startsWith("-"));
+    const hasE = before.some((x) => x === "-e" || x.startsWith("-e"));
+    if (nonOpt.length > (hasE ? 0 : 1))
+      return D("git grep over other revisions can read committed credential files; search the working tree");
+  }
+  if (["archive", "bundle", "fast-export", "ls-remote", "unpack-file", "show-index"].includes(g.sub))
+    return D(`git ${g.sub} can export committed credential files`);
+  // 3. history-wide content (patches, pickaxe) needs an explicit, narrow path limit
+  const patchy =
+    HISTORY_SUBS.has(g.sub) || (g.sub === "stash" && rest[0] === "show") || g.sub === "show" || g.sub === "diff";
+  if (patchy && rest.some((x) => x === "--text" || x === "-a"))
+    return D("git --text forces credential files to print as text");
+  const strictContent = HISTORY_SUBS.has(g.sub) || (g.sub === "stash" && rest[0] === "show");
+  const pickaxe = rest.some((x) => /^(-S.*|-G.*|--pickaxe-(all|regex)|-L.*)$/.test(x));
+  if (
+    (strictContent && before.some((x) => HISTORY_CONTENT_FLAG.test(x))) ||
+    ((g.sub === "show" || g.sub === "diff") && pickaxe)
+  ) {
+    const narrow =
+      pathspecs.length > 0 &&
+      pathspecs.every((x) => !BROAD_PATHSPEC.has(gitPathPart(x)) && !gitPathPart(x).startsWith(".."));
+    if (!narrow)
+      return D(
+        `git ${g.sub} with a patch/pickaxe flag prints the contents of every file in history, including deleted credential files; limit it with \`-- <path>\``,
+      );
+  }
+  return undefined;
 }
 
 function networkTargets(name: string, args: Word[]): string[] | "none" {
@@ -648,6 +724,14 @@ function evalSimple(p: Principal, sc: SimpleCommand, env: EvalEnv, depth: number
   if (base === "sed" && argText.some((x) => /(^|[;{}\s])[0-9$,]*e(\s|$)|\/e(;|$|')/.test(x) && /^[^-]/.test(x)))
     return D("sed `e` command runs a program", "invariant: exec flag");
 
+  // flags that run programs, read the environment, or turn a reader into a writer
+  const fl = analyzeFlags(base, n.args);
+  if (fl.deny) return D(fl.deny, "invariant: exec flag");
+  if (base === "git") {
+    const gd = gitHistoryCheck(p, n.args);
+    if (gd) return gd;
+  }
+
   // environment / credential dumps
   const dump = isEnvDump(base, argText);
   if (dump) {
@@ -670,14 +754,27 @@ function evalSimple(p: Principal, sc: SimpleCommand, env: EvalEnv, depth: number
   }
 
   // paths named in arguments
-  const writer = WRITERS.has(base) || (base === "sed" && argText.some((x) => /^-[A-Za-z]*i|^--in-place/.test(x)));
+  const deleting = base === "find" && argText.includes("-delete");
+  const writer =
+    WRITERS.has(base) || fl.inplace || (base === "sed" && argText.some((x) => /^-[A-Za-z]*i|^--in-place/.test(x)));
   const reader = READERS.has(base);
+  const writeOnly = new Set<string>(fl.writeTargets);
+  if (deleting) for (const r of findRoots(n.args)) writeOnly.add(r);
   for (const w of pathArgs(n.args)) {
     const targets = expandGlobWord(w.text, env);
     if (!targets) return D(`glob "${w.text}" matches too many files to check`);
     for (const t of targets) {
-      const op = writer ? "write" : "read";
-      const d = evalPath(p, op, t, env, writer || reader);
+      const op = writer || writeOnly.has(w.text) ? "write" : "read";
+      const d = evalPath(p, op, t, env, op === "write" || reader);
+      if (d.effect === "deny") return { ...d, action: a, resource: show };
+    }
+  }
+  // output files named by flags (`sort -o F`, `--output=F`, `-fprint F`, `-ofile`) and find's starting points under -delete
+  for (const raw of writeOnly) {
+    const targets = expandGlobWord(raw, env);
+    if (!targets) return D(`glob "${raw}" matches too many files to check`);
+    for (const t of targets) {
+      const d = evalPath(p, "write", t, env, true);
       if (d.effect === "deny") return { ...d, action: a, resource: show };
     }
   }
@@ -759,8 +856,20 @@ export interface ToolDecision {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
+/** JSON with object keys sorted at every depth, so two different inputs can never share a representation (audit H4). */
+export function canonicalJson(v: unknown): string {
+  if (v === null || typeof v !== "object") return JSON.stringify(v) ?? "null";
+  if (Array.isArray(v)) return `[${v.map((x) => canonicalJson(x === undefined ? null : x)).join(",")}]`;
+  const o = v as Record<string, unknown>;
+  return `{${Object.keys(o)
+    .filter((k) => o[k] !== undefined)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`)
+    .join(",")}}`;
+}
+
 function fingerprintOf(p: Principal, call: ToolCall): string {
-  const sorted = JSON.stringify(call.tool_input ?? {}, Object.keys(call.tool_input ?? {}).sort());
+  const sorted = canonicalJson(call.tool_input ?? {});
   return createHash("sha256").update(`${p.org}\n${call.tool_name}\n${sorted}`).digest("hex").slice(0, 24);
 }
 
