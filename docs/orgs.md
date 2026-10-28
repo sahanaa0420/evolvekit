@@ -56,7 +56,20 @@ roles:
    - **`find -delete`** is classified as `delete` (approval) and its starting points are checked as writes.
    - **Secrets in git history.** Unless the role is allowed secrets, a git argument such as `HEAD:.env`, `rev:path/.env.local` or a `:(top).env` pathspec that names a secret glob is denied, as are `git cat-file` (content), `git grep` over history/index, `git archive/bundle/fast-export`, and content-producing history commands (`log -p`, `-S`, `-G`, `-L`, `show --text`, …) unless limited to an explicit non-secret `-- <path>`.
    - **Approval fingerprints** hash the whole canonical (recursively key-sorted) input, so approving one action never authorises a different one with the same top-level keys.
+     **Compound commands (ADR-0014).** `&&`, `||`, `;`, pipes, `( … )`, `{ …; }`, `if/then/else/fi`, simple `for` loops over a static word list or glob, `while`/`until`, and `cd` inside the sandbox are parsed and **every sub-command is evaluated on its own**: any deny wins, a needs-approval sub-command makes the whole line needs-approval. `cd` only counts when its target stays inside the sandbox (it changes the directory later relative paths resolve against). A `for` loop is checked once per value, so `for f in src/a.ts .env; do cat $f; done` is denied. `$?` (exit status) is accepted; other expansions (`$(…)`, `$HOME`, `${PIPESTATUS[0]}`, `$1`, brace lists) are still refused with a message that says so. The earlier audit attacks (path tricks, write flags, env dumps, git-history secrets…) are re-run inside compound forms in `packages/policy/src/compound.test.ts`.
+     **State-destroying git** needs approval for every default role (or is not in `shell.allow` at all, so denied): `git stash` (all but `list`/`show`), `stash clear|drop`, `worktree prune|remove|move|lock|unlock|repair`, `branch -D|-d|-m|-f|…`, `reflog expire|delete`, `gc`, `prune`, `repack`, `clean`, `rm`, `update-ref`, `filter-branch|repo`, `replace`, `notes` (writes), `remote remove|prune`, `remote add|set-url|…` (as `push`). Reason: worktrees share refs, the stash and the object store with your real repository. Read-only `git remote`, `git remote -v`, `git remote get-url X` are plain allows (they do not touch the network).
 4. Every decision (allow included) is a line in `.agentlearn/orgs/<id>/audit.jsonl`, with redacted resource text.
+
+## Approvals: wait, resume, or resume-run
+
+By default a call that needs approval **pauses the agent**: the guard hook queues the approval and waits (polling every 400 ms) up to `approvals.waitSeconds` (default **300**, max 900; `0` = the old behaviour: refuse at once and tell the agent it is queued).
+
+- **Approved while waiting** → the held call is released and the agent continues in the same turn (the audit row says `granted … after Ns` and carries `waitedMs`). A grant is one-time and bound to the role and the exact input fingerprint.
+- **Rejected** → the agent gets a clear "rejected by NAME" message (with the note). **Timed out** → "no decision within Ns; the call was refused, the approval stays pending".
+- **Org killed/stopped while waiting** → the wait ends at once.
+- **The agent already ended** (timeout, or `waitSeconds: 0`) → approve with **`--resume`** (`evolve org approve … --resume`, or the "Resume run" button on the agent card). That starts a new agent in the **same sandbox** with the original task, the previous agent's summary and the approved action as context. It is a context-carrying relaunch (new agent record, `resumedFrom` set), not `claude --resume` (agents run with `--no-session-persistence`). The UI approval card, the agent card ("paused on this call right now, N s of its wait left") and the trace (resume marker, waited time) all show it.
+
+Real run, haiku, three agents: [`docs/evidence/approval-resume/`](evidence/approval-resume/) (a push approved after 11 s released the held call; an install timed out at 15 s, was approved with `--resume`, and the resumed agent ran in the same sandbox).
 
 ## Files
 
@@ -90,6 +103,14 @@ What is **enforced by the kernel** for a Claude agent started with `bwrap`:
 
 What is **not** enforced: no seccomp filter, no cgroup memory/CPU limits, no separate uid, the API credential is visible to the agent host process inside, a nested user namespace is possible, `/etc` is a partial view, and a kernel or bubblewrap bug would break all of it. It is process isolation, not a VM.
 
+### macOS: Seatbelt (`sandbox-exec`) — written, unit-tested, **never run on a real Mac**
+
+`isolation: auto` picks bubblewrap on Linux, **Seatbelt on macOS**, and otherwise none **with a loud warning** (on `org start`, in `doctor`, on the agent card: "NO OS ISOLATION"). `required` refuses to start an agent when no backend exists (fail closed); explicit `bwrap`/`seatbelt` fail if that backend is unavailable. `evolve org doctor` reports which backend this machine has and what `auto` would do; `doctor --probe` runs the same kind of attack battery under Seatbelt when bwrap is absent.
+
+The generated SBPL profile (`packages/org/src/seatbelt.ts`): `(allow default)`, then `(deny file-write*)` and re-allow only the agent's sandbox dir, a private HOME/TMPDIR and `/dev` nodes; `(deny file-read*)` on your HOME and the project root, re-allowing the sandbox, the helper dir and the node/EvolveKit install; `(deny network*)` and allow only the loopback proxy port and the guard unix socket. The proxy is the same allowlisting CONNECT proxy as on Linux, but over TCP loopback with a per-run password (`Proxy-Authorization`), because a macOS sandbox cannot bind-mount a unix socket into a private namespace. The fail-closed pre-flight runs the real guard under the profile before the agent starts (a `.env` read must be denied, reading HOME and writing the project root must fail, writing the sandbox must work).
+
+Honest limits: **only the profile text, the plan, backend selection, proxy password and fail-closed behaviour are unit-tested (on Linux)**. Nothing was executed under a real `sandbox-exec`, so SBPL details (rule ordering, `/private` path forms, system-library reads) may need adjusting; run `evolve org doctor --probe` on a Mac before trusting it. `sandbox-exec` is deprecated by Apple. HOME is private, so a login in your real `~/.claude` is not visible to the agent: use `CLAUDE_CODE_OAUTH_TOKEN` or an API key in the environment. Not a VM: no cgroup limits, same uid; the Codex host never gets Seatbelt (`auto` + codex = none).
+
 ## Live budget metering
 
 The host reports an exact cost only in its final result. `Meter` (`packages/org/src/meter.ts`) reads the stream-json while the agent runs, dedupes by message id, prices tokens from the published list rates (checked 2026-10-27) with a 1.1 safety margin, and the runner stops the agent when **its own cap** or the **org total** is crossed. The final result always wins when it arrives. Spend rows carry a kind: `actual` (host result), `estimated` (meter, no result), `upper-bound` (nothing known; the cap is booked).
@@ -121,8 +142,13 @@ In the UI the **Task board** card shows tasks, status, cost, handoffs and the lo
 
 Real demo (3 haiku agents + a lead on a tiny text library, bwrap isolation on, real costs, all `actual`): `docs/evidence/orgs-v2/board/` and the README next to it.
 
+## What it costs (haiku, measured)
+
+A small task (read a file, change a few lines, run a test) on `haiku` costs about **$0.002–0.005 per agent**: the real runs for ADR-0014 were $0.0027 (7 turns), $0.0032, $0.0018, $0.0027 and $0.0018, $0.012 in total across five agents including two approval round-trips. Budgets are enforced (per agent, per org; the meter stops an agent when it crosses its cap), and the live meter agrees with the host's final cost to within a few percent (+6%, +3%, −3.2%, −0.4% on the calibration runs). Defaults if you set nothing: $1 per agent, $5 per org, so set `--budget-agent` / `--budget-org` for experiments. Bigger models and long tasks cost more; a paused (waiting) agent costs nothing while it waits.
+
 ## Limits (read these)
 
+- macOS Seatbelt isolation is **untested on a real Mac** (see above). With no backend, `auto` runs on policy only and says so; use `isolation: required` to refuse instead.
 - Without isolation (`isolation: none`, or the Codex host) policy only guards what the host's tools do. If a role may run code (`npm test`, `node file.js`), that code runs with your OS user. With bwrap that code runs inside the namespaces above; see what is not enforced there.
 - The hook is the enforcement point. The runner pre-flights it and also passes `--tools` as an independent layer.
 - Budgets: see _Live budget metering_. The meter is an estimate (a few percent either way); an agent that is killed, times out or crashes before any usage is seen is booked at its cap as `upper-bound`, never as zero. Org-wide, the runner stops agents when the running total crosses the org budget, but agents started in parallel can overshoot by what they spend between two usage events.

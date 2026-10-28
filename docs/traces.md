@@ -20,6 +20,8 @@ Open it: `evolve ui` → **Traces** (or the **Trace** badge on an agent in an or
 
 A call, its policy decision, its approval and its result are one card. Cards open by themselves when something is denied, failed or waiting.
 
+**Approval waits and resumes.** A call that paused for approval shows the time it waited (`waitedMs`) and how it ended (granted / rejected / timed out); a resumed run starts with a "resumed from <agent>" marker linking to the run it continues (ADR-0014).
+
 ## Using it
 
 - **Filter** by kind (chips with counts), by tool, **Problems only** (failures, denials, pending approvals), and free-text **search** (text, tool, rule, reason, file).

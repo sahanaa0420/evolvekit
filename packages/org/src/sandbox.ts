@@ -120,11 +120,16 @@ export function createSandbox(
   }
   // worktree
   const top = git(repo, ["rev-parse", "--show-toplevel"]);
-  if (top.status !== 0) throw new OrgError(`${repo} is not a git repository, so agents cannot get a branch of it. Either run \`git init && git add -A && git commit -m init\` there, or give agents a plain copy instead: \`evolve org create … --sandbox copy\` (or set sandbox.mode: copy in org.yaml, or Settings → Sandbox in the UI).`);
+  if (top.status !== 0)
+    throw new OrgError(
+      `${repo} is not a git repository, so agents cannot get a branch of it. Either run \`git init && git add -A && git commit -m init\` there, or give agents a plain copy instead: \`evolve org create … --sandbox copy\` (or set sandbox.mode: copy in org.yaml, or Settings → Sandbox in the UI).`,
+    );
   if (resolve(top.stdout.trim()) !== repo)
     throw new OrgError(`${repo} is not the top of a git repository; point scope.repos at the repo root or use copy`);
   if (!isGitRepoWithCommit(repo))
-    throw new OrgError("the repository has no commits yet: make one commit (`git add -A && git commit -m init`), or use sandbox.mode: copy");
+    throw new OrgError(
+      "the repository has no commits yet: make one commit (`git add -A && git commit -m init`), or use sandbox.mode: copy",
+    );
   const branch = `evolvekit/org/${org.id}/${agentId}`;
   const base = opts.base ?? "HEAD";
   ensureDir(paths(root, org.id).sandboxes);
