@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { spawnSync } from "node:child_process";
@@ -74,6 +74,7 @@ Usage: evolve <command> [options]
   import <bundle> [--from NAME] [--dry-run]        import as untrusted candidates
   org <command>            governed agent orgs: roles as default-deny policies, sandboxes, budgets, approvals
                            (templates|create|list|show|validate|start|stop|kill|resume|approvals|approve|reject|audit|learn|doctor)
+  trace list [--json] | export <org/agent|session-id> [--format json|html] [--out F]   per-run traces, redacted
   ui [--port 8770] [--project DIR]...   local web dashboard on 127.0.0.1 (auto-detects .agentlearn from here)
   reindex                  rebuild SQLite index from JSONL
   hook claude|codex        (internal) read one hook payload from stdin
@@ -185,6 +186,7 @@ export async function main(argv: string[], io: IO): Promise<number> {
       note: { type: "string" },
       reason: { type: "string" },
       out: { type: "string" },
+      format: { type: "string" },
       audience: { type: "string" },
       from: { type: "string" },
       privacy: { type: "string" },
@@ -399,6 +401,48 @@ export async function main(argv: string[], io: IO): Promise<number> {
           if (e instanceof OrgError) throw new UsageError(e.message);
           throw e;
         }
+      case "trace": {
+        const root = requireRoot(io);
+        const t = await import("@evolvekit/ui");
+        const sub = positionals[0] ?? "list";
+        if (sub === "list") {
+          const { runs } = t.traceList(root);
+          if (values.json) io.out(JSON.stringify(runs, null, 2));
+          else if (!runs.length) io.out("No traces yet. Start an org agent or use a hooked session.");
+          else
+            for (const r of runs)
+              io.out(
+                `${r.kind === "org" ? "org    " : "session"}  ${r.ref}  [${r.status}${r.live ? ", live" : ""}]  ${r.costUsd != null ? `$${r.costUsd.toFixed(4)}${r.costKind && r.costKind !== "actual" ? ` (${r.costKind})` : ""}` : "-"}  ${r.startedAt}`,
+              );
+          return 0;
+        }
+        if (sub === "export") {
+          const ref = positionals[1];
+          if (!ref)
+            throw new UsageError(
+              "Usage: evolve trace export <org/agent | session-id> [--format json|html] [--out FILE]",
+            );
+          const fmt = typeof values.format === "string" ? values.format : "json";
+          if (fmt !== "json" && fmt !== "html") throw new UsageError("--format must be json or html.");
+          let loaded;
+          try {
+            const [a, b] = ref.split("/");
+            loaded = ref.includes("/") ? t.loadTrace(root, "org", a ?? "", b) : t.loadTrace(root, "session", ref);
+          } catch (e) {
+            if (e instanceof t.TraceNotFound) throw new UsageError(e.message);
+            throw e;
+          }
+          const body = fmt === "html" ? t.exportHtml(loaded) : JSON.stringify(t.exportJson(loaded), null, 2) + "\n";
+          if (typeof values.out === "string") {
+            writeFileSync(resolve(io.cwd, values.out), body);
+            io.out(`Wrote ${fmt} trace of ${ref} (${loaded.events.length} events, secrets redacted) to ${values.out}`);
+          } else io.out(body.trimEnd());
+          return 0;
+        }
+        throw new UsageError(
+          "Usage: evolve trace list [--json] | evolve trace export <ref> [--format json|html] [--out FILE]",
+        );
+      }
       case "ui": {
         const portArg = typeof values.port === "string" ? Number(values.port) : 8770;
         if (!Number.isInteger(portArg) || portArg < 0 || portArg > 65535)
