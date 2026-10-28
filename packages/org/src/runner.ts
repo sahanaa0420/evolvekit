@@ -106,7 +106,10 @@ const ENV_KEEP = [
   /^LC_/,
   /^XDG_/,
   /^ANTHROPIC_/,
-  /^CLAUDE_/,
+  // Only what the host needs to authenticate and pick a provider. The parent harness's own CLAUDE_* variables
+  // (messaging socket/token, session ids, pid, entrypoint) do not belong in an agent's environment (audit H3).
+  /^CLAUDE_CONFIG_DIR$/,
+  /^CLAUDE_CODE_(OAUTH_TOKEN|USE_[A-Z0-9_]+|DISABLE_[A-Z0-9_]+|API_KEY_HELPER[A-Z0-9_]*)$/,
   /^(HTTPS?_PROXY|NO_PROXY|ALL_PROXY|https?_proxy|no_proxy|SSL_CERT_FILE|NODE_EXTRA_CA_CERTS)$/,
 ];
 

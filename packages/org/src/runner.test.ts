@@ -259,6 +259,36 @@ describe("host arguments and environment", () => {
     );
     for (const k of ["GITHUB_TOKEN", "NPM_TOKEN", "AWS_SECRET_ACCESS_KEY", "FOO"]) expect(e[k]).toBeUndefined();
   });
+  it("keeps the credentials the host needs but not the parent harness's own CLAUDE_* variables", () => {
+    const e = agentEnv(
+      {
+        PATH: "/bin",
+        CLAUDE_CODE_OAUTH_TOKEN: "t",
+        CLAUDE_CONFIG_DIR: "/c",
+        CLAUDE_CODE_USE_BEDROCK: "1",
+        CLAUDE_CODE_MESSAGING_TOKEN: "m",
+        CLAUDE_CODE_MESSAGING_SOCKET: "/s",
+        CLAUDE_CODE_SESSION_ID: "id",
+        CLAUDE_CODE_CHILD_SESSION: "1",
+        CLAUDE_PID: "1",
+        CLAUDECODE: "1",
+        CLAUDE_CODE_ENTRYPOINT: "x",
+      },
+      { org: "o", role: "r", agent: "a", root: "/r", sandbox: "/s" },
+    );
+    for (const k of ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_USE_BEDROCK"])
+      expect(e[k]).toBeDefined();
+    for (const k of [
+      "CLAUDE_CODE_MESSAGING_TOKEN",
+      "CLAUDE_CODE_MESSAGING_SOCKET",
+      "CLAUDE_CODE_SESSION_ID",
+      "CLAUDE_CODE_CHILD_SESSION",
+      "CLAUDE_PID",
+      "CLAUDECODE",
+      "CLAUDE_CODE_ENTRYPOINT",
+    ])
+      expect(e[k], k).toBeUndefined();
+  });
   it("hook settings run the guard before the recorder on PreToolUse", () => {
     mkOrg();
     const s = buildSettings(cli, loadOrg(root, "r")) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
