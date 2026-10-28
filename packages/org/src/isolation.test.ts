@@ -124,8 +124,6 @@ describe("isPrivateAddress", () => {
     "2001::1",
     "2001:db8::1",
     "100::1",
-    "198.18.0.1",
-    "198.19.255.255",
     "192.0.2.5",
     "198.51.100.7",
     "203.0.113.9",
@@ -138,6 +136,7 @@ describe("isPrivateAddress", () => {
     "93.184.216.34",
     "8.8.8.8",
     "198.20.0.1",
+    "198.18.0.1", // fake-IP / transparent-proxy DNS answers; blocking it would break the agent host
     "2606:4700:4700::1111",
     "2001:4860:4860::8888",
     "::ffff:8.8.8.8",

@@ -204,7 +204,8 @@ export function isPrivateAddress(ip: string): boolean {
       (p[0] === 192 && p[1] === 168) ||
       (p[0] === 192 && p[1] === 0 && (p[2] === 0 || p[2] === 2)) ||
       (p[0] === 192 && p[1] === 88 && p[2] === 99) ||
-      (p[0] === 198 && (p[1] === 18 || p[1] === 19)) ||
+      // 198.18.0.0/15 (benchmarking) is deliberately NOT listed: transparent-proxy and fake-IP DNS setups,
+      // including the box this runs on, resolve ordinary public names (api.anthropic.com) into it.
       (p[0] === 198 && p[1] === 51 && p[2] === 100) ||
       (p[0] === 203 && p[1] === 0 && p[2] === 113) ||
       p[0] >= 224
