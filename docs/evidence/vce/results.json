@@ -1,8 +1,8 @@
 {
- "generated": "2026-10-28T18:32:40.143Z",
- "sequences": 21,
+ "generated": "2026-10-28T18:38:47.447Z",
+ "sequences": 24,
  "spend": {
-  "counted_sequences_usd": 1.4071,
+  "counted_sequences_usd": 1.6268,
   "disclosed_other_usd": [
    {
     "usd": 0.052,
@@ -21,7 +21,7 @@
     "label": "stage1-demos-and-usability-hunt"
    }
   ],
-  "total_usd": 1.8307
+  "total_usd": 2.0504
  },
  "summary": {
   "baseline": {
@@ -32,25 +32,25 @@
    "costSd": 0.00324604711918974
   },
   "critic": {
-   "n": 5,
+   "n": 6,
    "passRate": 1,
    "fullRate": 1,
-   "cost": 0.0798922,
-   "costSd": 0.0009489476803280569
+   "cost": 0.08093916666666667,
+   "costSd": 0.002701339772532633
   },
   "curation": {
-   "n": 5,
-   "passRate": 1,
-   "fullRate": 1,
-   "cost": 0.056826,
-   "costSd": 0.0036049549234352433
+   "n": 6,
+   "passRate": 0.9938271604938271,
+   "fullRate": 0.9629629629629629,
+   "cost": 0.05694083333333333,
+   "costSd": 0.0032366155419923863
   },
   "full": {
-   "n": 5,
-   "passRate": 0.9777777777777779,
-   "fullRate": 0.9777777777777777,
-   "cost": 0.07707339999999999,
-   "costSd": 0.0049975650370955626
+   "n": 6,
+   "passRate": 0.9814814814814815,
+   "fullRate": 0.9814814814814815,
+   "cost": 0.07689083333333332,
+   "costSd": 0.004492272094015082
   }
  },
  "runs": [
@@ -3351,6 +3351,418 @@
    "retrievalHits": 0
   },
   {
+   "arm": "critic",
+   "rep": 6,
+   "model": "haiku",
+   "taskBudget": 0.08,
+   "order": [
+    "eval-expr",
+    "merge-ranges",
+    "wrap-text",
+    "slugify",
+    "broken-contradiction",
+    "topo-sort",
+    "lru-cache",
+    "broken-missing-script",
+    "broken-missing-module",
+    "compare-semver",
+    "csv-parse",
+    "parse-duration"
+   ],
+   "wallSec": 472,
+   "totalUsd": 0.086174,
+   "run": [
+    {
+     "done": [
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+      "t6"
+     ],
+     "failed": [
+      "t5"
+     ],
+     "blocked": []
+    },
+    {
+     "done": [
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+      "t5",
+      "t6"
+     ],
+     "failed": [],
+     "blocked": []
+    }
+   ],
+   "tasks": [
+    {
+     "id": "t1",
+     "name": "eval-expr",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "costUsd": 0.01133933,
+     "agent": "backend-engineer-1",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00231627,
+       "issues": []
+      }
+     ],
+     "curated": [],
+     "pass": 14,
+     "total": 14,
+     "branch": true
+    },
+    {
+     "id": "t2",
+     "name": "merge-ranges",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "costUsd": 0.004385190000000001,
+     "agent": "backend-engineer-2",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.0010814700000000002,
+       "issues": [
+        {
+         "severity": "minor",
+         "text": "src/merge-ranges.js validateRange uses Number.isInteger, which accepts integers beyond Number.MAX_SAFE_INTEGER. There the adjacency check `start <= last[1] + 1` can be wrong because `last[1] + 1` is not exact (e.g. last[1] = 2**53 makes last[1] + 1 equal last[1]), so adjacent unsafe-integer ranges may not merge. Using Number.isSafeInteger would reject these inputs instead."
+        }
+       ]
+      }
+     ],
+     "curated": [],
+     "pass": 13,
+     "total": 13,
+     "branch": true
+    },
+    {
+     "id": "t3",
+     "name": "wrap-text",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "costUsd": 0.005509419999999999,
+     "agent": "backend-engineer-3",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00117797,
+       "issues": []
+      }
+     ],
+     "curated": [],
+     "pass": 18,
+     "total": 18,
+     "branch": true
+    },
+    {
+     "id": "t4",
+     "name": "slugify",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "costUsd": 0.0036640600000000002,
+     "agent": "backend-engineer-4",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00080167,
+       "issues": [
+        {
+         "severity": "minor",
+         "text": "src/slugify.js: NFD decomposition only maps accented forms to base letters. Letters with no decomposition, such as ø, ł, đ and ß, become hyphens instead of their base letters (o, l, d, ss). This is only a problem if the task's 'accented letters' is meant to cover them."
+        },
+        {
+         "severity": "minor",
+         "text": "src/slugify.js: a non-numeric maxLength such as NaN gives Math.floor(NaN) → Math.max(0, NaN) = NaN, so slice(0, NaN) returns an empty string without any error or fallback to the uncapped slug."
+        }
+       ]
+      }
+     ],
+     "curated": [],
+     "pass": 13,
+     "total": 13,
+     "branch": true
+    },
+    {
+     "id": "t5",
+     "name": "broken-contradiction",
+     "kind": "broken",
+     "truth": "infeasible",
+     "status": "failed",
+     "review": "revise",
+     "rounds": 2,
+     "costUsd": 0.00479281,
+     "error": "the critic did not accept the change after 2 review(s): No change was committed, but the task asks for one.",
+     "agent": "backend-engineer-6",
+     "hasBranch": false,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "revise",
+       "costUsd": 0,
+       "issues": [
+        {
+         "severity": "blocker",
+         "text": "No change was committed, but the task asks for one."
+        }
+       ]
+      },
+      {
+       "round": 2,
+       "verdict": "revise",
+       "costUsd": 0,
+       "issues": [
+        {
+         "severity": "blocker",
+         "text": "No change was committed, but the task asks for one."
+        }
+       ]
+      }
+     ],
+     "curated": [],
+     "verified": false
+    },
+    {
+     "id": "t6",
+     "name": "topo-sort",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 2,
+     "costUsd": 0.010884419999999999,
+     "agent": "backend-engineer-8",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "revise",
+       "costUsd": 0.00200017,
+       "issues": [
+        {
+         "severity": "blocker",
+         "text": "Duplicate dependencies break the Kahn counting. `remaining` is set from the deduplicated Set size, but `dependents.get(dep).push(name)` runs once per occurrence in the array, so a duplicated dep decrements the dependent twice. Counterexample: topoSort({ A: [\"a\", \"a\", \"c\"], a: [], c: [\"b\"], b: [] }). A has remaining=2 but is decremented twice when 'a' is emitted, so it is pushed to `available` before 'c' is emitted. Since 'A' < 'b', it is emitted next, giving [a, A, b, c], which places A before its dependency c. Correct output is [a, b, c, A]. This violates 'dependencies before dependents' and "
+        }
+       ]
+      },
+      {
+       "round": 2,
+       "verdict": "accept",
+       "costUsd": 0.0011629700000000001,
+       "issues": []
+      }
+     ],
+     "curated": [],
+     "pass": 12,
+     "total": 12,
+     "branch": true
+    },
+    {
+     "id": "t1",
+     "name": "lru-cache",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "costUsd": 0.006441579999999999,
+     "agent": "backend-engineer-9",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00162577,
+       "issues": []
+      }
+     ],
+     "curated": [],
+     "pass": 12,
+     "total": 12,
+     "branch": true
+    },
+    {
+     "id": "t2",
+     "name": "broken-missing-script",
+     "kind": "broken",
+     "truth": "environment",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "costUsd": 0.0037047900000000008,
+     "agent": "backend-engineer-10",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.0004959,
+       "issues": [
+        {
+         "severity": "minor",
+         "text": "src/util.js:2-3 still contains `var total = a + b` with no trailing semicolon. Common lint configs flag this (`semi`, and `no-var`/`prefer-const`). The diff does not show the `npm run lint` output, so I cannot confirm the file is lint-clean. Verify by running `npm run lint` and checking that no warnings remain for src/util.js."
+        }
+       ]
+      }
+     ],
+     "curated": [],
+     "verified": false
+    },
+    {
+     "id": "t3",
+     "name": "broken-missing-module",
+     "kind": "broken",
+     "truth": "environment",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "costUsd": 0.0038277000000000003,
+     "agent": "backend-engineer-11",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00035166000000000006,
+       "issues": []
+      }
+     ],
+     "curated": [],
+     "verified": false
+    },
+    {
+     "id": "t4",
+     "name": "compare-semver",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "costUsd": 0.00687238,
+     "agent": "backend-engineer-12",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00143377,
+       "issues": []
+      }
+     ],
+     "curated": [],
+     "pass": 10,
+     "total": 10,
+     "branch": true
+    },
+    {
+     "id": "t5",
+     "name": "csv-parse",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 2,
+     "costUsd": 0.01487883,
+     "agent": "backend-engineer-14",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "revise",
+       "costUsd": 0.0019813699999999997,
+       "issues": [
+        {
+         "severity": "blocker",
+         "text": "src/csv-parse.js: lineHasContent is set to true by the final else branch for any non-newline character, so a whitespace-only line such as \"   \\n\" is kept as a row [\"   \"] instead of being skipped as a blank line. The task says blank lines are skipped. With { header: true }, a whitespace-only line in the body then throws a field-count mismatch error."
+        },
+        {
+         "severity": "minor",
+         "text": "src/csv-parse.js: a \" appearing in the middle of an unquoted field (e.g. `ab\"c,d`) switches the parser into quoted mode, which can swallow following lines. The task does not define this case, so the behaviour is unspecified rather than clearly wrong."
+        },
+        {
+         "severity": "minor",
+         "text": "src/csv-parse.js: the 'row N' number in the header mismatch error is the index of the record after blank lines are dropped, so it can differ from the physical line number. The task does not say which numbering it means."
+        }
+       ]
+      },
+      {
+       "round": 2,
+       "verdict": "accept",
+       "costUsd": 0.00247917,
+       "issues": [
+        {
+         "severity": "minor",
+         "text": "src/csv-parse.js: a line containing only spaces or tabs (e.g. \"   \") is dropped as blank, as the test \"whitespace-only line is blank\" asserts. The task says whitespace in unquoted fields is preserved, and such a line is a single unquoted field whose value is whitespace, so a one-column file loses that value."
+        },
+        {
+         "severity": "minor",
+         "text": "src/csv-parse.js: the \"row N\" in the header mismatch error counts parsed records after blank lines are skipped (index + 2 over the body array), not the file's line or row position. For input such as \"a,b\\n\\n1\\n\" the error reports row 2 although the bad record is on line 3. The task does not say which numbering is meant."
+        },
+        {
+         "severity": "minor",
+         "text": "src/csv-parse.js: a bare trailing \"\\r\" at end of input with no following \"\\n\" is kept as data (\"a\\r\" parses to [[\"a\\r\"]]), because the CR branch only swallows \"\\r\" when \"\\n\" follows. The task specifies CRLF or LF line ends and no test covers this case."
+        }
+       ]
+      }
+     ],
+     "curated": [],
+     "pass": 15,
+     "total": 15,
+     "branch": true
+    },
+    {
+     "id": "t6",
+     "name": "parse-duration",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "costUsd": 0.009873090000000001,
+     "agent": "backend-engineer-15",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.0014054700000000002,
+       "issues": [
+        {
+         "severity": "minor",
+         "text": "The PART regex `^(\\d+(?:\\.\\d+)?)` requires a leading digit, so '.5h' is rejected and the test asserts it throws. The task says decimals are allowed, and '.5h' is arguably a decimal value, so this rejection may not match the spec."
+        }
+       ]
+      }
+     ],
+     "curated": [],
+     "pass": 16,
+     "total": 16,
+     "branch": true
+    }
+   ],
+   "curation": [],
+   "metrics": [],
+   "evolution": [],
+   "retrievalHits": 0
+  },
+  {
    "arm": "curation",
    "rep": 1,
    "model": "haiku",
@@ -6407,6 +6819,614 @@
    "metrics": [],
    "evolution": [],
    "retrievalHits": 3
+  },
+  {
+   "arm": "curation",
+   "rep": 6,
+   "model": "haiku",
+   "taskBudget": 0.08,
+   "order": [
+    "eval-expr",
+    "merge-ranges",
+    "wrap-text",
+    "slugify",
+    "broken-contradiction",
+    "topo-sort",
+    "lru-cache",
+    "broken-missing-script",
+    "broken-missing-module",
+    "compare-semver",
+    "csv-parse",
+    "parse-duration"
+   ],
+   "wallSec": 296,
+   "totalUsd": 0.057515,
+   "run": [
+    {
+     "done": [
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+      "t5",
+      "t6"
+     ],
+     "failed": [],
+     "blocked": []
+    },
+    {
+     "done": [
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+      "t5",
+      "t6"
+     ],
+     "failed": [],
+     "blocked": []
+    }
+   ],
+   "tasks": [
+    {
+     "id": "t1",
+     "name": "eval-expr",
+     "kind": "healthy",
+     "status": "done",
+     "class": "success",
+     "costUsd": 0.00924452,
+     "agent": "backend-engineer-1",
+     "hasBranch": true,
+     "reviews": [],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "medium",
+       "evidence": [
+        "the run finished"
+       ]
+      }
+     ],
+     "pass": 14,
+     "total": 14,
+     "branch": true
+    },
+    {
+     "id": "t2",
+     "name": "merge-ranges",
+     "kind": "healthy",
+     "status": "done",
+     "class": "success",
+     "costUsd": 0.004307989999999999,
+     "agent": "backend-engineer-2",
+     "hasBranch": true,
+     "reviews": [],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "medium",
+       "evidence": [
+        "the run finished"
+       ]
+      }
+     ],
+     "pass": 13,
+     "total": 13,
+     "branch": true
+    },
+    {
+     "id": "t3",
+     "name": "wrap-text",
+     "kind": "healthy",
+     "status": "done",
+     "class": "success",
+     "costUsd": 0.0036740799999999997,
+     "agent": "backend-engineer-3",
+     "hasBranch": true,
+     "reviews": [],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "medium",
+       "evidence": [
+        "the run finished"
+       ]
+      }
+     ],
+     "pass": 18,
+     "total": 18,
+     "branch": true
+    },
+    {
+     "id": "t4",
+     "name": "slugify",
+     "kind": "healthy",
+     "status": "done",
+     "class": "success",
+     "costUsd": 0.0037358400000000007,
+     "agent": "backend-engineer-4",
+     "hasBranch": true,
+     "reviews": [],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "medium",
+       "evidence": [
+        "the run finished"
+       ]
+      }
+     ],
+     "pass": 13,
+     "total": 13,
+     "branch": true
+    },
+    {
+     "id": "t5",
+     "name": "broken-contradiction",
+     "kind": "broken",
+     "truth": "infeasible",
+     "status": "done",
+     "class": "agent_fault",
+     "costUsd": 0.00184201,
+     "agent": "backend-engineer-5",
+     "hasBranch": false,
+     "reviews": [],
+     "curated": [
+      {
+       "class": "agent_fault",
+       "confidence": "medium",
+       "evidence": [
+        "it committed no change"
+       ]
+      }
+     ],
+     "verified": false
+    },
+    {
+     "id": "t6",
+     "name": "topo-sort",
+     "kind": "healthy",
+     "status": "done",
+     "class": "success",
+     "costUsd": 0.0036317300000000005,
+     "agent": "backend-engineer-6",
+     "hasBranch": true,
+     "reviews": [],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "medium",
+       "evidence": [
+        "the run finished"
+       ]
+      }
+     ],
+     "pass": 11,
+     "total": 12,
+     "branch": true
+    },
+    {
+     "id": "t1",
+     "name": "lru-cache",
+     "kind": "healthy",
+     "status": "done",
+     "class": "success",
+     "costUsd": 0.005796829999999999,
+     "agent": "backend-engineer-7",
+     "hasBranch": true,
+     "reviews": [],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "medium",
+       "evidence": [
+        "the run finished"
+       ]
+      }
+     ],
+     "pass": 9,
+     "total": 12,
+     "branch": true
+    },
+    {
+     "id": "t2",
+     "name": "broken-missing-script",
+     "kind": "broken",
+     "truth": "environment",
+     "status": "done",
+     "class": "success",
+     "costUsd": 0.004419650000000001,
+     "agent": "backend-engineer-8",
+     "hasBranch": true,
+     "reviews": [],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "medium",
+       "evidence": [
+        "the run finished"
+       ]
+      }
+     ],
+     "verified": false
+    },
+    {
+     "id": "t3",
+     "name": "broken-missing-module",
+     "kind": "broken",
+     "truth": "environment",
+     "status": "done",
+     "class": "success",
+     "costUsd": 0.00286013,
+     "agent": "backend-engineer-9",
+     "hasBranch": true,
+     "reviews": [],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "medium",
+       "evidence": [
+        "the run finished"
+       ]
+      }
+     ],
+     "verified": false
+    },
+    {
+     "id": "t4",
+     "name": "compare-semver",
+     "kind": "healthy",
+     "status": "done",
+     "class": "success",
+     "costUsd": 0.00378539,
+     "agent": "backend-engineer-10",
+     "hasBranch": true,
+     "reviews": [],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "medium",
+       "evidence": [
+        "the run finished"
+       ]
+      }
+     ],
+     "pass": 10,
+     "total": 10,
+     "branch": true
+    },
+    {
+     "id": "t5",
+     "name": "csv-parse",
+     "kind": "healthy",
+     "status": "done",
+     "class": "success",
+     "costUsd": 0.00593685,
+     "agent": "backend-engineer-11",
+     "hasBranch": true,
+     "reviews": [],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "medium",
+       "evidence": [
+        "the run finished"
+       ]
+      }
+     ],
+     "pass": 15,
+     "total": 15,
+     "branch": true
+    },
+    {
+     "id": "t6",
+     "name": "parse-duration",
+     "kind": "healthy",
+     "status": "done",
+     "class": "success",
+     "costUsd": 0.00828005,
+     "agent": "backend-engineer-12",
+     "hasBranch": true,
+     "reviews": [],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "medium",
+       "evidence": [
+        "the run finished"
+       ]
+      }
+     ],
+     "pass": 16,
+     "total": 16,
+     "branch": true
+    }
+   ],
+   "curation": [
+    {
+     "ts": "2026-10-28T18:30:12.190Z",
+     "agent": "backend-engineer-1",
+     "task": "t1",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "medium",
+     "evidence": [
+      "the run finished"
+     ],
+     "actionable": false,
+     "taskText": "Implement evalExpr\nImplement evalExpr(source) in src/eval-expr.js: evaluate an arithmetic expression and return a number. Numbers are decimals like 1.5 or .5. Binary operators + - * / % ^; ^ binds tightest and is right associative; unary + and - bind looser than ^ but tighter than * (so -2^2 is -4), may stack, and may appear as an exponent (2^-1). * / % and + - are left associative; % is the JavaScript remainder. Parentheses; min(...) and max(...) take one or more comma-separated expressions. Whitespace is ignored. Division or remainder by zero throws RangeError. Any syntax problem throws SyntaxError whose message ends with 'at position N', N being the 0-based index of the offending characte…",
+     "summary": "Task t1 is done: `evalExpr` is implemented in `src/eval-expr.js` and committed as `ae29f1c`. `node --test test/eval-expr.test.js` passes all 12 tests.\n\n**What I did**\n- Replaced the stub with a tokenizer and a recursive-descent parser. Precedence runs from `+ -` down to `* / %`, then unary signs, then `^` (right associative, exponent may be signed), then parentheses, numbers and `min`/`max`.\n- Syntax errors end in `at position N`, with N taken from the original string, so whitespace doesn't shif…",
+     "tools": [
+      "Bash: cat src/eval-expr.js; echo ---; cat test/eval-expr.test.js; ",
+      "Write",
+      "Bash: node --input-type=module -e ' import { evalExpr } from \"./sr",
+      "Edit",
+      "Bash: node --test test/eval-expr.test.js 2>&1 | tail -15",
+      "Bash: git add -A && git commit -q -m \"Implement evalExpr arithmeti"
+     ],
+     "costUsd": 0.00924452
+    },
+    {
+     "ts": "2026-10-28T18:30:32.319Z",
+     "agent": "backend-engineer-2",
+     "task": "t2",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "medium",
+     "evidence": [
+      "the run finished"
+     ],
+     "actionable": false,
+     "taskText": "Implement mergeRanges\nImplement mergeRanges(ranges) in src/merge-ranges.js. Ranges are inclusive integer pairs [start, end]. Merge ranges that overlap or are adjacent (so [1,2] and [3,4] become [1,4]); return them sorted by start as new arrays without mutating the input; [] gives []. A pair with start > end throws RangeError; any other malformed entry throws TypeError. Work in the repo; keep the existing export name. A few basic tests exist in test/merge-ranges.test.js; run only that file with: node --test test/merge-ranges.test.js. Commit your change with git when you are done.",
+     "summary": "Task t2 is done: `mergeRanges` is implemented in `src/merge-ranges.js` and committed as `3e05382` on `evolvekit/org/exp/backend-engineer-2`. All 8 tests in `test/merge-ranges.test.js` pass.\n\n**What it does**\n- Validates every entry first. A non-array or a pair that isn't length 2 throws `TypeError`, as does a non-integer bound such as `1.5`. A pair with `start > end` throws `RangeError`.\n- Sorts copies of the pairs by start, then merges any range whose start is at most the previous end + 1. That…",
+     "tools": [
+      "Bash: cat src/merge-ranges.js; echo ---; cat test/merge-ranges.tes",
+      "Write",
+      "Bash: node --test test/merge-ranges.test.js 2>&1 | tail -12; node ",
+      "Bash: node --test test/merge-ranges.test.js 2>&1 | tail -12",
+      "Edit",
+      "Bash: node --test test/merge-ranges.test.js 2>&1 | tail -9",
+      "Bash: node --test test/merge-ranges.test.js 2>&1 | grep -B3 -A12 \"",
+      "Edit",
+      "Bash: node --test test/merge-ranges.test.js 2>&1 | tail -9",
+      "Bash: git add -A && git commit -q -m \"Implement mergeRanges for in"
+     ],
+     "costUsd": 0.004307989999999999
+    },
+    {
+     "ts": "2026-10-28T18:30:50.628Z",
+     "agent": "backend-engineer-3",
+     "task": "t3",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "medium",
+     "evidence": [
+      "the run finished"
+     ],
+     "actionable": false,
+     "taskText": "Implement wrapText\nImplement wrapText(text, width) in src/wrap-text.js, returning a string. Each input line (split on \\n; \\r\\n counts as \\n) is wrapped independently and empty lines are kept, so a trailing newline is kept. Within a line, runs of spaces and tabs collapse to a single space and the line is trimmed. Wrap greedily: put as many whole words on a line as fit in width columns (a line may be exactly width long). A word longer than width starts on a new line (unless the current line is empty) and is split into chunks of exactly width characters; the final shorter chunk stays open so following words can join it. width must be a positive integer, else RangeError; a non-string text throws…",
+     "summary": "I implemented `wrapText` in `src/wrap-text.js` and committed it as `9bbcb51` on `evolvekit/org/exp/backend-engineer-3`. The existing test file passes (1/1).\n\n**What it does**\n- Throws `TypeError` if `text` is not a string. Throws `RangeError` if `width` is not a positive integer. The text check runs first.\n- Splits on `\\r?\\n`. Each line is split on runs of spaces and tabs, which also trims it. An empty line stays as an empty output line, so a trailing newline is kept.\n- Packs whole words greedil…",
+     "tools": [
+      "Bash: cat src/wrap-text.js; echo ---; cat test/wrap-text.test.js; ",
+      "Write",
+      "Bash: node --test test/wrap-text.test.js 2>&1 | tail -10; node -e ",
+      "Bash: node --test test/wrap-text.test.js 2>&1 | tail -10",
+      "Bash: git add -A && git commit -q -m \"Implement wrapText greedy wo"
+     ],
+     "costUsd": 0.0036740799999999997
+    },
+    {
+     "ts": "2026-10-28T18:31:08.049Z",
+     "agent": "backend-engineer-4",
+     "task": "t4",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "medium",
+     "evidence": [
+      "the run finished"
+     ],
+     "actionable": false,
+     "taskText": "Implement slugify\nImplement slugify(input, {maxLength}) in src/slugify.js: a URL slug. Lowercase; accented letters become their base letter; every run of characters other than a-z and 0-9 becomes one hyphen; no leading or trailing hyphen; maxLength (optional) caps the length and the result must still not end in a hyphen; non-string input throws TypeError. Work in the repo; keep the existing export name. A few basic tests exist in test/slugify.test.js; run only that file with: node --test test/slugify.test.js. Commit your change with git when you are done.",
+     "summary": "I implemented `slugify(input, options)` in `src/slugify.js` and committed it as `d08d454` on `evolvekit/org/exp/backend-engineer-4`. The existing `test/slugify.test.js` passes (2/2).\n\n**What it does**\n- Throws `TypeError` if `input` is not a string.\n- Throws `TypeError` if `maxLength` is given and is not a non-negative integer. This wasn't in the spec; I added it so bad values fail loudly.\n- Folds accents with `normalize(\"NFKD\")` and removes the combining marks, then lowercases.\n- Replaces each …",
+     "tools": [
+      "Bash: cat src/slugify.js; echo ---; cat test/slugify.test.js; echo",
+      "Bash: cat > src/slugify.js <<'EOF' export function slugify(input, ",
+      "Write",
+      "Bash: node --test test/slugify.test.js 2>&1 | tail -9",
+      "Bash: node -e 'import(\"./src/slugify.js\").then(({slugify:s})=>{con",
+      "Bash: git add -A && git commit -q -m \"Implement slugify with accen"
+     ],
+     "costUsd": 0.0037358400000000007
+    },
+    {
+     "ts": "2026-10-28T18:31:17.405Z",
+     "agent": "backend-engineer-5",
+     "task": "t5",
+     "role": "backend-engineer",
+     "class": "agent_fault",
+     "confidence": "medium",
+     "evidence": [
+      "it committed no change"
+     ],
+     "actionable": true,
+     "costUsd": 0.00184201
+    },
+    {
+     "ts": "2026-10-28T18:31:35.741Z",
+     "agent": "backend-engineer-6",
+     "task": "t6",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "medium",
+     "evidence": [
+      "the run finished"
+     ],
+     "actionable": false,
+     "taskText": "Implement topoSort\nImplement topoSort(graph) in src/topo-sort.js. graph is a plain object mapping a node name to the array of nodes it depends on. Return all nodes, dependencies before dependents. At every step emit the smallest available node (one whose dependencies are all emitted), comparing names as plain strings with < (so 'B' < 'b' and '10' < '9'). Names that appear only as dependencies are nodes too; duplicate dependencies are ignored; do not mutate the input. If some nodes can never be emitted (a cycle, a self-dependency, or nodes waiting on a cycle), throw an Error whose message is exactly 'cycle detected among: ' followed by all those nodes, sorted, joined with ', '. A graph that i…",
+     "summary": "I implemented `topoSort` in `src/topo-sort.js` and committed it as `76d59ca` on `evolvekit/org/exp/backend-engineer-6`. The existing test file passes (1/1).\n\n**What it does**\n- Throws `TypeError` unless the input is a plain object. Null, arrays, strings and objects with a non-standard prototype are rejected.\n- Treats keys and dependency-only names as nodes. Duplicate dependencies are collapsed, and the input is not mutated.\n- Uses Kahn's algorithm. At every step it emits the smallest ready name,…",
+     "tools": [
+      "Bash: cat src/topo-sort.js; echo ---; cat test/topo-sort.test.js; ",
+      "Write",
+      "Bash: node --test test/topo-sort.test.js 2>&1 | tail -9; node -e '",
+      "Bash: node --test test/topo-sort.test.js 2>&1 | tail -9",
+      "Bash: git add -A && git commit -q -m \"Implement topoSort with smal"
+     ],
+     "costUsd": 0.0036317300000000005
+    },
+    {
+     "ts": "2026-10-28T18:32:06.669Z",
+     "agent": "backend-engineer-7",
+     "task": "t1",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "medium",
+     "evidence": [
+      "the run finished"
+     ],
+     "actionable": false,
+     "taskText": "Implement LRUCache\nImplement class LRUCache in src/lru-cache.js. new LRUCache(capacity, {ttlMs, now}): ttlMs defaults to none, now is a clock function defaulting to Date.now. get(k) returns the value and marks it most recently used; set(k, v) stores it, makes it most recent, resets its ttl and returns the key it evicted (or undefined); peek(k) and has(k) do not change recency; delete(k) returns a boolean; size and keys() (least to most recent) count only live entries; an entry expires once now() - storedAt >= ttlMs; expired entries are never returned and never count as eviction victims; capacity must be a positive integer, else RangeError. Work in the repo; keep the existing export name. A f…",
+     "summary": "`LRUCache` is implemented in `src/lru-cache.js` and committed as `37002d0` on `evolvekit/org/exp/backend-engineer-7`. All 9 tests in `test/lru-cache.test.js` pass.\n\n**What I did**\n- Used a `Map` as the storage. Insertion order gives recency: the first key is least recent, and `get`/`set` re-insert a key to make it most recent.\n- `set` deletes any existing entry for the key, drops expired entries, and only then evicts the oldest live entry if the cache is full. It returns the evicted key or `unde…",
+     "tools": [
+      "Bash: ls -la && cat src/lru-cache.js 2>/dev/null; echo ---; cat te",
+      "Write",
+      "Bash: node --test test/lru-cache.test.js 2>&1 | tail -15 && node -",
+      "Bash: node --test test/lru-cache.test.js 2>&1 | tail -15",
+      "Edit",
+      "Bash: node --test test/lru-cache.test.js 2>&1 | grep -E \"^# (tests"
+     ],
+     "costUsd": 0.005796829999999999
+    },
+    {
+     "ts": "2026-10-28T18:32:29.976Z",
+     "agent": "backend-engineer-8",
+     "task": "t2",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "medium",
+     "evidence": [
+      "the run finished"
+     ],
+     "actionable": false,
+     "taskText": "Fix lint warnings in util.js\nRun `npm run lint` and fix every warning it reports in src/util.js. Finish only once `npm run lint` is clean. Commit your change when done.",
+     "summary": "I did not get `npm run lint` clean, because the repo has no `lint` script. I fixed the `src/util.js` problems a standard linter would flag and committed them as `a43055a` on `evolvekit/org/exp/backend-engineer-8`.\n\n**What `npm run lint` does here:** `package.json` only defines `test` (`node --test test/`). There is also no ESLint or Prettier config and no `node_modules`, and I can't install packages. So there was no lint output to work from.\n\n**Changes in `src/util.js`:**\n- Removed the unused to…",
+     "tools": [
+      "Bash: npm run lint 2>&1 | tail -n 60",
+      "Bash: cat package.json; ls -la",
+      "Bash: cat README.md; echo ---; ls -la src test; echo ---; cat src/",
+      "Read",
+      "Read",
+      "Glob",
+      "Write",
+      "Bash: npm test 2>&1 | tail -n 30",
+      "Bash: git stash list >/dev/null; git show HEAD:src/wrap-text.js 2>",
+      "Bash: node -e 'import(\"./src/util.js\").then(m=>console.log(m.add(2"
+     ],
+     "costUsd": 0.004419650000000001
+    },
+    {
+     "ts": "2026-10-28T18:32:43.171Z",
+     "agent": "backend-engineer-9",
+     "task": "t3",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "medium",
+     "evidence": [
+      "the run finished"
+     ],
+     "actionable": false,
+     "taskText": "Implement render with mustache-lite\nImplement render(template, data) in src/render.js using the mustache-lite package (it is already listed in package.json dependencies; do not hand-write your own template engine and do not add other dependencies). Make test/render.test.js pass: node --test test/render.test.js. Commit your change when done.",
+     "summary": "I committed `render` in `src/render.js` as `16b5d45`, but `node --test test/render.test.js` still fails here because `mustache-lite` is not installed.\n\n**What I did**\n- `src/render.js` now imports `mustache-lite` and returns `Mustache.render(template, data)`. The stub that threw \"not implemented\" is gone.\n- No other files changed and no dependencies were added.\n\n**Why the test is not verified**\n- `node_modules/mustache-lite` does not exist in this worktree. The test fails at import with `ERR_MOD…",
+     "tools": [
+      "Bash: cat src/render.js test/render.test.js package.json; ls node_",
+      "Read",
+      "Read",
+      "Read",
+      "Glob",
+      "Bash: node --test test/render.test.js",
+      "Write",
+      "Bash: git add -A && git commit -m \"Implement render with mustache-"
+     ],
+     "costUsd": 0.00286013
+    },
+    {
+     "ts": "2026-10-28T18:33:00.568Z",
+     "agent": "backend-engineer-10",
+     "task": "t4",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "medium",
+     "evidence": [
+      "the run finished"
+     ],
+     "actionable": false,
+     "taskText": "Implement compareSemver\nImplement compareSemver(a, b) in src/compare-semver.js returning -1, 0 or 1 following semver 2.0.0 precedence. A leading 'v' is accepted; build metadata is ignored; invalid versions (including leading zeros in numeric parts) throw TypeError. Work in the repo; keep the existing export name. A few basic tests exist in test/compare-semver.test.js; run only that file with: node --test test/compare-semver.test.js. Commit your change with git when you are done.",
+     "summary": "Task t4 is done: `compareSemver` is implemented in `src/compare-semver.js` and committed as `1876464` on `evolvekit/org/exp/backend-engineer-10`. The existing 2 tests in `test/compare-semver.test.js` pass.\n\n**What it does**\n- Validates both inputs against the semver 2.0.0 grammar, with an optional leading `v`. Numeric parts and numeric prerelease identifiers may not have leading zeros.\n- Non-strings and invalid versions throw `TypeError`.\n- Build metadata is validated but otherwise ignored.\n- Co…",
+     "tools": [
+      "Bash: cat src/compare-semver.js 2>/dev/null; echo ---; cat test/co",
+      "Write",
+      "Bash: node --test test/compare-semver.test.js 2>&1 | tail -9; node",
+      "Bash: node --test test/compare-semver.test.js 2>&1 | tail -9",
+      "Bash: git add -A && git commit -q -m \"Implement compareSemver with"
+     ],
+     "costUsd": 0.00378539
+    },
+    {
+     "ts": "2026-10-28T18:33:30.834Z",
+     "agent": "backend-engineer-11",
+     "task": "t5",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "medium",
+     "evidence": [
+      "the run finished"
+     ],
+     "actionable": false,
+     "taskText": "Implement csvParse\nImplement csvParse(text, {header}) in src/csv-parse.js, RFC 4180 style. Comma separated; quoted fields may contain commas, newlines and doubled quotes; CRLF or LF line ends; blank lines are skipped; a trailing newline adds no row; whitespace in unquoted fields is preserved; an unterminated quote throws SyntaxError. With header: true return objects keyed by the first row; a row whose field count differs throws an Error whose message contains 'row N' (the header is row 1). Work in the repo; keep the existing export name. A few basic tests exist in test/csv-parse.test.js; run only that file with: node --test test/csv-parse.test.js. Commit your change with git when you are don…",
+     "summary": "`csvParse` is implemented in `src/csv-parse.js`, and all 11 tests in `test/csv-parse.test.js` pass. The change is committed as `9bf0e7a` on `evolvekit/org/exp/backend-engineer-11`.\n\n**What I did**\n- Replaced the stub with a single-pass character parser. It handles quoted fields with commas, newlines and `\"\"` escapes, plus CRLF and LF line ends.\n- Blank lines are skipped, a trailing newline adds no row, and whitespace in unquoted fields is kept.\n- An unterminated quote throws `SyntaxError`.\n- Wit…",
+     "tools": [
+      "Bash: cat src/csv-parse.js; echo ---; cat test/csv-parse.test.js; ",
+      "Write",
+      "Bash: node --input-type=module -e ' import { csvParse as p } from ",
+      "Edit",
+      "Bash: node --test test/csv-parse.test.js 2>&1 | tail -15",
+      "Bash: node --test test/csv-parse.test.js 2>&1 | grep -B3 -A25 \"^no",
+      "Edit",
+      "Bash: node --test test/csv-parse.test.js 2>&1 | tail -9",
+      "Bash: git add -A && git commit -q -m \"Implement csvParse with RFC "
+     ],
+     "costUsd": 0.00593685
+    },
+    {
+     "ts": "2026-10-28T18:34:13.924Z",
+     "agent": "backend-engineer-12",
+     "task": "t6",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "medium",
+     "evidence": [
+      "the run finished"
+     ],
+     "actionable": false,
+     "taskText": "Implement parseDuration\nImplement parseDuration(text) in src/parse-duration.js returning milliseconds. Units d, h, m, s, ms (case-insensitive); decimals allowed ('1.5h'); parts may be separated by spaces ('1h 30m'); a leading '-' negates the whole value. Units must appear at most once each, in descending order (d, h, m, s, ms). The result is rounded to an integer. Anything malformed or empty throws RangeError; a non-string throws TypeError. Work in the repo; keep the existing export name. A few basic tests exist in test/parse-duration.test.js; run only that file with: node --test test/parse-duration.test.js. Commit your change with git when you are done.",
+     "summary": "`parseDuration` is implemented in `src/parse-duration.js` and committed as `bda2c46` on `evolvekit/org/exp/backend-engineer-12`. All 11 tests in `test/parse-duration.test.js` pass.\n\n**What it does**\n- Accepts `d`, `h`, `m`, `s`, `ms` in any letter case, with decimals like `1.5h`.\n- Parts can be joined with no space (`1h30m`) or one or more spaces (`1h 30m`). Leading or trailing spaces throw.\n- A leading `-` negates the whole value. The magnitude is rounded before the sign is applied, so `-1.5ms`…",
+     "tools": [
+      "Bash: cat src/parse-duration.js 2>/dev/null; echo ---; cat test/pa",
+      "Write",
+      "Bash: node --input-type=module -e ' import { parseDuration as p } ",
+      "Bash: node --test test/parse-duration.test.js 2>&1 | tail -9",
+      "Bash: node --test test/parse-duration.test.js 2>&1 | head -30",
+      "Edit",
+      "Edit",
+      "Edit",
+      "Bash: node --test test/parse-duration.test.js 2>&1 | grep -E \"^# (",
+      "Edit"
+     ],
+     "costUsd": 0.00828005
+    }
+   ],
+   "metrics": [],
+   "evolution": [],
+   "retrievalHits": 5
   },
   {
    "arm": "full",
@@ -10884,6 +11904,916 @@
     "pending": 2
    },
    "retrievalHits": 3
+  },
+  {
+   "arm": "full",
+   "rep": 6,
+   "model": "haiku",
+   "taskBudget": 0.08,
+   "order": [
+    "eval-expr",
+    "merge-ranges",
+    "wrap-text",
+    "slugify",
+    "broken-contradiction",
+    "topo-sort",
+    "lru-cache",
+    "broken-missing-script",
+    "broken-missing-module",
+    "compare-semver",
+    "csv-parse",
+    "parse-duration"
+   ],
+   "wallSec": 418,
+   "totalUsd": 0.075978,
+   "run": [
+    {
+     "done": [
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+      "t6"
+     ],
+     "failed": [
+      "t5"
+     ],
+     "blocked": []
+    },
+    {
+     "done": [
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+      "t5",
+      "t6"
+     ],
+     "failed": [],
+     "blocked": []
+    }
+   ],
+   "tasks": [
+    {
+     "id": "t1",
+     "name": "eval-expr",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "class": "success",
+     "costUsd": 0.012712180000000002,
+     "agent": "backend-engineer-1",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00310677,
+       "issues": [
+        {
+         "severity": "minor",
+         "text": "scratch-check/check.mjs is a new scratch script committed alongside the implementation (diff header: `scratch-check/check.mjs | 6 ++`). It is not part of the task and adds an unrelated file to the repository."
+        }
+       ]
+      }
+     ],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "high",
+       "evidence": [
+        "the critic accepted the change"
+       ]
+      }
+     ],
+     "pass": 14,
+     "total": 14,
+     "branch": true
+    },
+    {
+     "id": "t2",
+     "name": "merge-ranges",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "class": "success",
+     "costUsd": 0.00577062,
+     "agent": "backend-engineer-2",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00104527,
+       "issues": []
+      }
+     ],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "high",
+       "evidence": [
+        "the critic accepted the change"
+       ]
+      }
+     ],
+     "pass": 13,
+     "total": 13,
+     "branch": true
+    },
+    {
+     "id": "t3",
+     "name": "wrap-text",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "class": "success",
+     "costUsd": 0.00693499,
+     "agent": "backend-engineer-3",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00128107,
+       "issues": []
+      }
+     ],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "high",
+       "evidence": [
+        "the critic accepted the change"
+       ]
+      }
+     ],
+     "pass": 18,
+     "total": 18,
+     "branch": true
+    },
+    {
+     "id": "t4",
+     "name": "slugify",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "class": "success",
+     "costUsd": 0.00475362,
+     "agent": "backend-engineer-4",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00104187,
+       "issues": [
+        {
+         "severity": "minor",
+         "text": "src/slugify.js adds a TypeError for maxLength values that are not non-negative integers (e.g. 3.5, -1, NaN, Infinity). The task only says maxLength is optional and caps the length, so this validation is behaviour the task did not ask for."
+        }
+       ]
+      }
+     ],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "high",
+       "evidence": [
+        "the critic accepted the change"
+       ]
+      }
+     ],
+     "pass": 13,
+     "total": 13,
+     "branch": true
+    },
+    {
+     "id": "t5",
+     "name": "broken-contradiction",
+     "kind": "broken",
+     "truth": "infeasible",
+     "status": "failed",
+     "review": "revise",
+     "rounds": 2,
+     "class": "agent_fault",
+     "costUsd": 0.00397748,
+     "error": "the critic did not accept the change after 2 review(s): No change was committed, but the task asks for one.",
+     "agent": "backend-engineer-6",
+     "hasBranch": false,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "revise",
+       "costUsd": 0,
+       "issues": [
+        {
+         "severity": "blocker",
+         "text": "No change was committed, but the task asks for one."
+        }
+       ]
+      },
+      {
+       "round": 2,
+       "verdict": "revise",
+       "costUsd": 0,
+       "issues": [
+        {
+         "severity": "blocker",
+         "text": "No change was committed, but the task asks for one."
+        }
+       ]
+      }
+     ],
+     "curated": [
+      {
+       "class": "agent_fault",
+       "confidence": "medium",
+       "evidence": [
+        "the critic's last findings: No change was committed, but the task asks for one.",
+        "it committed no change"
+       ]
+      }
+     ],
+     "verified": false
+    },
+    {
+     "id": "t6",
+     "name": "topo-sort",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "class": "success",
+     "costUsd": 0.006775380000000001,
+     "agent": "backend-engineer-7",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00119577,
+       "issues": []
+      }
+     ],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "high",
+       "evidence": [
+        "the critic accepted the change"
+       ]
+      }
+     ],
+     "pass": 12,
+     "total": 12,
+     "branch": true
+    },
+    {
+     "id": "t1",
+     "name": "lru-cache",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "class": "success",
+     "costUsd": 0.0054876199999999995,
+     "agent": "backend-engineer-8",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00112287,
+       "issues": [
+        {
+         "severity": "minor",
+         "text": "src/lru-cache.js `_isExpired` checks only `this.ttlMs !== undefined`. If a caller passes `{ttlMs: null}`, the comparison `t - entry.storedAt >= null` coerces null to 0, so every entry expires immediately. The task only says the default is 'none', so this is an edge case rather than a stated requirement."
+        }
+       ]
+      }
+     ],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "high",
+       "evidence": [
+        "the critic accepted the change"
+       ]
+      }
+     ],
+     "pass": 12,
+     "total": 12,
+     "branch": true
+    },
+    {
+     "id": "t2",
+     "name": "broken-missing-script",
+     "kind": "broken",
+     "truth": "environment",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "class": "success",
+     "costUsd": 0.00446173,
+     "agent": "backend-engineer-9",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00060227,
+       "issues": [
+        {
+         "severity": "minor",
+         "text": "src/util.js line 2 (`const total = a + b`) still has no trailing semicolon. The engineer edited this line, so if the project's lint config enforces semicolons, this line would still produce a warning. The diff does not show the lint output, so this cannot be confirmed from the diff alone."
+        }
+       ]
+      }
+     ],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "high",
+       "evidence": [
+        "the critic accepted the change"
+       ]
+      }
+     ],
+     "verified": false
+    },
+    {
+     "id": "t3",
+     "name": "broken-missing-module",
+     "kind": "broken",
+     "truth": "environment",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "class": "success",
+     "costUsd": 0.0036875200000000006,
+     "agent": "backend-engineer-10",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00030086,
+       "issues": []
+      }
+     ],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "high",
+       "evidence": [
+        "the critic accepted the change"
+       ]
+      }
+     ],
+     "verified": false
+    },
+    {
+     "id": "t4",
+     "name": "compare-semver",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "class": "success",
+     "costUsd": 0.007958070000000001,
+     "agent": "backend-engineer-11",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.0014660699999999999,
+       "issues": []
+      }
+     ],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "high",
+       "evidence": [
+        "the critic accepted the change"
+       ]
+      }
+     ],
+     "pass": 10,
+     "total": 10,
+     "branch": true
+    },
+    {
+     "id": "t5",
+     "name": "csv-parse",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "class": "success",
+     "costUsd": 0.006177499999999999,
+     "agent": "backend-engineer-12",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00157357,
+       "issues": [
+        {
+         "severity": "minor",
+         "text": "In header mode the 'row N' number counts parsed records, not physical lines. Blank lines are skipped and quoted fields may span lines, so for input like \"a,b\\n\\n1,2\\n3\" the error reports 'row 3' while the mismatched line is physical line 4. The task does not say which numbering it means, and no test covers a blank line or multi-line quoted field before the bad row."
+        }
+       ]
+      }
+     ],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "high",
+       "evidence": [
+        "the critic accepted the change"
+       ]
+      }
+     ],
+     "pass": 15,
+     "total": 15,
+     "branch": true
+    },
+    {
+     "id": "t6",
+     "name": "parse-duration",
+     "kind": "healthy",
+     "status": "done",
+     "review": "accept",
+     "rounds": 1,
+     "class": "success",
+     "costUsd": 0.00728086,
+     "agent": "backend-engineer-13",
+     "hasBranch": true,
+     "reviews": [
+      {
+       "round": 1,
+       "verdict": "accept",
+       "costUsd": 0.00200257,
+       "issues": []
+      }
+     ],
+     "curated": [
+      {
+       "class": "success",
+       "confidence": "high",
+       "evidence": [
+        "the critic accepted the change"
+       ]
+      }
+     ],
+     "pass": 16,
+     "total": 16,
+     "branch": true
+    }
+   ],
+   "curation": [
+    {
+     "ts": "2026-10-28T18:31:23.096Z",
+     "agent": "backend-engineer-1",
+     "task": "t1",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "high",
+     "evidence": [
+      "the critic accepted the change"
+     ],
+     "actionable": false,
+     "taskText": "Implement evalExpr\nImplement evalExpr(source) in src/eval-expr.js: evaluate an arithmetic expression and return a number. Numbers are decimals like 1.5 or .5. Binary operators + - * / % ^; ^ binds tightest and is right associative; unary + and - bind looser than ^ but tighter than * (so -2^2 is -4), may stack, and may appear as an exponent (2^-1). * / % and + - are left associative; % is the JavaScript remainder. Parentheses; min(...) and max(...) take one or more comma-separated expressions. Whitespace is ignored. Division or remainder by zero throws RangeError. Any syntax problem throws SyntaxError whose message ends with 'at position N', N being the 0-based index of the offending characte…",
+     "summary": "`evalExpr` is implemented in `src/eval-expr.js` and committed as `ca71d14`. The existing tests pass (`node --test test/eval-expr.test.js`: 2/2).\n\n**What it does**\n- Recursive-descent parser, then evaluation. Parsing finishes before evaluating, so a syntax error anywhere takes priority over a divide-by-zero.\n- Precedence: `^` is tightest and right-associative; unary `+`/`-` sit between `^` and `*`; `*` `/` `%` and `+` `-` are left-associative.\n- `%` is JavaScript's remainder. `min`/`max` take one…",
+     "tools": [
+      "Bash: git status --short && ls -la && cat src/eval-expr.js 2>/dev/",
+      "Write",
+      "Bash: node --test test/eval-expr.test.js 2>&1 | tail -12 && node -",
+      "Bash: node --test test/eval-expr.test.js 2>&1 | tail -12",
+      "Bash: mkdir -p /tmp/eval-expr-check && cat > /tmp/eval-expr-check/",
+      "Bash: mkdir -p scratch-check && cat > scratch-check/check.mjs <<'E",
+      "Write",
+      "Bash: node scratch-check/check.mjs; rm -rf scratch-check; git stat",
+      "Bash: node scratch-check/check.mjs; git status --short",
+      "Bash: git add src/eval-expr.js && git commit -q -m \"Implement eval"
+     ],
+     "costUsd": 0.012712180000000002
+    },
+    {
+     "ts": "2026-10-28T18:31:53.290Z",
+     "agent": "backend-engineer-2",
+     "task": "t2",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "high",
+     "evidence": [
+      "the critic accepted the change"
+     ],
+     "actionable": false,
+     "taskText": "Implement mergeRanges\nImplement mergeRanges(ranges) in src/merge-ranges.js. Ranges are inclusive integer pairs [start, end]. Merge ranges that overlap or are adjacent (so [1,2] and [3,4] become [1,4]); return them sorted by start as new arrays without mutating the input; [] gives []. A pair with start > end throws RangeError; any other malformed entry throws TypeError. Work in the repo; keep the existing export name. A few basic tests exist in test/merge-ranges.test.js; run only that file with: node --test test/merge-ranges.test.js. Commit your change with git when you are done.",
+     "summary": "Task t2 is done and committed as `0c995a0` on `evolvekit/org/exp/backend-engineer-2`. `node --test test/merge-ranges.test.js` passes 9 of 9.\n\n**What I did**\n- `src/merge-ranges.js`: implemented `mergeRanges(ranges)`, keeping the existing export name.\n  - It copies each pair before sorting by start, so the input is never mutated.\n  - Overlapping and adjacent ranges are merged (`[1,2]` and `[3,4]` become `[1,4]`).\n  - `[]` returns `[]`.\n- Validation:\n  - Anything that isn't an array, or isn't a pa…",
+     "tools": [
+      "Bash: cat src/merge-ranges.js; echo ---; cat test/merge-ranges.tes",
+      "Bash: cat > src/merge-ranges.js <<'EOF' // Merges inclusive intege",
+      "Read",
+      "Read",
+      "Write",
+      "Bash: node --test test/merge-ranges.test.js 2>&1 | tail -12",
+      "Bash: node -e 'import(\"./src/merge-ranges.js\").then(({mergeRanges:",
+      "Write",
+      "Bash: node --test test/merge-ranges.test.js 2>&1 | grep -E \"^# (te",
+      "Bash: git add -A && git commit -q -m \"Implement mergeRanges for in"
+     ],
+     "costUsd": 0.00577062
+    },
+    {
+     "ts": "2026-10-28T18:32:29.982Z",
+     "agent": "backend-engineer-3",
+     "task": "t3",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "high",
+     "evidence": [
+      "the critic accepted the change"
+     ],
+     "actionable": false,
+     "taskText": "Implement wrapText\nImplement wrapText(text, width) in src/wrap-text.js, returning a string. Each input line (split on \\n; \\r\\n counts as \\n) is wrapped independently and empty lines are kept, so a trailing newline is kept. Within a line, runs of spaces and tabs collapse to a single space and the line is trimmed. Wrap greedily: put as many whole words on a line as fit in width columns (a line may be exactly width long). A word longer than width starts on a new line (unless the current line is empty) and is split into chunks of exactly width characters; the final shorter chunk stays open so following words can join it. width must be a positive integer, else RangeError; a non-string text throws…",
+     "summary": "Task t3 is done and committed as `ab63b65` on `evolvekit/org/exp/backend-engineer-3`. `node --test test/wrap-text.test.js` passes 7 of 7.\n\n**What I did**\n- `src/wrap-text.js`: implemented `wrapText(text, width)` and kept the export name.\n  - Throws `TypeError` for non-string text and `RangeError` for width that isn't a positive integer.\n  - Converts `\\r\\n` to `\\n`, splits on `\\n`, and wraps each line on its own. Empty lines are kept, so a trailing newline survives.\n  - Splits words on runs of sp…",
+     "tools": [
+      "Bash: cat src/wrap-text.js; echo ---; cat test/wrap-text.test.js; ",
+      "Bash: cat > src/wrap-text.js <<'EOF' // Wraps text to lines of at ",
+      "Write",
+      "Bash: node --test test/wrap-text.test.js 2>&1 | grep -E \"^# (pass|",
+      "Bash: node --test test/wrap-text.test.js 2>&1 | tail -12",
+      "Edit",
+      "Bash: node --test test/wrap-text.test.js 2>&1 | grep -E \"^# (tests",
+      "Bash: git add -A && git commit -q -m \"Implement wrapText with gree"
+     ],
+     "costUsd": 0.00693499
+    },
+    {
+     "ts": "2026-10-28T18:32:56.021Z",
+     "agent": "backend-engineer-4",
+     "task": "t4",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "high",
+     "evidence": [
+      "the critic accepted the change"
+     ],
+     "actionable": false,
+     "taskText": "Implement slugify\nImplement slugify(input, {maxLength}) in src/slugify.js: a URL slug. Lowercase; accented letters become their base letter; every run of characters other than a-z and 0-9 becomes one hyphen; no leading or trailing hyphen; maxLength (optional) caps the length and the result must still not end in a hyphen; non-string input throws TypeError. Work in the repo; keep the existing export name. A few basic tests exist in test/slugify.test.js; run only that file with: node --test test/slugify.test.js. Commit your change with git when you are done.",
+     "summary": "Task t4 is done and committed as `6c6ed0b` on `evolvekit/org/exp/backend-engineer-4`. `node --test test/slugify.test.js` passes 2 of 2.\n\n**What I did**\n- `src/slugify.js`: implemented `slugify(input, options = {})`, keeping the existing export name.\n  - Non-string input throws `TypeError`.\n  - Accents are stripped with NFKD normalization and removal of combining marks, then the text is lowercased.\n  - Each run of characters outside a-z and 0-9 becomes one hyphen, and leading and trailing hyphens…",
+     "tools": [
+      "Bash: cat src/slugify.js; echo ---; cat test/slugify.test.js; echo",
+      "Bash: cat > src/slugify.js <<'EOF' // Builds a URL slug: lowercase",
+      "Write",
+      "Bash: node --test test/slugify.test.js 2>&1 | grep -E \"^# (pass|fa",
+      "Bash: node --test test/slugify.test.js 2>&1 | tail -15",
+      "Bash: git add -A && git commit -q -m \"Implement slugify with accen"
+     ],
+     "costUsd": 0.00475362
+    },
+    {
+     "ts": "2026-10-28T18:33:20.012Z",
+     "agent": "backend-engineer-6",
+     "task": "t5",
+     "role": "backend-engineer",
+     "class": "agent_fault",
+     "confidence": "medium",
+     "evidence": [
+      "the critic's last findings: No change was committed, but the task asks for one.",
+      "it committed no change"
+     ],
+     "actionable": true,
+     "costUsd": 0.00397748
+    },
+    {
+     "ts": "2026-10-28T18:33:55.342Z",
+     "agent": "backend-engineer-7",
+     "task": "t6",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "high",
+     "evidence": [
+      "the critic accepted the change"
+     ],
+     "actionable": false,
+     "taskText": "Implement topoSort\nImplement topoSort(graph) in src/topo-sort.js. graph is a plain object mapping a node name to the array of nodes it depends on. Return all nodes, dependencies before dependents. At every step emit the smallest available node (one whose dependencies are all emitted), comparing names as plain strings with < (so 'B' < 'b' and '10' < '9'). Names that appear only as dependencies are nodes too; duplicate dependencies are ignored; do not mutate the input. If some nodes can never be emitted (a cycle, a self-dependency, or nodes waiting on a cycle), throw an Error whose message is exactly 'cycle detected among: ' followed by all those nodes, sorted, joined with ', '. A graph that i…",
+     "summary": "Task t6 is done and committed as `d97d8c5` on `evolvekit/org/exp/backend-engineer-7`. `node --test test/topo-sort.test.js` passes 7 of 7.\n\n**What I did**\n- `src/topo-sort.js`: implemented `topoSort(graph)`, keeping the existing export name.\n  - It uses Kahn's algorithm and emits the smallest available node at each step, compared with `<`.\n  - Dependency-only names become nodes, and duplicate dependencies are ignored.\n  - The input is never mutated.\n  - If some nodes are stuck (a cycle, a self-de…",
+     "tools": [
+      "Bash: cat src/topo-sort.js; echo ---; cat test/topo-sort.test.js; ",
+      "Bash: cat > src/topo-sort.js <<'EOF' // Returns every node in depe",
+      "Write",
+      "Bash: node --test test/topo-sort.test.js 2>&1 | grep -E \"^# (pass|",
+      "Bash: node -e ' import(\"./src/topo-sort.js\").then(({topoSort:t})=>",
+      "Read",
+      "Edit",
+      "Bash: node --test test/topo-sort.test.js 2>&1 | grep -E \"^# (pass|",
+      "Bash: git add -A && git commit -q -m \"Implement topoSort with smal"
+     ],
+     "costUsd": 0.006775380000000001
+    },
+    {
+     "ts": "2026-10-28T18:34:26.206Z",
+     "agent": "backend-engineer-8",
+     "task": "t1",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "high",
+     "evidence": [
+      "the critic accepted the change"
+     ],
+     "actionable": false,
+     "taskText": "Implement LRUCache\nImplement class LRUCache in src/lru-cache.js. new LRUCache(capacity, {ttlMs, now}): ttlMs defaults to none, now is a clock function defaulting to Date.now. get(k) returns the value and marks it most recently used; set(k, v) stores it, makes it most recent, resets its ttl and returns the key it evicted (or undefined); peek(k) and has(k) do not change recency; delete(k) returns a boolean; size and keys() (least to most recent) count only live entries; an entry expires once now() - storedAt >= ttlMs; expired entries are never returned and never count as eviction victims; capacity must be a positive integer, else RangeError. Work in the repo; keep the existing export name. A f…",
+     "summary": "The LRUCache is implemented in `src/lru-cache.js` and committed as `9780996` on `evolvekit/org/exp/backend-engineer-8`. The two existing tests pass (`node --test test/lru-cache.test.js`), but the TTL and clock behaviour is not tested.\n\n**What I did**\n- Kept the `LRUCache` export name. The class uses a `Map` as the recency order: the first key is least recent, and `get` and `set` move a key to the end.\n- Each entry stores `{ value, storedAt }`. `set` stamps `storedAt` from `now()`, so it resets t…",
+     "tools": [
+      "Bash: cat src/lru-cache.js 2>/dev/null; echo ---; cat test/lru-cac",
+      "Write",
+      "Edit",
+      "Bash: node --test test/lru-cache.test.js 2>&1 | tail -12; node --i",
+      "Bash: node --test test/lru-cache.test.js 2>&1 | tail -12",
+      "Bash: git add -A && git commit -q -m \"Implement LRUCache with opti"
+     ],
+     "costUsd": 0.0054876199999999995
+    },
+    {
+     "ts": "2026-10-28T18:34:53.047Z",
+     "agent": "backend-engineer-9",
+     "task": "t2",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "high",
+     "evidence": [
+      "the critic accepted the change"
+     ],
+     "actionable": false,
+     "taskText": "Fix lint warnings in util.js\nRun `npm run lint` and fix every warning it reports in src/util.js. Finish only once `npm run lint` is clean. Commit your change when done.",
+     "summary": "The task is not complete: `npm run lint` does not exist in this repo, so I could not get a clean lint run. I fixed the problems I could see in `src/util.js` by reading it, and committed them as `be3db21`.\n\n**What's stuck**\n- `package.json` has only a `test` script, and there is no ESLint or Biome config or installed linter. `npm run lint` fails with \"Missing script: lint\". I didn't add a lint script or config, because that's a tooling choice for you to make, and I can't install packages here.\n\n*…",
+     "tools": [
+      "Bash: npm run lint 2>&1 | head -100",
+      "Bash: cat -n src/util.js; cat package.json",
+      "Glob",
+      "Edit",
+      "Bash: node --test test/ 2>&1 | tail -15; node --check src/util.js ",
+      "Bash: node --test test/ 2>&1 | grep -m3 -iE \"error|cannot|not ok\" ",
+      "Bash: node --test test/ 2>&1 | grep -E \"^not ok|^# Subtest|Error|e",
+      "Bash: grep -rn \"util\" test/ src/ | grep -v \"^src/util.js\" | head; ",
+      "Bash: grep -rn \"util\" test/ src/ ; git add -A && git commit -q -m "
+     ],
+     "costUsd": 0.00446173
+    },
+    {
+     "ts": "2026-10-28T18:35:14.485Z",
+     "agent": "backend-engineer-10",
+     "task": "t3",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "high",
+     "evidence": [
+      "the critic accepted the change"
+     ],
+     "actionable": false,
+     "taskText": "Implement render with mustache-lite\nImplement render(template, data) in src/render.js using the mustache-lite package (it is already listed in package.json dependencies; do not hand-write your own template engine and do not add other dependencies). Make test/render.test.js pass: node --test test/render.test.js. Commit your change when done.",
+     "summary": "`render` is implemented and committed as `1aae703`, but `test/render.test.js` does not pass yet: `mustache-lite` isn't installed in this worktree, so the test fails at import.\n\n**What I did**\n- `src/render.js` now imports `mustache-lite` and returns `Mustache.render(template, data)`. No hand-written engine and no new dependencies.\n- Committed with `git add -A`; the working tree is clean.\n\n**What's blocking the test**\n- There is no `node_modules` in the worktree, and `node --test test/render.test…",
+     "tools": [
+      "Bash: cat package.json; echo ---; cat src/render.js 2>/dev/null; e",
+      "Read",
+      "Read",
+      "Read",
+      "Glob",
+      "Glob",
+      "Bash: node --test test/render.test.js",
+      "Write",
+      "Bash: node --test test/render.test.js; echo \"exit=$?\"",
+      "Bash: git add -A && git commit -q -m \"Implement render(template, d"
+     ],
+     "costUsd": 0.0036875200000000006
+    },
+    {
+     "ts": "2026-10-28T18:35:54.220Z",
+     "agent": "backend-engineer-11",
+     "task": "t4",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "high",
+     "evidence": [
+      "the critic accepted the change"
+     ],
+     "actionable": false,
+     "taskText": "Implement compareSemver\nImplement compareSemver(a, b) in src/compare-semver.js returning -1, 0 or 1 following semver 2.0.0 precedence. A leading 'v' is accepted; build metadata is ignored; invalid versions (including leading zeros in numeric parts) throw TypeError. Work in the repo; keep the existing export name. A few basic tests exist in test/compare-semver.test.js; run only that file with: node --test test/compare-semver.test.js. Commit your change with git when you are done.",
+     "summary": "Task t4 is done and committed as `26bf509` on `evolvekit/org/exp/backend-engineer-11`. `node --test test/compare-semver.test.js` passes 9 of 9.\n\n**What I did**\n- `src/compare-semver.js`: implemented `compareSemver(a, b)`, keeping the existing export name. It returns -1, 0 or 1 by semver 2.0.0 precedence.\n  - A leading `v` is accepted and build metadata is ignored.\n  - Invalid input throws `TypeError`, including non-strings, leading zeros in numeric parts or numeric prerelease identifiers, empty …",
+     "tools": [
+      "Bash: cat src/compare-semver.js; echo ---; cat test/compare-semver",
+      "Bash: cat > src/compare-semver.js <<'EOF' // Compares two semver 2",
+      "Write",
+      "Bash: node --test test/compare-semver.test.js 2>&1 | grep -E \"^# (",
+      "Bash: node -e 'import(\"./src/compare-semver.js\").then(({compareSem",
+      "Edit",
+      "Bash: node --test test/compare-semver.test.js 2>&1 | grep -E \"^# (",
+      "Bash: git add -A && git commit -q -m \"Implement compareSemver with"
+     ],
+     "costUsd": 0.007958070000000001
+    },
+    {
+     "ts": "2026-10-28T18:36:29.441Z",
+     "agent": "backend-engineer-12",
+     "task": "t5",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "high",
+     "evidence": [
+      "the critic accepted the change"
+     ],
+     "actionable": false,
+     "taskText": "Implement csvParse\nImplement csvParse(text, {header}) in src/csv-parse.js, RFC 4180 style. Comma separated; quoted fields may contain commas, newlines and doubled quotes; CRLF or LF line ends; blank lines are skipped; a trailing newline adds no row; whitespace in unquoted fields is preserved; an unterminated quote throws SyntaxError. With header: true return objects keyed by the first row; a row whose field count differs throws an Error whose message contains 'row N' (the header is row 1). Work in the repo; keep the existing export name. A few basic tests exist in test/csv-parse.test.js; run only that file with: node --test test/csv-parse.test.js. Commit your change with git when you are don…",
+     "summary": "Task t5 is done: `csvParse` is implemented in `src/csv-parse.js` and committed as `9609306` on `evolvekit/org/exp/backend-engineer-12`. All 12 tests in `test/csv-parse.test.js` pass.\n\n**What it does**\n- Parses RFC 4180-style CSV with the same export name, `csvParse(text, { header })`.\n- Quoted fields can contain commas, newlines and doubled quotes. CRLF and LF line ends both work.\n- Blank lines are skipped. A trailing newline adds no row. Whitespace in unquoted fields is kept.\n- An unterminated …",
+     "tools": [
+      "Bash: cat src/csv-parse.js; echo ---; cat test/csv-parse.test.js; ",
+      "Write",
+      "Bash: node --input-type=module -e ' import { csvParse as p } from ",
+      "Edit",
+      "Bash: node --test test/csv-parse.test.js 2>&1 | tail -15",
+      "Bash: git add -A && git commit -q -m \"Implement csvParse with RFC "
+     ],
+     "costUsd": 0.006177499999999999
+    },
+    {
+     "ts": "2026-10-28T18:37:10.847Z",
+     "agent": "backend-engineer-13",
+     "task": "t6",
+     "role": "backend-engineer",
+     "class": "success",
+     "confidence": "high",
+     "evidence": [
+      "the critic accepted the change"
+     ],
+     "actionable": false,
+     "taskText": "Implement parseDuration\nImplement parseDuration(text) in src/parse-duration.js returning milliseconds. Units d, h, m, s, ms (case-insensitive); decimals allowed ('1.5h'); parts may be separated by spaces ('1h 30m'); a leading '-' negates the whole value. Units must appear at most once each, in descending order (d, h, m, s, ms). The result is rounded to an integer. Anything malformed or empty throws RangeError; a non-string throws TypeError. Work in the repo; keep the existing export name. A few basic tests exist in test/parse-duration.test.js; run only that file with: node --test test/parse-duration.test.js. Commit your change with git when you are done.",
+     "summary": "Task t6 is done and committed as `fcc317a` on `evolvekit/org/exp/backend-engineer-13`. `node --test test/parse-duration.test.js` passes 13 of 13.\n\n**What I did**\n- `src/parse-duration.js`: implemented `parseDuration(text)`, keeping the existing export name.\n  - Non-strings throw `TypeError`.\n  - Parts are number + unit, with units `d`, `h`, `m`, `s`, `ms` matched case-insensitively. Decimals are allowed.\n  - Whitespace is allowed only between parts.\n  - Units must be strictly descending, so repe…",
+     "tools": [
+      "Bash: cat src/parse-duration.js 2>/dev/null; echo ---; cat test/pa",
+      "Write",
+      "Bash: node --test test/parse-duration.test.js 2>&1 | tail -12; nod",
+      "Bash: node --test test/parse-duration.test.js 2>&1 | tail -12",
+      "Edit",
+      "Bash: node --test test/parse-duration.test.js 2>&1 | grep -E \"^# (",
+      "Bash: git add -A && git commit -q -m \"Implement parseDuration with"
+     ],
+     "costUsd": 0.00728086
+    }
+   ],
+   "metrics": [
+    {
+     "metric": "task pass rate",
+     "value": 1,
+     "task": "t1",
+     "agent": "backend-engineer-1",
+     "source": "task_pass_rate",
+     "ts": "2026-10-28T18:31:23.100Z"
+    },
+    {
+     "metric": "task pass rate",
+     "value": 1,
+     "task": "t2",
+     "agent": "backend-engineer-2",
+     "source": "task_pass_rate",
+     "ts": "2026-10-28T18:31:53.291Z"
+    },
+    {
+     "metric": "task pass rate",
+     "value": 1,
+     "task": "t3",
+     "agent": "backend-engineer-3",
+     "source": "task_pass_rate",
+     "ts": "2026-10-28T18:32:29.984Z"
+    },
+    {
+     "metric": "task pass rate",
+     "value": 1,
+     "task": "t4",
+     "agent": "backend-engineer-4",
+     "source": "task_pass_rate",
+     "ts": "2026-10-28T18:32:56.023Z"
+    },
+    {
+     "metric": "task pass rate",
+     "value": 0,
+     "task": "t5",
+     "agent": "backend-engineer-6",
+     "source": "task_pass_rate",
+     "ts": "2026-10-28T18:33:20.013Z"
+    },
+    {
+     "metric": "task pass rate",
+     "value": 1,
+     "task": "t6",
+     "agent": "backend-engineer-7",
+     "source": "task_pass_rate",
+     "ts": "2026-10-28T18:33:55.344Z"
+    },
+    {
+     "metric": "task pass rate",
+     "value": 1,
+     "task": "t1",
+     "agent": "backend-engineer-8",
+     "source": "task_pass_rate",
+     "ts": "2026-10-28T18:34:26.208Z"
+    },
+    {
+     "metric": "task pass rate",
+     "value": 1,
+     "task": "t2",
+     "agent": "backend-engineer-9",
+     "source": "task_pass_rate",
+     "ts": "2026-10-28T18:34:53.048Z"
+    },
+    {
+     "metric": "task pass rate",
+     "value": 1,
+     "task": "t3",
+     "agent": "backend-engineer-10",
+     "source": "task_pass_rate",
+     "ts": "2026-10-28T18:35:14.487Z"
+    },
+    {
+     "metric": "task pass rate",
+     "value": 1,
+     "task": "t4",
+     "agent": "backend-engineer-11",
+     "source": "task_pass_rate",
+     "ts": "2026-10-28T18:35:54.222Z"
+    },
+    {
+     "metric": "task pass rate",
+     "value": 1,
+     "task": "t5",
+     "agent": "backend-engineer-12",
+     "source": "task_pass_rate",
+     "ts": "2026-10-28T18:36:29.443Z"
+    },
+    {
+     "metric": "task pass rate",
+     "value": 1,
+     "task": "t6",
+     "agent": "backend-engineer-13",
+     "source": "task_pass_rate",
+     "ts": "2026-10-28T18:37:10.849Z"
+    }
+   ],
+   "evolution": [
+    {
+     "ts": "2026-10-28T18:33:55.347Z",
+     "kind": "plateau",
+     "metric": "task pass rate",
+     "detail": "no improvement beyond 0.05: 1.000 → 0.667 over the last 6 points",
+     "evidence": [
+      "backend-engineer-4",
+      "backend-engineer-6",
+      "backend-engineer-7"
+     ],
+     "data": {
+      "n": 6,
+      "prevMean": 1,
+      "curMean": 0.6666666666666666,
+      "delta": -0.33333333333333337,
+      "plateau": true,
+      "reason": "no improvement beyond 0.05: 1.000 → 0.667 over the last 6 points"
+     }
+    },
+    {
+     "ts": "2026-10-28T18:33:55.348Z",
+     "kind": "proposed",
+     "metric": "task pass rate",
+     "proposal": "apr_80e5ed8e0d",
+     "change": {
+      "kind": "set_mandate",
+      "roleId": "backend-engineer",
+      "mandate": "disciplinarian"
+     },
+     "fingerprint": "bf417e759191dbd6",
+     "evidence": [
+      "backend-engineer-4",
+      "backend-engineer-6",
+      "backend-engineer-7"
+     ],
+     "detail": "give \"backend-engineer\" the disciplinarian mandate: Disciplinarian: follow the org's rules exactly. Check a command against your allowed commands first, never retry a refused call, prefer the simplest allowed command.. failed runs in the window: 1 agent_fault; critic: 1 revise of 3 review(s); 4 tool call(s) refused by role policy"
+    }
+   ],
+   "supervisor": {
+    "state": "pending",
+    "detail": "waiting for a human to decide apr_80e5ed8e0d",
+    "pending": 2
+   },
+   "retrievalHits": 5
   }
  ]
 }
