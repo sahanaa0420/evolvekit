@@ -29,6 +29,7 @@ import {
   IN_RECORD_COMMAND,
   buildBwrapArgs,
   createRuntime,
+  isolationReport,
   resolveIsolation,
   runInBwrapAsync,
   startGuardServer,
@@ -36,6 +37,7 @@ import {
   startProxy,
 } from "./isolation.js";
 import { Meter } from "./meter.js";
+import { launchSeatbelt } from "./seatbelt-run.js";
 import { TraceSink } from "./trace-read.js";
 import { prepareCodexHome, superviseCodex } from "./codex-host.js";
 
@@ -60,9 +62,14 @@ const RECORD_EVENTS: { event: string; matcher?: string }[] = [
 ];
 
 /** Hook settings handed to the host with `--settings`. They live outside the sandbox, so the agent cannot edit them. */
-export function buildSettings(cli: CliRef, org: Org, isolated = false): Record<string, unknown> {
-  const guardCmd = isolated ? IN_GUARD_COMMAND : guardCommand(cli);
-  const recordCmd = isolated ? IN_RECORD_COMMAND : recordCommand(cli);
+export function buildSettings(
+  cli: CliRef,
+  org: Org,
+  /** true = the bwrap in-sandbox thin clients; an object = explicit hook commands (seatbelt); false = host-side CLI. */
+  isolated: boolean | { guard: string; record: string } = false,
+): Record<string, unknown> {
+  const guardCmd = typeof isolated === "object" ? isolated.guard : isolated ? IN_GUARD_COMMAND : guardCommand(cli);
+  const recordCmd = typeof isolated === "object" ? isolated.record : isolated ? IN_RECORD_COMMAND : recordCommand(cli);
   const hooks: Record<string, unknown[]> = {};
   const timeout = 30 + org.approvals.waitSeconds;
   for (const { event, matcher } of RECORD_EVENTS) {
@@ -175,6 +182,21 @@ export interface StartOptions {
   resume?: { from: string };
 }
 
+/** Runs the trajectory-recording hook (outside the sandbox, with the sandbox as cwd) for an isolated agent's socket. */
+export function recordViaCli(cli: CliRef, cwd: string): (payload: string) => Promise<string> {
+  return (payload) =>
+    new Promise((res) => {
+      const r = spawn(cli.node, [cli.bin, "hook", "claude"], { cwd, stdio: ["pipe", "pipe", "ignore"] });
+      let out = "";
+      r.stdout.on("data", (d: Buffer) => (out += d.toString("utf8")));
+      r.on("error", () => res(""));
+      r.on("close", () => res(out));
+      r.stdin.on("error", () => undefined);
+      r.stdin.end(payload);
+      setTimeout(() => r.kill("SIGKILL"), 25_000).unref();
+    });
+}
+
 /** Verifies the very hook command the host will run: a malformed deploy must fail closed, not open. */
 export function preflight(cli: CliRef, env: NodeJS.ProcessEnv, sandbox: string): { ok: boolean; detail: string } {
   const payload = JSON.stringify({
@@ -225,10 +247,14 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
   const cap = Math.min(o.maxBudgetUsd ?? org.budget.agentUsd, org.budget.agentUsd, remaining);
 
   const id = nextAgentId(root, orgId, role.id);
-  const isolation = resolveIsolation(org);
-  if (prev && Boolean(prev.isolation) !== (isolation === "bwrap"))
+  const report = isolationReport();
+  const isolation = resolveIsolation(org, report);
+  // `auto` with no OS backend runs on policy checks alone: say so on the record, loudly, never silently.
+  const isolationWarning =
+    isolation === "none" && org.sandbox.isolation === "auto" && org.host !== "codex" ? report.warning : undefined;
+  if (prev && (prev.isolation?.kind ?? "none") !== isolation)
     throw new OrgError(
-      `Cannot resume ${prev.id}: the org's isolation setting changed since it ran (its sandbox was prepared for ${prev.isolation ? "bwrap" : "no isolation"}). Start a new agent instead.`,
+      `Cannot resume ${prev.id}: the org's isolation setting changed since it ran (its sandbox was prepared for ${prev.isolation?.kind ?? "no isolation"}). Start a new agent instead.`,
     );
   if (prev && !existsSync(prev.sandbox.dir))
     throw new OrgError(
@@ -241,7 +267,7 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
         ...(prev.sandbox.branch ? { branch: prev.sandbox.branch } : {}),
       }
     : createSandbox(root, org, id, role.id, {
-        isolated: isolation === "bwrap",
+        isolated: isolation !== "none",
         ...(o.base ? { base: o.base } : {}),
       });
   const codex = org.host === "codex";
@@ -258,10 +284,11 @@ function startAgentSync(root: string, orgId: string, o: StartOptions): Promise<A
     ...(prev ? { resumedFrom: prev.id } : {}),
     sandbox: { mode: sandbox.mode, dir: sandbox.dir, ...(sandbox.branch ? { branch: sandbox.branch } : {}) },
     reservedUsd: cap,
-    ...(isolation === "bwrap"
+    ...(isolationWarning ? { isolationWarning } : {}),
+    ...(isolation !== "none"
       ? {
           isolation: {
-            kind: "bwrap" as const,
+            kind: isolation,
             network: "proxy" as const,
             allowHosts: ["api.anthropic.com (agent host)", ...org.scope.network],
           },
@@ -388,7 +415,35 @@ export async function superviseAgent(
       }
     }
   };
-  if (rec.isolation) {
+  if (rec.isolation?.kind === "seatbelt") {
+    try {
+      const sl = await launchSeatbelt({
+        root,
+        org,
+        role: role.id,
+        agent: agentId,
+        sandbox: rec.sandbox.dir,
+        command,
+        args,
+        settingsFile: settingsPath(root, orgId, agentId),
+        settings: (guard, record) => buildSettings(cli, org, { guard, record }),
+        record: recordViaCli(cli, rec.sandbox.dir),
+        env,
+      });
+      closers.push(...sl.closers);
+      spawnCmd = sl.cmd;
+      spawnArgs = sl.args;
+      spawnEnv = { ...sl.env, PATH: process.env["PATH"] ?? "/usr/bin:/bin" } as NodeJS.ProcessEnv;
+    } catch (e) {
+      closeAll();
+      updateAgent(root, orgId, agentId, {
+        status: "failed",
+        endedAt: now(),
+        error: (e as Error).message.slice(0, 400),
+      });
+      return Promise.reject(e instanceof Error ? e : new Error(String(e)));
+    }
+  } else if (rec.isolation) {
     try {
       const rt = createRuntime();
       closers.push(() => rt.cleanup());
@@ -403,20 +458,7 @@ export async function superviseAgent(
       const guardOpts: GuardServerOptions = {
         env: guardEnv,
         probeToken,
-        record: (payload) =>
-          new Promise((res) => {
-            const r = spawn(cli.node, [cli.bin, "hook", "claude"], {
-              cwd: rec.sandbox.dir,
-              stdio: ["pipe", "pipe", "ignore"],
-            });
-            let out = "";
-            r.stdout.on("data", (d: Buffer) => (out += d.toString("utf8")));
-            r.on("error", () => res(""));
-            r.on("close", () => res(out));
-            r.stdin.on("error", () => undefined);
-            r.stdin.end(payload);
-            setTimeout(() => r.kill("SIGKILL"), 25_000).unref();
-          }),
+        record: recordViaCli(cli, rec.sandbox.dir),
       };
       const gs = startGuardServer(rt.guardSock, guardOpts);
       closers.push(() => gs.close());
@@ -482,7 +524,7 @@ export async function superviseAgent(
   return new Promise((resolveRun) => {
     updateAgent(root, orgId, agentId, { status: "running", workerPid: process.pid });
     const child = spawn(spawnCmd, spawnArgs, {
-      cwd: rec.isolation ? "/" : rec.sandbox.dir,
+      cwd: rec.isolation?.kind === "bwrap" ? "/" : rec.sandbox.dir,
       env: spawnEnv,
       detached: true,
       stdio: ["pipe", "pipe", "pipe"],

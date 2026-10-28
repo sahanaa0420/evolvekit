@@ -20,7 +20,9 @@ export interface AgentRecord {
   agentPid?: number;
   sandbox: { mode: string; dir: string; branch?: string };
   /** Kernel isolation applied to this agent (absent = directory sandbox only). */
-  isolation?: { kind: "bwrap"; network: "proxy" | "none"; allowHosts: string[] };
+  isolation?: { kind: "bwrap" | "seatbelt"; network: "proxy" | "none"; allowHosts: string[] };
+  /** Set when the org asked for `auto` isolation and this machine has no OS backend: agents run on policy checks alone. */
+  isolationWarning?: string;
   /** Live cost estimate from the host's token usage (see meter.ts), updated while the agent runs. */
   liveUsd?: number;
   liveMessages?: number;

@@ -56,7 +56,12 @@ const create = async (body: Record<string, unknown> = {}) =>
 describe("orgs API", () => {
   it("isolation: advertised, defaults to auto, validated, editable", async () => {
     const t = await j(await get(api("org-templates")));
-    expect(t.isolationModes).toEqual(["none", "auto", "bwrap"]);
+    expect(t.isolationModes).toEqual(["none", "auto", "required", "bwrap", "seatbelt"]);
+    expect(t.isolation).toMatchObject({
+      platform: process.platform,
+      best: expect.stringMatching(/^(bwrap|seatbelt|none)$/),
+    });
+    expect(typeof t.isolation.seatbelt.available).toBe("boolean");
     expect(typeof t.bwrap.available).toBe("boolean");
     const c = await j(await create({ templates: ["backend-engineer"] }));
     expect(c.detail.org.sandbox.isolation).toBe("auto");

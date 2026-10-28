@@ -8,6 +8,8 @@ import {
   createOrg,
   dockerStatus,
   bwrapStatus,
+  isolationReport,
+  resolveIsolation,
   isApprovalId,
   loadBoard,
   readBoardLog,
@@ -79,6 +81,7 @@ export function templatesView() {
     sandboxModes: SANDBOX_MODES,
     isolationModes: ISOLATION_MODES,
     bwrap: bwrapStatus(),
+    isolation: isolationReport(),
     approvalClasses: APPROVAL_CLASSES,
     docker: dockerStatus(),
   };
@@ -138,6 +141,19 @@ export function boardRunMax(root: string, id: string): { open: number; capUsd: n
 }
 
 /** Everything the live org view needs, in one poll. */
+/** What agents of this org would actually get on this machine, and the plain-words warning when that is less than asked. */
+function isolationFor(org: ReturnType<typeof loadOrg>) {
+  const report = isolationReport();
+  try {
+    const selected = resolveIsolation(org, report);
+    const warning =
+      selected === "none" && org.sandbox.isolation === "auto" && org.host !== "codex" ? report.warning : undefined;
+    return { requested: org.sandbox.isolation, selected, ...(warning ? { warning } : {}) };
+  } catch (e) {
+    return { requested: org.sandbox.isolation, selected: "none" as const, error: (e as Error).message };
+  }
+}
+
 export function orgDetail(root: string, id: string, auditLimit = 80) {
   const org = loadOrg(root, id);
   const agents = listAgents(root, id).map(({ task, summary, error, ...a }) => ({
@@ -158,6 +174,7 @@ export function orgDetail(root: string, id: string, auditLimit = 80) {
   const lint = org.roles.flatMap((r) => lintPolicy(r.id, r.policy, org.type));
   return {
     org,
+    isolation: isolationFor(org),
     summary: summarizeOrg(root, id),
     validation: validateOrg(root, id),
     lint,

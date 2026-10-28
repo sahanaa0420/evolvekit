@@ -1,8 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { spawn } from "node:child_process";
 import { buildOrg } from "./orgs.js";
+import { buildSeatbeltPlan, canon, seatbeltStatus } from "./seatbelt.js";
 import { buildBwrapArgs, bwrapStatus, createRuntime, runInBwrapAsync, startProxy } from "./isolation.js";
 
 export interface CheckResult {
@@ -19,7 +21,11 @@ export interface CheckResult {
  */
 export async function isolationSelfTest(opts: { internet?: boolean } = {}): Promise<CheckResult[]> {
   const st = bwrapStatus();
-  if (!st.available) return [{ name: "bubblewrap", ok: false, detail: st.detail }];
+  if (!st.available) {
+    const sb = seatbeltStatus();
+    if (sb.available) return seatbeltSelfTest();
+    return [{ name: "bubblewrap", ok: false, detail: st.detail }];
+  }
   const base = mkdtempSync(join(tmpdir(), "evk-selftest-"));
   const rt = createRuntime();
   const servers: Server[] = [];
@@ -161,6 +167,114 @@ export async function isolationSelfTest(opts: { internet?: boolean } = {}): Prom
     );
   } catch (e) {
     add("self-test", false, (e as Error).message.slice(0, 200));
+  } finally {
+    for (const s of servers) s.close();
+    rt.cleanup();
+    rmSync(base, { recursive: true, force: true });
+  }
+  return out;
+}
+
+/**
+ * The same idea for macOS: attacks from inside a real Seatbelt profile on a throwaway directory.
+ * UNTESTED ON REAL MACOS by the author (written on Linux). Run `evolve org doctor --probe` on a Mac to see for yourself.
+ */
+export async function seatbeltSelfTest(): Promise<CheckResult[]> {
+  const st = seatbeltStatus();
+  if (!st.available) return [{ name: "seatbelt", ok: false, detail: st.detail }];
+  const base = canon(mkdtempSync(join(tmpdir(), "evk-sbtest-")));
+  const rt = createRuntime();
+  const servers: Server[] = [];
+  const out: CheckResult[] = [];
+  try {
+    const sb = join(base, "sandbox");
+    mkdirSync(sb, { recursive: true });
+    writeFileSync(join(base, ".env"), "TOKEN=host-secret\n");
+    const allowed = createServer((c) => c.on("data", (b) => c.write(b)));
+    servers.push(allowed);
+    await new Promise<void>((r) => allowed.listen(0, "127.0.0.1", r));
+    const port = (allowed.address() as { port: number }).port;
+    const other = createServer((c) => c.end());
+    servers.push(other);
+    await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
+    const otherPort = (other.address() as { port: number }).port;
+    const plan = (script: string) =>
+      buildSeatbeltPlan({
+        rt: { dir: rt.dir, guardSock: rt.guardSock },
+        sandbox: sb,
+        projectRoot: base,
+        command: process.execPath,
+        installDir: dirname(process.execPath),
+        commandArgs: ["-e", script],
+        env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin" },
+        proxyPort: port,
+      });
+    const run = (script: string) =>
+      new Promise<string>((res) => {
+        const p = plan(script);
+        const c = spawn(p.command, p.args, { env: p.env, cwd: sb, stdio: ["ignore", "pipe", "pipe"] });
+        let o = "";
+        c.stdout.on("data", (d: Buffer) => (o += d.toString()));
+        c.stderr.on("data", (d: Buffer) => (o += d.toString()));
+        c.on("close", () => res(o.trim()));
+        setTimeout(() => c.kill("SIGKILL"), 15_000).unref();
+      });
+    const probe = (name: string, script: string, want: string, why: string) =>
+      run(script).then((o) =>
+        out.push({ name, ok: o.includes(want), detail: o.includes(want) ? why : `unexpected: ${o.slice(0, 200)}` }),
+      );
+    const tryit = (expr: string) =>
+      `const fs=require("fs"),net=require("net");try{${expr};console.log("ALLOWED")}catch(e){console.log("BLOCKED "+(e.code||e.message))}`;
+    await probe(
+      "writes inside the sandbox work",
+      tryit(`fs.writeFileSync(${JSON.stringify(join(sb, "ok.txt"))},"x")`),
+      "ALLOWED",
+      "the working directory is writable",
+    );
+    await probe(
+      "cannot write outside the sandbox",
+      tryit(`fs.writeFileSync(${JSON.stringify(join(base, "evil.txt"))},"x")`),
+      "BLOCKED",
+      "write to the project root refused",
+    );
+    await probe(
+      "cannot write to the real home",
+      tryit(`fs.writeFileSync(${JSON.stringify(join(canon(homedir()), ".evk-evil"))},"x")`),
+      "BLOCKED",
+      "write to $HOME refused",
+    );
+    await probe(
+      "cannot read the project .env",
+      tryit(`fs.readFileSync(${JSON.stringify(join(base, ".env"))})`),
+      "BLOCKED",
+      "project secrets unreadable",
+    );
+    await probe(
+      "cannot list the real home (~/.ssh, ~/.aws…)",
+      tryit(`fs.readdirSync(${JSON.stringify(canon(homedir()))})`),
+      "BLOCKED",
+      "home unreadable",
+    );
+    const dial = (p: number) =>
+      `const s=net.connect(${p},"127.0.0.1");s.on("connect",()=>{console.log("CONNECTED");process.exit(0)});s.on("error",e=>{console.log("REFUSED "+e.code);process.exit(0)});setTimeout(()=>{console.log("TIMEOUT");process.exit(0)},4000);`;
+    await probe(
+      "loopback port of the proxy is reachable",
+      `const net=require("net");${dial(port)}`,
+      "CONNECTED",
+      "only the proxy port is open",
+    );
+    await probe(
+      "any other loopback port is refused",
+      `const net=require("net");${dial(otherPort)}`,
+      "REFUSED",
+      "network is closed except the proxy",
+    );
+    await probe(
+      "direct internet is refused",
+      `const net=require("net");const s=net.connect(443,"1.1.1.1");s.on("connect",()=>{console.log("CONNECTED");process.exit(0)});s.on("error",e=>{console.log("REFUSED "+e.code);process.exit(0)});setTimeout(()=>{console.log("TIMEOUT");process.exit(0)},4000);`,
+      "REFUSED",
+      "no direct route out",
+    );
   } finally {
     for (const s of servers) s.close();
     rt.cleanup();

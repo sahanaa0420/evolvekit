@@ -19,6 +19,7 @@ import { evaluate, principalFor, type Org } from "@evolvekit/policy";
 import { appendAudit } from "./audit.js";
 import { guardDecision, type GuardEnv } from "./guard.js";
 import { OrgError } from "./layout.js";
+import { seatbeltStatus, type SeatbeltStatus } from "./seatbelt.js";
 
 /**
  * Real containment with bubblewrap (Linux user + mount + pid + ipc + uts + net namespaces).
@@ -95,23 +96,71 @@ function systemLinks(): string[] {
   return out;
 }
 
-export type IsolationKind = "none" | "bwrap";
+export type IsolationKind = "none" | "bwrap" | "seatbelt";
 
-/** `auto` = bwrap when it works. `bwrap` fails loudly when it does not; it is never silently skipped. */
-export function resolveIsolation(org: Org): IsolationKind {
+export interface IsolationReport {
+  platform: NodeJS.Platform;
+  bwrap: BwrapStatus;
+  seatbelt: SeatbeltStatus;
+  /** The backend `auto`/`required` would pick right now. */
+  best: IsolationKind;
+  /** Set when no OS backend exists: what that means, said plainly. */
+  warning?: string;
+}
+
+/** What this machine can do, for `evolve org doctor`, the UI and the start-up warning. */
+export function isolationReport(refresh = false, seatbelt?: SeatbeltStatus, bwrap?: BwrapStatus): IsolationReport {
+  const bw = bwrap ?? bwrapStatus(refresh);
+  const sb = seatbelt ?? seatbeltStatus(refresh);
+  const best: IsolationKind = bw.available ? "bwrap" : sb.available ? "seatbelt" : "none";
+  return {
+    platform: process.platform,
+    bwrap: bw,
+    seatbelt: sb,
+    best,
+    ...(best === "none"
+      ? {
+          warning:
+            `No OS-level isolation is available on this machine (${process.platform === "darwin" ? sb.detail : bw.detail}). ` +
+            `Agents run as your user: the policy engine still checks every tool call and shell command, but a program an agent is ` +
+            `allowed to run (npm test, node x.js) is NOT confined and can read or write anything you can. ` +
+            `Use isolation "required" to refuse to start agents in this state.`,
+        }
+      : {}),
+  };
+}
+
+/**
+ * Picks the isolation backend for an org. Never silently weakens: `auto` falls back to "none" only after the caller has
+ * been told (see isolationReport().warning, which `startAgent` stores on the agent record and the CLI/UI print);
+ * `required`, `bwrap` and `seatbelt` throw when they cannot be honoured.
+ */
+export function resolveIsolation(org: Org, report: IsolationReport = isolationReport()): IsolationKind {
   const want = org.sandbox.isolation;
   if (want === "none") return "none";
   if (org.host === "codex") {
-    if (want === "bwrap")
+    if (want !== "auto")
       throw new OrgError(
-        'sandbox.isolation "bwrap" is not supported with host "codex": the Codex host was only verified against a mock model, outside the sandbox. Use isolation "none" (Codex\'s own workspace-write sandbox applies).',
+        `sandbox.isolation "${want}" is not supported with host "codex": the Codex host was only verified against a mock model, outside the sandbox. Use isolation "none" (Codex's own workspace-write sandbox applies).`,
       );
     return "none";
   }
-  const st = bwrapStatus();
-  if (st.available) return "bwrap";
-  if (want === "auto") return "none";
-  throw new OrgError(`sandbox.isolation is "bwrap" but it is unavailable here: ${st.detail}`);
+  if (want === "bwrap") {
+    if (!report.bwrap.available)
+      throw new OrgError(`sandbox.isolation is "bwrap" but it is unavailable here: ${report.bwrap.detail}`);
+    return "bwrap";
+  }
+  if (want === "seatbelt") {
+    if (!report.seatbelt.available)
+      throw new OrgError(`sandbox.isolation is "seatbelt" but it is unavailable here: ${report.seatbelt.detail}`);
+    return "seatbelt";
+  }
+  if (report.best === "none" && want === "required")
+    throw new OrgError(
+      `sandbox.isolation is "required" but this machine has no OS isolation backend. ${report.warning ?? ""} ` +
+        `Install bubblewrap (Linux) or run on macOS, or set isolation to "auto" to accept policy-only protection.`,
+    );
+  return report.best;
 }
 
 // ── helper scripts that run inside the sandbox ─────────────────────────────────────────────────────────
@@ -143,7 +192,7 @@ const chunks = [];
 process.stdin.on("data", (d) => chunks.push(d));
 process.stdin.on("end", () => {
   const payload = Buffer.concat(chunks).toString("utf8");
-  const s = net.connect("/evolvekit/guard.sock");
+  const s = net.connect(process.argv[3] || "/evolvekit/guard.sock");
   let out = "";
   const fail = (m) => { process.stderr.write("EvolveKit guard unreachable: " + m + "; failing closed\\n"); process.exit(2); };
   s.on("error", (e) => fail(e.message));
@@ -244,12 +293,14 @@ export interface ProxyOptions {
   agent: string;
   role: string;
   sandbox: string;
+  /** TCP listeners (macOS): every request must carry this as the proxy password, so other local processes cannot use it. */
+  authToken?: string;
   /** Test hook: resolve names to something else and allow private targets. */
   testResolve?: (host: string) => Promise<{ address: string; port?: number }>;
 }
 
 /** HTTP CONNECT proxy on a unix socket. Every connection decision is audited. */
-export function startProxy(socketPath: string, o: ProxyOptions): Server {
+export function startProxy(listenOn: string | { host: string; port: number }, o: ProxyOptions): Server {
   const principal = principalFor(o.org, o.role, o.agent);
   const audit = (effect: "allow" | "deny", host: string, reason: string, rule?: string) => {
     try {
@@ -285,6 +336,14 @@ export function startProxy(socketPath: string, o: ProxyOptions): Server {
     const refuse = (code: number, why: string) => {
       client.end(`HTTP/1.1 ${code} ${why}\r\nConnection: close\r\n\r\n`);
     };
+    if (o.authToken !== undefined) {
+      const want = "Basic " + Buffer.from(`evk:${o.authToken}`).toString("base64");
+      const got = String(req.headers["proxy-authorization"] ?? "");
+      if (got !== want) {
+        audit("deny", target, "missing or wrong proxy credentials");
+        return refuse(407, "Proxy Authentication Required");
+      }
+    }
     if (!m) return refuse(400, "Bad Request");
     const host = m[1]!.replace(/^\[|\]$/g, "").toLowerCase();
     const port = Number(m[2]);
@@ -325,8 +384,10 @@ export function startProxy(socketPath: string, o: ProxyOptions): Server {
       }
     })();
   });
-  rmSync(socketPath, { force: true });
-  http.listen(socketPath);
+  if (typeof listenOn === "string") {
+    rmSync(listenOn, { force: true });
+    http.listen(listenOn);
+  } else http.listen(listenOn.port, listenOn.host);
   return http;
 }
 

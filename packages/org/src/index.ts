@@ -17,3 +17,5 @@ export * from "./resume.js";
 export * from "./board.js";
 export * from "./trace.js";
 export * from "./trace-read.js";
+export * from "./seatbelt.js";
+export * from "./seatbelt-run.js";

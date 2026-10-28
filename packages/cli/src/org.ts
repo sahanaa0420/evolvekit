@@ -7,6 +7,7 @@ import {
   deleteOrg,
   dockerStatus,
   bwrapStatus,
+  isolationReport,
   isolationSelfTest,
   addTasks,
   loadBoard,
@@ -68,7 +69,7 @@ export interface OrgCtx {
 const USAGE = `Usage: evolve org <command>
   templates [--type T]                     list role templates (25 from agent-org plus marketing roles)
   create <name> --type engineering|marketing|testing|custom [--goal TEXT] [--id ID] [--roles a,b,c]
-         [--budget-org USD] [--budget-agent USD] [--network host,host] [--sandbox auto|worktree|copy|empty] [--isolation auto|bwrap|seatbelt|none] [--host claude|codex]
+         [--budget-org USD] [--budget-agent USD] [--network host,host] [--sandbox auto|worktree|copy|empty] [--isolation auto|required|bwrap|seatbelt|none] [--host claude|codex]
          [--approval-wait SECONDS]               hold an approval-needing call this long for a human (default 300; 0 = fail at once)
   list | show <id> | validate <id> | agents <id> | audit <id> [--effect deny|needs-approval|allow] [--limit N]
   start <id> --role ROLE --task TEXT [--wait] [--model M] [--max-budget-usd N]
@@ -146,6 +147,7 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
       }
       const d = dockerStatus();
       const bw = bwrapStatus(true);
+      const iso = isolationReport(true);
       const claude = (await import("node:child_process")).spawnSync("claude", ["--version"], {
         encoding: "utf8",
         timeout: 15_000,
@@ -161,6 +163,12 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
           container: "not implemented (docker/podman); use isolation bwrap",
         },
         isolation: {
+          platform: iso.platform,
+          selected: iso.best,
+          ...(iso.warning ? { warning: iso.warning } : {}),
+          seatbelt: iso.seatbelt.available
+            ? "available (UNTESTED on real macOS: run `evolve org doctor --probe` to check it holds on this Mac)"
+            : `unavailable: ${iso.seatbelt.detail}`,
           bwrap: bw.available
             ? "available: private fs, no network except an allowlisting proxy, hooks served from outside"
             : `unavailable: ${bw.detail}`,
@@ -169,6 +177,11 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
       if (json) out(JSON.stringify(info));
       else {
         out(`bwrap:   ${bw.available ? "yes" : "no"} (${bw.detail})`);
+        out(
+          `seatbelt: ${iso.seatbelt.available ? "yes" : "no"} (${iso.seatbelt.detail})${iso.seatbelt.available ? " [untested on real macOS: run doctor --probe]" : ""}`,
+        );
+        out(`isolation \`auto\` would use: ${iso.best}  (platform ${iso.platform})`);
+        if (iso.warning) out(`WARNING: ${iso.warning}`);
         out(`docker:  ${d.available ? "yes" : "no"} (${d.detail}) [not used: container mode is not implemented]`);
         out(`claude:  ${info.claude.available ? "yes" : "no"} (${info.claude.detail})`);
         for (const [k, v] of Object.entries(info.sandboxes)) out(`sandbox ${k.padEnd(10)} ${v}`);
@@ -191,8 +204,8 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
       const net = list(values["network"]);
       const sandbox = str(values["sandbox"]);
       const isolation = str(values["isolation"]) ?? "auto";
-      if (!["auto", "bwrap", "seatbelt", "none"].includes(isolation))
-        throw new OrgError("--isolation must be auto, bwrap, seatbelt or none");
+      if (!["auto", "required", "bwrap", "seatbelt", "none"].includes(isolation))
+        throw new OrgError("--isolation must be auto, required, bwrap, seatbelt or none");
       const aw = str(values["approval-wait"]);
       if (aw !== undefined && (!/^\d+$/.test(aw) || Number(aw) > 900))
         throw new OrgError("--approval-wait must be a whole number of seconds from 0 to 900");
@@ -309,7 +322,7 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
         out(
           values["wait"] === true
             ? `agent ${rec.id} ${rec.status}  cost ${money(rec.costUsd ?? 0)}  turns ${rec.turns ?? "?"}\n${rec.summary ?? ""}`
-            : `Started agent ${rec.id} (role ${rec.role}, cap ${money(rec.reservedUsd)}, sandbox ${rec.sandbox.mode}${rec.isolation ? " + bwrap" : ""}).\nWatch: evolve org audit ${id}   Kill: evolve org kill ${id}`,
+            : `Started agent ${rec.id} (role ${rec.role}, cap ${money(rec.reservedUsd)}, sandbox ${rec.sandbox.mode}${rec.isolation ? " + " + rec.isolation.kind : ""}).${rec.isolationWarning ? "\n!! WARNING: " + rec.isolationWarning : ""}\nWatch: evolve org audit ${id}   Kill: evolve org kill ${id}`,
         );
       return 0;
     }

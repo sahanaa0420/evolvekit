@@ -75,7 +75,11 @@ export type Budget = z.infer<typeof Budget>;
 
 export const SANDBOX_MODES = ["auto", "worktree", "copy", "empty", "container"] as const;
 /** `bwrap` = kernel namespaces (see docs/orgs.md). `auto` uses it when it works. `none` = directory sandbox only. */
-export const ISOLATION_MODES = ["none", "auto", "bwrap"] as const;
+/**
+ * `auto` = the best OS backend this machine has (bwrap on Linux, seatbelt on macOS); with none it WARNS and runs
+ * with policy checks only. `required` = any OS backend, and refuse to start when there is none.
+ */
+export const ISOLATION_MODES = ["none", "auto", "required", "bwrap", "seatbelt"] as const;
 
 export const Org = z.object({
   version: z.literal(ORG_SCHEMA_VERSION),

@@ -120,7 +120,9 @@ describe("approval wait", () => {
     expect(r.message).toMatch(/Sahana PS/);
     expect(r.message).toMatch(/not on a Friday/);
     expect(r.message).toMatch(/Do not retry/);
-    const row = readAudit(root, "w").filter((x) => x.effect === "deny").at(-1)!;
+    const row = readAudit(root, "w")
+      .filter((x) => x.effect === "deny")
+      .at(-1)!;
     expect(row.waitedMs).toBeGreaterThanOrEqual(0);
   });
 
@@ -134,7 +136,9 @@ describe("approval wait", () => {
     expect(r.message).toMatch(/NOT run/);
     expect(r.message).toMatch(/still queued/);
     expect(pending()).toHaveLength(1);
-    const row = readAudit(root, "w").filter((x) => x.effect === "needs-approval").at(-1)!;
+    const row = readAudit(root, "w")
+      .filter((x) => x.effect === "needs-approval")
+      .at(-1)!;
     expect(row.reason).toMatch(/no decision within/);
     expect(row.waitedMs).toBeGreaterThanOrEqual(900);
     // a human decides after the agent gave up; the retry (a resumed run) goes straight through
