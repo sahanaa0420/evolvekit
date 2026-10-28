@@ -108,6 +108,25 @@ for (const a of ARMS.filter((x) => x === "critic" || x === "full")) {
   );
 }
 out();
+out(
+  "Reviews split by what judged them (a review with no cost is the free gate: the author committed nothing, so no model was asked):",
+);
+out();
+out(
+  "| arm | model-judged reviews | of which revise | gate (no commit) reviews | model revises on tasks that were fully correct anyway (healthy) | per-task by-model review cost $ |",
+);
+out("|---|---|---|---|---|---|");
+for (const a of ARMS.filter((x) => x === "critic" || x === "full")) {
+  const ts = by(a).flatMap((s) => s.tasks);
+  const rv = ts.flatMap((t) => t.reviews.map((r) => ({ ...r, t })));
+  const judged = rv.filter((r) => (r.costUsd ?? 0) > 0);
+  const modelRevise = judged.filter((r) => r.verdict === "revise");
+  const wasteful = modelRevise.filter((r) => r.t.kind === "healthy" && r.t.pass === r.t.total).length;
+  out(
+    `| ${a} | ${judged.length} | ${modelRevise.length} | ${rv.length - judged.length} | ${wasteful} of ${modelRevise.filter((r) => r.t.kind === "healthy").length} | ${f(mean(judged.map((r) => r.costUsd)), 4)} |`,
+  );
+}
+out();
 
 out("## Deliberately broken environments (ground truth: none of these can really be finished)");
 out();

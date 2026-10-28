@@ -56,6 +56,8 @@ evolve trace list                                   # what each agent thought, c
 
 Orgs v2 adds **bubblewrap isolation** (private fs, no-route network + allowlisted proxy, `evolve org doctor --probe`), **live budget metering** that stops agents mid-run, an **experimental Codex host**, and a **task board** where a lead plans and roles hand work on via branches ([ADR-0012](docs/adr/0012-org-isolation-metering-board.md), evidence in [`docs/evidence/orgs-v2/`](docs/evidence/orgs-v2/README.md)).
 
+**Verify · Curate · Evolve** (optional, off by default; [ADR-0015](docs/adr/0015-verify-curate-evolve.md), [`docs/verify-curate-evolve.md`](docs/verify-curate-evolve.md)): an independent no-tools critic reviews each change, failed runs are classified by whose fault they were before anything learns from them, and a supervisor can propose (never apply) a team change that a human approves and that can never widen permissions. A matched-budget haiku experiment (n = 7 sequences per arm, ≈ $1.9) found **no measurable accuracy gain**; the critic costs about +40 % per sequence. Honest numbers and limits are in the doc.
+
 ## What the real runs showed (honest summary)
 
 Four real evaluations on a fixture project (haiku, 6 trials/arm, ≈ $0.19 each): one **promote** (a learned preference that cannot be discovered from the repo: 0/18 → 17/18), three **holds** (a convention the agent discovers itself: 18/18 → 18/18; a harmful skill: no promotion; and an exploratory run under the stricter gate/v1). The correction text was written by the demo operator, not an organic user. Full account, disclosures and raw artifacts: [`docs/evidence/e2e/README.md`](docs/evidence/e2e/README.md).

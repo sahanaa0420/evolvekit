@@ -19,9 +19,11 @@ _Last updated: 2026-10-28 (session 7: run traces). Update after every major sess
 - **Run traces: done** (ADR-0013, `docs/traces.md`, evidence `docs/evidence/trace/`): a normalised, redacted-before-write JSONL trace per org agent run (`.agentlearn/orgs/<org>/traces/`) and per hook-recorded session; the UI **Traces** tab (plus a Trace badge on org agents and Open-as-trace in Trajectories) shows prompt, assistant text, thinking **only as emitted by the host**, tool calls with results, each policy decision with its rule and reason, approvals waited on and who resolved them, skills, diffs, board handoffs and cost/tokens over time; filters, search, problems-only, step-through replay, live SSE for running agents, JSON/HTML export (`evolve trace list|export`). Real evidence: 4 haiku agents, total $0.0093 (all `actual`).
 - **Approval resume, macOS Seatbelt, compound shell, git classification, usability pass: done** (ADR-0014, `docs/orgs.md`, `docs/usability-review.md`, evidence `docs/evidence/approval-resume/`): approvals pause the agent by default (300 s, `waitSeconds` override, 0 = old) and release, reject or time out cleanly; resume-run for agents that already ended; a `sandbox-exec` backend with `auto|required|bwrap|seatbelt|none` selection, doctor report and loud no-isolation warnings (**profile/plan/selection unit-tested only, never run on a real Mac**); `&&`, `||`, `;`, pipes, subshells, simple loops and in-sandbox `cd` evaluated per sub-command with every audit attack re-tested; stash/worktree/branch -D/reflog/gc/clean etc. need approval; 14 usability fixes. Real haiku spend for demos: $0.0122.
 
+- **Verify · Curate · Evolve: done** (ADR-0015, `docs/verify-curate-evolve.md`, evidence `docs/evidence/vce/`): optional L3 critic (no tools, task + diff only, fail-closed, 1–3 rounds, per-task matched budget), failure curation (7 classes, only `agent_fault` is learned from; similar-success retrieval), a plateau supervisor that only proposes `team-change` approvals and can never escalate permissions, evolution history and learning doc, all shown in traces and the dashboard card. Experiment: haiku, 4 arms × 7 sequences × 12 tasks, $1.91 counted (≈ $2.33 with discarded and lost runs): **no measurable accuracy gain** (healthy tasks at the ceiling), critic +$0.024 per sequence (+43 %), the contradictory-spec win came from the free no-commit gate, the model critic and curation missed missing-module/script environments.
+
 ## Health
 
-- `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: see the final numbers in the session report (last full run: all green, 628 passed + 1 skipped across 38 files; `pnpm test:e2e` 9/9; a fresh-clone check was not repeated this session: no dependencies changed).
+- `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: see the final numbers in the session report (last full run (Node 20.19, 2026-10-29): all green, 878 passed + 5 skipped across 42 files (4 Codex-host tests skip without the `codex` binary, 1 live-Claude test skips by default); `pnpm test:e2e` 10/10 in real Chromium; a fresh-clone check was not repeated this session: no dependencies changed).
 - gitleaks clean (full history + docs/evidence).
 - CI workflow still staged at `ci/github-actions-ci.yml`: **owner action** to move it into `.github/workflows/` (push token lacks `workflow` scope).
 
@@ -75,6 +77,12 @@ _Last updated: 2026-10-28 (session 7: run traces). Update after every major sess
 - Hook-recorded single-agent sessions have no intermediate text, thinking, token metering or policy decisions. Codex traces carry tokens only. Runs from before traces existed are rebuilt from the run log (no thinking, no per-call links).
 - Redaction is pattern-based; trace files are local and gitignored. An SSE reconnect re-sends a snapshot. An org agent's own hook session also shows as a labelled row in the list.
 - Not measured: very long traces (thousands of steps) in the browser; the viewer renders every step.
+
+### Verify · Curate · Evolve: known limitations
+
+- No accuracy benefit was shown (n = 7 per arm, ceiling on healthy tasks, one model). The model critic cannot see environment faults from a diff; curation records a run that finishes in a broken environment as a success and its `infeasible`/`agent_fault` label is unstable; a critic revision can lose a correct task (traced once). No supervisor proposal was ever approved in an experiment.
+- The critic has no tools by design. Supervisor changes are limited to a fixed library (reviewer role, mandate line).
+- Not run: Codex host with a real model, Seatbelt on a real Mac, Windows. Codex-host tests are skipped on a machine without the `codex` binary.
 
 ## Environment notes
 
