@@ -20,10 +20,11 @@
   "dependencies": {
     "@evolvekit/policy": "workspace:*",
     "@evolvekit/protocol": "workspace:*",
-    "@evolvekit/store": "workspace:*",
-    "@evolvekit/trajectory": "workspace:*",
     "@evolvekit/reflex": "workspace:*",
     "@evolvekit/skillforge": "workspace:*",
-    "js-yaml": "4.3.2"
+    "@evolvekit/store": "workspace:*",
+    "@evolvekit/trajectory": "workspace:*",
+    "js-yaml": "4.3.2",
+    "zod": "^3.25.76"
   }
 }

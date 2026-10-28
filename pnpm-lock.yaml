@@ -138,6 +138,9 @@ importers:
       '@evolvekit/trajectory':
         specifier: workspace:*
         version: link:../trajectory
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
 
   packages/observer:
     dependencies:
@@ -174,6 +177,9 @@ importers:
       js-yaml:
         specifier: 4.3.2
         version: 4.3.2
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
 
   packages/policy:
     dependencies:
@@ -261,6 +267,9 @@ importers:
       '@evolvekit/trajectory':
         specifier: workspace:*
         version: link:../trajectory
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
 
   packages/store:
     dependencies:

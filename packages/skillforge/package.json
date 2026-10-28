@@ -19,8 +19,9 @@
   },
   "dependencies": {
     "@evolvekit/protocol": "workspace:*",
-    "@evolvekit/trajectory": "workspace:*",
+    "@evolvekit/providers": "workspace:*",
     "@evolvekit/store": "workspace:*",
-    "@evolvekit/providers": "workspace:*"
+    "@evolvekit/trajectory": "workspace:*",
+    "zod": "^3.25.76"
   }
 }
