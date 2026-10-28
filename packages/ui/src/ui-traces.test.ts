@@ -239,7 +239,7 @@ describe("traces API", () => {
     expect(jr.headers.get("content-disposition")).toMatch(
       /attachment; filename="evolvekit-trace-acme_backend-engineer-1\.json"/,
     );
-    const doc = await jr.json();
+    const doc = (await jr.json()) as { events: unknown[] };
     expect(doc).toMatchObject({ format: "evolvekit-trace", version: 1 });
     expect(doc.events.length).toBeGreaterThan(6);
 

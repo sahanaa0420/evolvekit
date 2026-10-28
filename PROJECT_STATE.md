@@ -1,6 +1,6 @@
 # PROJECT_STATE
 
-_Last updated: 2026-10-28 (session 6: audit remediation). Update after every major session._
+_Last updated: 2026-10-28 (session 7: run traces). Update after every major session._
 
 ## Status
 
@@ -16,9 +16,11 @@ _Last updated: 2026-10-28 (session 6: audit remediation). Update after every maj
 - **Audit remediation: done** (`docs/audit-remediation.md`; full audit in `/workspace/evolvekit-audit/AUDIT.md`): 6 HIGH + the top-10 list fixed, each with a regression test: undeclared `zod` deps (+ `tests/deps.test.ts`), flag-aware shell analysis (`packages/policy/src/flags.ts`: output flags, in-place rewriters, `find -delete`, jq/awk env, `rg --pre`, `git grep -O`, `sort --compress-program`), secret paths in git arguments, canonical approval fingerprints, a stricter agent env allowlist, `guard.sock` hardening (probe token, gated `record`), human-name hardening, redactor formats, IPv6/reserved ranges, `expandGlobWord` cwd, docs. Open items are listed under Limitations.
 - **Orgs v2: done** (ADR-0012, `docs/orgs.md`, evidence `docs/evidence/orgs-v2/`): bubblewrap isolation (`evolve org doctor --probe` 8/8; real network namespace + allowlisted proxy; container mode still refused, no docker/podman), live budget metering that stops agents mid-run (calibration ±6%), Playwright e2e of the Orgs UI (`pnpm test:e2e`), experimental Codex host (real codex binary + mock model only), task board (`evolve org board`; real demo with 3 haiku agents + lead, $0.0083, all actual).
 
+- **Run traces: done** (ADR-0013, `docs/traces.md`, evidence `docs/evidence/trace/`): a normalised, redacted-before-write JSONL trace per org agent run (`.agentlearn/orgs/<org>/traces/`) and per hook-recorded session; the UI **Traces** tab (plus a Trace badge on org agents and Open-as-trace in Trajectories) shows prompt, assistant text, thinking **only as emitted by the host**, tool calls with results, each policy decision with its rule and reason, approvals waited on and who resolved them, skills, diffs, board handoffs and cost/tokens over time; filters, search, problems-only, step-through replay, live SSE for running agents, JSON/HTML export (`evolve trace list|export`). Real evidence: 4 haiku agents, total $0.0093 (all `actual`).
+
 ## Health
 
-- `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: see the final numbers in the session report (last full run: all green, 604 passed + 1 skipped across 35 files; `pnpm test:e2e` 3/3; a fresh `git clone` builds and passes the same suite).
+- `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: see the final numbers in the session report (last full run: all green, 628 passed + 1 skipped across 38 files; `pnpm test:e2e` 9/9; a fresh-clone check was not repeated this session: no dependencies changed).
 - gitleaks clean (full history + docs/evidence).
 - CI workflow still staged at `ci/github-actions-ci.yml`: **owner action** to move it into `.github/workflows/` (push token lacks `workflow` scope).
 
@@ -59,6 +61,13 @@ _Last updated: 2026-10-28 (session 6: audit remediation). Update after every maj
 - **Open after the audit:** (1) CI: `ci/github-actions-ci.yml` is still staged, not active (the push token has no `workflow` scope): copy it to `.github/workflows/` yourself. (2) Git history: `git show <sha>` of a commit that once touched `.env`, and secrets under an otherwise allowed path in history, are not blocked by name; rotate anything that was ever committed. (3) The "human" check is a typed-name guard, not authentication (`isolation: none` agents can write approval files); `guard.sock` is unauthenticated against a same-user process in the sandbox (it validates and audits instead). (4) The agent host's own credential is still in the host process environment; the policy denies shell dumps of it. (5) Roles that may run code (`npm test`, `node x.js`, `make`) run that code under the sandbox, with the policy only at the hook. (6) `198.18.0.0/15` is not treated as private because fake-IP DNS (this box) resolves public hosts into it. (7) Not done: `.claude/settings.local.json` gitignore on attach (M5), UI GET endpoints without a token (L3), tiny-cap budget overshoot (L4).
 - The `slug-fixers` pending push approval (`apr_c9d4c24348`) is deliberately left for the owner to decide; the e2e test approves only throwaway data.
 - `pnpm test:e2e` needs Playwright's Chromium (`npx playwright install chromium`); it is not wired into CI.
+
+### Traces: known limitations
+
+- Hidden reasoning is not shown and never reconstructed: the haiku runs emitted thinking blocks without readable text, and the UI says so.
+- Hook-recorded single-agent sessions have no intermediate text, thinking, token metering or policy decisions. Codex traces carry tokens only. Runs from before traces existed are rebuilt from the run log (no thinking, no per-call links).
+- Redaction is pattern-based; trace files are local and gitignored. An SSE reconnect re-sends a snapshot. An org agent's own hook session also shows as a labelled row in the list.
+- Not measured: very long traces (thousands of steps) in the browser; the viewer renders every step.
 
 ## Environment notes
 

@@ -246,7 +246,14 @@ describe("Traces UI in a real browser", () => {
 
     // search narrows to the matching rule
     await page.getByPlaceholder(/Search the trace/).fill("secrets (default deny)");
-    await page.waitForFunction(() => document.querySelectorAll(".evk .st").length <= 2);
+    await page.waitForFunction(
+      () =>
+        (
+          globalThis as unknown as {
+            document: { querySelector(s: string): unknown; querySelectorAll(s: string): ArrayLike<unknown> };
+          }
+        ).document.querySelectorAll(".evk .st").length <= 2,
+    );
     await shot("t4-search");
     await page.getByPlaceholder(/Search the trace/).fill("");
 
@@ -283,7 +290,16 @@ describe("Traces UI in a real browser", () => {
     expect(await page.locator(".evk .st").count()).toBeGreaterThan(before);
     expect(await page.content()).not.toContain(FAKE_SECRET);
     updateAgent(root, "acme", AG, { status: "done", endedAt: "2026-10-28T10:00:09.000Z" });
-    await page.waitForFunction(() => !document.querySelector(".evk .live"), undefined, { timeout: 8000 });
+    await page.waitForFunction(
+      () =>
+        !(
+          globalThis as unknown as {
+            document: { querySelector(s: string): unknown; querySelectorAll(s: string): ArrayLike<unknown> };
+          }
+        ).document.querySelector(".evk .live"),
+      undefined,
+      { timeout: 8000 },
+    );
     await shot("t6-live-finished");
   });
 
@@ -343,7 +359,7 @@ describe("Traces UI in a real browser", () => {
     await offline.goto("file://" + hpath);
     await offline.locator(".evk .stats").waitFor();
     expect(await offline.locator(".evk .st").count()).toBeGreaterThan(0);
-    expect(await offline.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
+    expect(await offline.evaluate(() => (globalThis as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
     expect(requests).toEqual([]);
     if (SHOTS) await offline.screenshot({ path: join(SHOTS, "t8-exported-html-offline.png"), fullPage: true });
     await offline.close();
