@@ -5,7 +5,11 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const src = process.argv[2] ?? "/workspace/agent-org";
+const src = process.argv[2];
+if (!src) {
+  console.error("usage: node scripts/build-role-templates.mjs /path/to/agent-org");
+  process.exit(2);
+}
 const dir = join(src, "kit", ".claude", "agents");
 const ARCH = {
   orchestrator: "coordinator",

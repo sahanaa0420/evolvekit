@@ -14,8 +14,9 @@ import { OrgError, createOrg, getAgent, listApprovals, readAudit, spendOf, start
  * "model" request one chosen shell command. What is verified is Codex's hook path and our guard, not model
  * behaviour. Skipped when no Codex binary is available.
  */
-const CODEX = process.env["EVK_CODEX_BIN"] ?? "/workspace/codex-probe/node_modules/.bin/codex";
-const have = existsSync(CODEX);
+// Set EVK_CODEX_BIN to a Codex CLI binary to run them.
+const CODEX = process.env["EVK_CODEX_BIN"] ?? "";
+const have = CODEX !== "" && existsSync(CODEX);
 const BIN = fileURLToPath(new URL("../../cli/dist/bin.js", import.meta.url));
 const cli = { node: process.execPath, bin: BIN };
 
