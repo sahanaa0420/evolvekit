@@ -5,13 +5,14 @@
  * the task asks for one, so approvals, holds and costs are the product's own. Nothing is spent. Set EVK_SHOTS=<dir>
  * for screenshots.
  */
+import { launchBrowser } from "./launch.js";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect as chai, it } from "vitest";
-import { chromium, type Browser, type Locator, type Page } from "playwright";
+import { type Browser, type Locator, type Page } from "playwright";
 import { listApprovals, listOrgs, loadOrg } from "@evolvekit/org";
 import { startUi, type RunningUi } from "@evolvekit/ui";
 
@@ -97,7 +98,7 @@ const errors: string[] = [];
 
 beforeAll(async () => {
   try {
-    browser = await chromium.launch();
+    browser = await launchBrowser();
   } catch (e) {
     launchError = (e as Error).message.split("\n")[0] ?? "";
     return;
@@ -283,12 +284,13 @@ describe("leftover branches", () => {
   it("offers a safe clean-up of merged agent branches", async () => {
     if (!ready()) return;
     const g = (...a: string[]) => execFileSync("git", a, { cwd: project, stdio: "pipe" });
+    const home = g("rev-parse", "--abbrev-ref", "HEAD").toString().trim(); // main or master, per git config
     g("branch", "evolvekit/org/first-solo/old-merged"); // same commit as HEAD: already merged
     g("checkout", "-q", "-b", "evolvekit/org/first-solo/old-unmerged");
     writeFileSync(join(project, "x.txt"), "unmerged work\n");
     g("add", "x.txt");
     g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "work");
-    g("checkout", "-q", "master");
+    g("checkout", "-q", home);
     await page.goto(ui.url + "#/orgs/first-solo");
     const box = page.locator("#branch-cleanup");
     await box.waitFor({ timeout: 15_000 });

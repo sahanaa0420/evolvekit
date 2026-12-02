@@ -1,3 +1,4 @@
+import { launchBrowser } from "./launch.js";
 /**
  * Browser end-to-end test of Verify · Curate · Evolve in the Orgs dashboard (real Chromium, real server, real files).
  *
@@ -12,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { chromium, type Browser, type Page } from "playwright";
+import { type Browser, type Page } from "playwright";
 import { initAgentLearn } from "@evolvekit/store";
 import {
   createOrg,
@@ -36,7 +37,7 @@ let page: Page;
 
 beforeAll(async () => {
   try {
-    browser = await chromium.launch();
+    browser = await launchBrowser();
   } catch (e) {
     launchError = (e as Error).message.split("\n")[0] ?? "";
     return;
