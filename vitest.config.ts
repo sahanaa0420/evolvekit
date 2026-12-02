@@ -28,6 +28,9 @@ export default defineConfig({
   test: {
     include: ["packages/**/*.test.ts", "tests/**/*.test.ts"],
     pool: "forks",
+    // Above the product's own probe bounds (bwrap: 4 s + 8 s on Linux) so a slow CI runner cannot fail a test that
+    // only waited for a probe the code itself allows to take that long.
+    testTimeout: 20_000,
     // Tests must never reach a real (paid) agent: anything that would spawn `claude` without an explicit
     // stand-in gets this path, which does not exist. Tests that need an agent pass their own fake.
     env: { EVOLVEKIT_CLAUDE: "/nonexistent/evolvekit-tests-never-run-real-claude" },
