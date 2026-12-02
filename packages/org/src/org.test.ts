@@ -453,6 +453,41 @@ describe("sandboxes", () => {
     symlinkSync("/dev/zero", join(sb.dir, "zero"));
     expect(collectBranch(root, org, "f1").uncommitted.sort()).toEqual(["hook.sh", "work.txt"]);
   });
+  it("scope.repos cannot reach another repository through a symlink", () => {
+    gitRepo({ "a.txt": "1" });
+    const other = mkdtempSync(join(tmpdir(), "other-repo-"));
+    execFileSync("git", ["init", "-q"], { cwd: other });
+    writeFileSync(join(other, "b.txt"), "b");
+    execFileSync("git", ["add", "-A"], { cwd: other });
+    execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-qm", "x"], {
+      cwd: other,
+    });
+    symlinkSync(other, join(root, "vendor-link"));
+    const org = createOrg(root, {
+      name: "L",
+      goal: "g",
+      type: "engineering",
+      templates: ["backend-engineer"],
+      scope: { repos: ["vendor-link"] },
+    });
+    expect(() => createSandbox(root, org, "l1", "backend-engineer")).toThrow(/escapes the project/);
+    expect(execFileSync("git", ["branch", "--list"], { cwd: other, encoding: "utf8" })).not.toContain("evolvekit");
+    rmSync(other, { recursive: true, force: true });
+  });
+  it("collect survives an unreadable directory the agent left behind", () => {
+    gitRepo({ "a.txt": "1" });
+    const org = createOrg(root, { name: "R", goal: "g", type: "engineering", templates: ["backend-engineer"] });
+    const sb = createSandbox(root, org, "r1", "backend-engineer");
+    mkdirSync(join(sb.dir, "locked"));
+    writeFileSync(join(sb.dir, "locked", "x"), "x");
+    chmodSync(join(sb.dir, "locked"), 0o000);
+    try {
+      const c = collectBranch(root, org, "r1");
+      expect(c.uncommitted).toContain("locked/ (unreadable)");
+    } finally {
+      chmodSync(join(sb.dir, "locked"), 0o755);
+    }
+  });
   it("copy: excludes .git, .agentlearn, node_modules, symlinks and secrets; leaves the original alone", () => {
     gitRepo({ "a.txt": "1", ".env": "X=1", "node_modules/x/i.js": "x" });
     symlinkSync("/etc/hostname", join(root, "evil-link"));

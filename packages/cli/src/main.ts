@@ -466,7 +466,7 @@ export async function main(argv: string[], io: IO): Promise<number> {
         const dir = resolve(io.cwd, typeof values.dir === "string" ? values.dir : join(home, "demo"));
         let d;
         try {
-          d = await buildDemo(dir);
+          d = await buildDemo(dir, home);
         } catch (e) {
           if (e instanceof DemoError) throw new UsageError(e.message);
           throw e;

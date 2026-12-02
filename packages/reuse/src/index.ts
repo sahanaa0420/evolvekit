@@ -70,6 +70,14 @@ function eligible(s: StoredSkill, o: InstallOptions): string | undefined {
   return undefined;
 }
 
+/**
+ * May this skill be handed to an agent at all? Validated by the gate, its SKILL.md unchanged since then, and not
+ * scoped to one org. Used by install and by the MCP server alike.
+ */
+export function servable(s: StoredSkill): boolean {
+  return s.skill.validation.status === "validated" && !s.skill.org && sha256(s.markdown) === s.skill.contentHash;
+}
+
 /** Installs eligible skills and removes managed ones that are no longer eligible (syncing). */
 export function installSkills(root: string, o: InstallOptions = {}): InstallResult {
   const res: InstallResult = { installed: [], updated: [], skipped: [], removed: [] };
@@ -97,7 +105,7 @@ export function installSkills(root: string, o: InstallOptions = {}): InstallResu
       continue;
     }
     const target = join(dir, s.skill.name, "SKILL.md");
-    if (existsSync(target) && !managed) {
+    if (existsSync(join(dir, s.skill.name)) && !managed) {
       res.skipped.push({
         name: s.skill.name,
         reason: "a skill with this name already exists and is not managed by EvolveKit",
@@ -124,11 +132,13 @@ export function installSkills(root: string, o: InstallOptions = {}): InstallResu
 }
 
 function removeEntry(root: string, m: ReuseManifest, e: ManagedEntry): boolean {
-  const dir = skillsDir(root, m.host ?? "claude");
-  const target = join(dir, e.name, "SKILL.md");
+  const dir = join(skillsDir(root, m.host ?? "claude"), e.name);
+  const target = join(dir, "SKILL.md");
   if (existsSync(target)) {
     if (sha256(readFileSync(target)) !== e.sha256) return false; // user edited it: not ours to delete
-    rmSync(join(dir, e.name), { recursive: true });
+    // Only the file we wrote; anything the user added next to it stays (and keeps the folder).
+    rmSync(target);
+    if (readdirSync(dir).length === 0) rmSync(dir, { recursive: true });
   }
   m.entries = m.entries.filter((x) => x.name !== e.name);
   return true;

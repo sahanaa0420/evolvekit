@@ -117,6 +117,9 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
         const model = str(values["model"]);
         const budget = num(values["max-budget-usd"], 1);
         const trials = num(values["trials"], 6);
+        if (!(budget > 0)) throw new CommandError(`--max-budget-usd must be greater than 0 (got ${budget}).`);
+        if (!Number.isInteger(trials) || trials < 1 || trials > 1000)
+          throw new CommandError(`--trials must be a whole number from 1 to 1000 (got ${trials}).`);
         const perRun = num(values["cost-per-run"], roughCostPerRunUsd(model));
         const primaries = suite.tasks.filter((t) => t.kind === "primary").length;
         if (values["plan"] === true) {
@@ -129,7 +132,7 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
           out("  trials/arm  runs  power  est. cost");
           for (const n of [6, 10, 15, 20, 30]) {
             const runs = suite.tasks.length * n * 2;
-            const power = simulatePower({ tasks: primaries, trialsPerArm: n, baseRate, effect, reps: 2000, seed: 1 });
+            const power = simulatePower({ tasks: primaries, trialsPerArm: n, baseRate, effect, reps: 4000, seed: 1 });
             out(
               `  ${String(n).padStart(10)}  ${String(runs).padStart(4)}  ${power.toFixed(2).padStart(5)}  $${(runs * perRun).toFixed(2)}`,
             );
@@ -143,7 +146,7 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
         if (values["yes"] !== true)
           throw new CommandError(
             `This runs ${runs} real agent sessions with ${model ?? "your default Claude model"} ` +
-              `(rough estimate $${(runs * perRun).toFixed(2)}; each session is capped at $${budget}, so at most $${(runs * budget).toFixed(2)}). ` +
+              `(rough estimate $${(runs * perRun).toFixed(2)}; each session is capped at $${budget} and an infra error is retried once, so at most $${(2 * runs * budget).toFixed(2)}). ` +
               `Re-run with --yes to proceed, or add --plan to see statistical power and cost first.`,
           );
         const runner = new ClaudeAgentRunner({ ...(model ? { model } : {}), maxBudgetUsd: budget });
@@ -374,7 +377,11 @@ export function formatEvaluation(ev: Evaluation): string {
     ev.stats.deltaMH === undefined
       ? `  pass-rate delta ${f(ev.stats.passRateDelta)}  Fisher p=${f(ev.stats.fisherP, 4)}  turns change ${f(ev.stats.turnsRelativeChange)} (p=${f(ev.stats.turnsP, 4)})`
       : `  pass-rate difference ${f(ev.stats.deltaMH)}${ev.stats.deltaCI ? ` (95% CI ${f(ev.stats.deltaCI[0])} to ${f(ev.stats.deltaCI[1])})` : ""}  exact stratified p=${p(ev.stats.stratifiedP)}  turns change ${f(ev.stats.turnsRelativeChange)} (p=${p(ev.stats.turnsP)})`,
-    ...(typeof ev.spentUsd === "number" ? [`  spent $${ev.spentUsd.toFixed(4)} in total (all attempts)`] : []),
+    ...(typeof ev.spentUsd === "number"
+      ? [
+          `  spent $${ev.spentUsd.toFixed(4)} in total (all attempts)${ev.unpricedAttempts ? `, plus ${ev.unpricedAttempts} attempt(s) whose cost was not reported` : ""}`,
+        ]
+      : []),
     `  VERDICT: ${ev.decision.verdict.toUpperCase()}`,
     ...ev.decision.reasons.map((r) => `    - ${r}`),
   ].join("\n");

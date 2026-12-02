@@ -26,9 +26,9 @@ installed only into `.claude/skills`, and agents built on other frameworks could
    - turns compared by a within-task permutation;
    - fail closed: per-cell infra-error caps, and a guard task not measured in both arms means HOLD.
 2. **Integrity:**
-   - only the latest evaluation of a skill's current content can be applied;
+   - only the latest evaluation of a skill's current content can be applied, Bonferroni-corrected for every evaluation of that content;
    - scripted evaluations never change status;
-   - verifier files listed in `protect` are restored before verifying;
+   - the verifier runs on a private copy, with the files listed in `protect` restored;
    - spend counts every attempt;
    - the host-reported model id is recorded;
    - a demoted skill is uninstalled from every host.

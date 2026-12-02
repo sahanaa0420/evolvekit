@@ -83,7 +83,7 @@ export class ClaudeAgentRunner implements Runner {
       "Bash,Read,Edit,Write,Glob,Grep,Skill",
       "--max-turns",
       String(ctx.task.maxTurns),
-      ...(this.o.maxBudgetUsd ? ["--max-budget-usd", String(this.o.maxBudgetUsd)] : []),
+      ...(this.o.maxBudgetUsd !== undefined ? ["--max-budget-usd", String(this.o.maxBudgetUsd)] : []),
       ...(this.o.model ? ["--model", this.o.model] : []),
     ];
     const started = Date.now();
@@ -93,7 +93,19 @@ export class ClaudeAgentRunner implements Runner {
         // Auto-memory is disabled so trials neither read nor write ~/.claude/projects (confound + isolation).
         env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", ...this.o.env },
         stdio: ["ignore", "pipe", "pipe"],
+        // Own process group, so whatever the agent started in the background dies with the session.
+        detached: process.platform !== "win32",
       });
+      const killGroup = () => {
+        try {
+          if (child.pid && process.platform !== "win32") process.kill(-child.pid, "SIGKILL");
+          else child.kill("SIGKILL");
+        } catch {
+          /* already gone */
+        }
+      };
+      // Leftover background processes keep stdout open; end them when the session's own process exits.
+      child.on("exit", killGroup);
       let buf = "";
       let stderr = "";
       const toolNames: string[] = [];
@@ -135,7 +147,7 @@ export class ClaudeAgentRunner implements Runner {
         }
       });
       child.stderr.on("data", (d: Buffer) => (stderr = (stderr + d.toString("utf8")).slice(-500)));
-      const timer = setTimeout(() => child.kill("SIGKILL"), this.o.timeoutMs ?? 600_000);
+      const timer = setTimeout(killGroup, this.o.timeoutMs ?? 600_000);
       child.on("error", (e) => {
         clearTimeout(timer);
         resolve({ turns: null, costUsd: null, durationMs: null, toolNames, error: `spawn failed: ${e.message}` });

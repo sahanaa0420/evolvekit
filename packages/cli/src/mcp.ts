@@ -1,6 +1,7 @@
 import { createInterface } from "node:readline";
 import { SCHEMA_VERSION, type Lesson } from "@evolvekit/protocol";
 import { Store, listSkills, type StoredSkill } from "@evolvekit/store";
+import { servable } from "@evolvekit/reuse";
 import { fingerprint } from "@evolvekit/trajectory";
 import { Observer } from "@evolvekit/observer";
 
@@ -77,7 +78,8 @@ const TOOLS = [
 ];
 
 const words = (s: string) => new Set(s.toLowerCase().match(/[a-z0-9][a-z0-9._/-]{2,}/g) ?? []);
-const live = (s: StoredSkill) => s.skill.validation.status === "validated";
+// Same rule as `reuse install`: validated, untampered since validation, not org-scoped.
+const live = (s: StoredSkill) => servable(s);
 const bodyOf = (md: string) => md.replace(/^---\n[\s\S]*?\n---\n?/, "").trim();
 
 function recall(root: string, task: string, limit: number) {
@@ -143,7 +145,7 @@ function callTool(o: McpOptions, name: string, args: Obj) {
       if (!s) return text(`No skill "${String(args["name"])}".`, undefined, true);
       if (!live(s))
         return text(
-          `${s.skill.name} is ${s.skill.validation.status}: only validated skills are served.`,
+          `${s.skill.name} is not served: only validated skills whose SKILL.md is unchanged since validation (and not org-scoped) are.`,
           undefined,
           true,
         );

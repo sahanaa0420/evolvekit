@@ -1,10 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { tmpdir } from "node:os";
 import { listEvaluations, listSkills } from "@evolvekit/store";
 import { run, tmp } from "./helpers.js";
 
 const repo = (p: string) => new URL(`../${p}`, import.meta.url);
+
+// Never touch the real ~/.evolvekit from tests.
+const HOME = mkdtempSync(join(tmpdir(), "evk-demo-home-"));
+beforeAll(() => void (process.env["EVOLVEKIT_HOME"] = HOME));
+afterAll(() => void delete process.env["EVOLVEKIT_HOME"]);
 
 describe("evolve demo (no model, no cost)", () => {
   it("builds a project with sessions, lessons, candidate skills and the real promoted skill with its evaluation", async () => {
@@ -35,6 +41,23 @@ describe("evolve demo (no model, no cost)", () => {
     expect(readFileSync(join(other, "keep.txt"), "utf8")).toBe("x");
     t.cleanup();
   });
+  it("a marker file copied or committed into another folder does not make it deletable", async () => {
+    const t = tmp();
+    const victim = join(t.dir, "someone-elses-project");
+    mkdirSync(victim);
+    writeFileSync(join(victim, ".evolvekit-demo"), "planted");
+    writeFileSync(join(victim, "main.c"), "int main(){}");
+    const r = await run(t.dir, ["demo", "--no-ui", "--dir", victim]);
+    expect(r.code).toBe(2);
+    expect(readFileSync(join(victim, "main.c"), "utf8")).toBe("int main(){}");
+    t.cleanup();
+  });
+  it("works when the folder path has characters JSON must escape (Windows backslashes, quotes)", async () => {
+    const t = tmp();
+    const dir = join(t.dir, 'odd "name" \\ here');
+    expect((await run(t.dir, ["demo", "--no-ui", "--dir", dir])).code).toBe(0);
+    t.cleanup();
+  });
   it("defaults to a private per-user folder and refuses a symlinked target", async () => {
     const t = tmp();
     const home = join(t.dir, "home");
@@ -48,7 +71,7 @@ describe("evolve demo (no model, no cost)", () => {
       symlinkSync(join(home, "demo"), link);
       expect((await run(t.dir, ["demo", "--no-ui", "--dir", link])).code).toBe(2);
     } finally {
-      delete process.env["EVOLVEKIT_HOME"];
+      process.env["EVOLVEKIT_HOME"] = HOME;
       t.cleanup();
     }
   });

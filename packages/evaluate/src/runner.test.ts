@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -72,5 +72,22 @@ describe("resolved model", () => {
     });
     const out = await r.run(ctx());
     expect(out.model).toBe("claude-haiku-5-5-20261001");
+  });
+});
+
+describe("process cleanup", () => {
+  it("kills background processes the agent session left behind", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bg-"));
+    const pidFile = join(dir, "pid");
+    const bin = join(dir, "claude");
+    writeFileSync(
+      bin,
+      `#!/bin/sh\nsleep 30 &\necho $! > ${JSON.stringify(pidFile)}\necho '${JSON.stringify(result)}'\n`,
+    );
+    chmodSync(bin, 0o755);
+    await new ClaudeAgentRunner({ command: bin }).run(ctx());
+    const pid = Number(readFileSync(pidFile, "utf8").trim());
+    await new Promise((r) => setTimeout(r, 100));
+    expect(() => process.kill(pid, 0)).toThrow();
   });
 });

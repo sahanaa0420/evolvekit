@@ -31,7 +31,13 @@ export interface SandboxInfo {
 }
 
 const git = (cwd: string, args: string[]) =>
-  spawnSync("git", args, { cwd, encoding: "utf8", timeout: 60_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+  spawnSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    timeout: 60_000,
+    maxBuffer: 64 * 1024 * 1024, // `ls-tree -r` of a large repository is several MB
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+  });
 
 export function isGitRepoWithCommit(dir: string): boolean {
   return git(dir, ["rev-parse", "--verify", "-q", "HEAD"]).status === 0;
@@ -121,6 +127,13 @@ export function createSandbox(
   const repo = resolve(root, repoRel);
   if (repo !== resolve(root) && !repo.startsWith(resolve(root) + sep))
     throw new OrgError("scope.repos escapes the project");
+  // …and not through a symlink either (a link inside the project to another repository).
+  if (existsSync(repo)) {
+    const realRepo = realpathSync(repo);
+    const realRoot = realpathSync(root);
+    if (realRepo !== realRoot && !realRepo.startsWith(realRoot + sep))
+      throw new OrgError("scope.repos escapes the project (through a symlink)");
+  }
   const patterns = prunePatterns(org, roleId);
 
   if (mode === "empty") {
@@ -230,7 +243,13 @@ function readRegularCapped(path: string, cap: number): Buffer | "too-big" | unde
  * running git there on the host would execute it. The branch's tree is read from the trusted repository and
  * compared by git blob hash computed here. Symlinks are skipped (never followed); the walk is capped.
  */
-function uncommittedFiles(repo: string, branch: string, dir: string, cap = 20_000): string[] {
+function uncommittedFiles(
+  repo: string,
+  branch: string,
+  dir: string,
+  cap = 20_000,
+  byteBudget = 256 * 1024 * 1024,
+): string[] {
   const tree = new Map<string, string>();
   for (const e of git(repo, ["ls-tree", "-r", "-z", branch]).stdout.split("\0")) {
     const m = /^\d+ blob ([0-9a-f]+)\t(.+)$/s.exec(e);
@@ -238,14 +257,29 @@ function uncommittedFiles(repo: string, branch: string, dir: string, cap = 20_00
   }
   const out: string[] = [];
   let seen = 0;
+  let hashed = 0;
   const visit = (d: string): void => {
-    for (const ent of readdirSync(d, { withFileTypes: true })) {
+    let ents;
+    try {
+      ents = readdirSync(d, { withFileTypes: true });
+    } catch {
+      // The agent made it unreadable: report it rather than fail the whole collect.
+      out.push(`${relative(dir, d).split(sep).join("/")}/ (unreadable)`);
+      return;
+    }
+    for (const ent of ents) {
       if (ent.name === ".git" || ++seen > cap) continue;
       const abs = join(d, ent.name);
       if (ent.isDirectory()) visit(abs);
       else if (ent.isFile()) {
         const rel = relative(dir, abs).split(sep).join("/");
+        if (hashed > byteBudget) {
+          // Over the hashing budget: only new files can still be told apart cheaply.
+          if (!tree.has(rel)) out.push(rel);
+          continue;
+        }
         const buf = readRegularCapped(abs, 50 * 1024 * 1024);
+        if (buf !== undefined && buf !== "too-big") hashed += buf.length;
         if (buf === undefined) continue; // swapped for a link, FIFO or device since the listing: skip
         const sha =
           buf === "too-big" ? "" : createHash("sha1").update(`blob ${buf.length}\0`).update(buf).digest("hex");

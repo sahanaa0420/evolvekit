@@ -1,5 +1,6 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { SCHEMA_VERSION, Lesson, Skill, type Evaluation, type TrialRecord } from "@evolvekit/protocol";
 import { Store, initAgentLearn, writeEvaluation, writeSkill } from "@evolvekit/store";
@@ -40,19 +41,34 @@ export interface DemoSummary {
  * through the real pipeline (observe → reflect → forge), and the REAL skill from recorded run B2 is added with its
  * 60 real trials, re-analysed under gate/v3, promoted and installed.
  */
-export async function buildDemo(dir: string): Promise<DemoSummary> {
+/**
+ * The token that proves a folder is a demo THIS user created: kept in their private EvolveKit home and written into
+ * the folder's marker. A marker copied or committed from elsewhere does not carry it, so that folder is never wiped.
+ */
+function demoToken(home: string): string {
+  const f = join(home, "demo-token");
+  if (!existsSync(f)) {
+    mkdirSync(home, { recursive: true, mode: 0o700 });
+    writeFileSync(f, randomBytes(16).toString("hex") + "\n", { mode: 0o600, flag: "wx" });
+  }
+  return readFileSync(f, "utf8").trim();
+}
+
+export async function buildDemo(dir: string, home: string): Promise<DemoSummary> {
+  const token = demoToken(home);
   if (existsSync(dir) || lstatExists(dir)) {
     if (lstatSync(dir).isSymbolicLink()) throw new DemoError(`${dir} is a symlink; choose a real folder with --dir.`);
     if (readdirSync(dir).length) {
-      if (!existsSync(join(dir, MARKER)))
-        throw new DemoError(`${dir} exists and is not an EvolveKit demo; choose another --dir.`);
+      const marker = join(dir, MARKER);
+      const mine = existsSync(marker) && readFileSync(marker, "utf8").includes(token);
+      if (!mine) throw new DemoError(`${dir} exists and is not a demo you created; choose another --dir.`);
       rmSync(dir, { recursive: true, force: true });
     }
   }
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(dir, 0o700);
   initAgentLearn(dir, "evolvekit-demo");
-  writeFileSync(join(dir, MARKER), "Created by `evolve demo`; safe to delete.\n");
+  writeFileSync(join(dir, MARKER), `Created by \`evolve demo\`; safe to delete.\n${token}\n`);
   const store = Store.open(dir);
   try {
     const observer = new Observer(store);
@@ -61,7 +77,10 @@ export async function buildDemo(dir: string): Promise<DemoSummary> {
       for (const line of readFileSync(join(DATA, "sessions", f), "utf8")
         .split("\n")
         .filter(Boolean)) {
-        const p = JSON.parse(line.replaceAll("/repo/demo", dir)) as unknown;
+        // Substitute after parsing: a path with \\ or " (every Windows path) would break the JSON text.
+        const p = JSON.parse(line, (_k, v: unknown) =>
+          typeof v === "string" ? v.replaceAll("/repo/demo", dir) : v,
+        ) as unknown;
         if (!isClaudeHookPayload(p)) continue;
         const obs = mapClaudeHook(p);
         if (obs) observer.observe(obs);

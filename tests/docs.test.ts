@@ -38,7 +38,7 @@ describe("docs match the code", () => {
     const p = a.stats.stratifiedP!.toExponential(1);
     for (const f of ["README.md", "docs/method.md"]) {
       expect(read(f), f).toContain(ci);
-      expect(read(f).replace("·10⁻⁹", "e-9"), f).toContain(p);
+      expect(read(f).replaceAll("·10⁻⁹", "e-9"), f).toContain(p);
     }
   });
 });

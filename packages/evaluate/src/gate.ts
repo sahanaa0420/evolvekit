@@ -70,6 +70,8 @@ export interface GateInput {
   guardsMeasured: boolean;
   stats: {
     deltaMH: number | null;
+    /** Pooled (unstratified) difference: the quantity `deltaCI` is an interval for. */
+    passRateDelta?: number | null;
     deltaCI: [number, number] | null;
     stratifiedP: number | null;
     reverseStratifiedP: number | null;
@@ -81,6 +83,10 @@ export interface GateInput {
   };
 }
 
+/** Thresholds are compared with a tolerance so floating point (0.15 → 0.14999999999999997) cannot flip a verdict. */
+const EPS = 1e-9;
+const below = (p: number, alpha: number) => p < alpha - EPS;
+
 export function decide(i: GateInput): Evaluation["decision"] {
   const reasons: string[] = [];
   const rule = PROMOTION_RULE_V3;
@@ -88,13 +94,13 @@ export function decide(i: GateInput): Evaluation["decision"] {
   const g = i.guard;
   const guardText = `${g.treatmentPasses}/${g.treatmentTrials} with skill vs ${g.baselinePasses}/${g.baselineTrials} without`;
   if (!i.safetyPassed) return { verdict: "reject", rule, reasons: ["safety lint failed", ...i.safetyFindings] };
-  if (s.guardReverseP !== null && s.guardReverseP < GATE.alpha)
+  if (s.guardReverseP !== null && below(s.guardReverseP, GATE.alpha))
     return {
       verdict: "reject",
       rule,
       reasons: [`guard regression: ${guardText} (exact stratified p=${fmt(s.guardReverseP)})`],
     };
-  if (s.reverseStratifiedP !== null && s.reverseStratifiedP < GATE.alpha)
+  if (s.reverseStratifiedP !== null && below(s.reverseStratifiedP, GATE.alpha))
     return {
       verdict: "reject",
       rule,
@@ -109,7 +115,7 @@ export function decide(i: GateInput): Evaluation["decision"] {
     hold(`infra error rate ${(i.maxCellErrorRate * 100).toFixed(0)}% in one arm > ${GATE.maxErrorRate * 100}%`);
   if (!i.guardsMeasured)
     hold("guard tasks were not measured in both arms (errored trials): cannot rule out a regression");
-  if (s.guardDelta !== null && s.guardDelta < -GATE.maxGuardDrop)
+  if (s.guardDelta !== null && s.guardDelta < -GATE.maxGuardDrop - EPS)
     hold(`possible guard regression: ${guardText} (not significant; run more trials)`);
   const invRate = i.treatment.trials ? (i.treatment.skillInvoked ?? 0) / i.treatment.trials : 0;
   if (invRate < GATE.minInvocationRate)
@@ -118,16 +124,24 @@ export function decide(i: GateInput): Evaluation["decision"] {
     );
 
   const a2 = GATE.alpha / 2;
-  const quality = s.deltaMH !== null && s.deltaMH >= GATE.minPassDelta && s.stratifiedP !== null && s.stratifiedP < a2;
+  const quality =
+    s.deltaMH !== null && s.deltaMH >= GATE.minPassDelta - EPS && s.stratifiedP !== null && below(s.stratifiedP, a2);
   const efficiency =
     s.deltaMH !== null &&
-    s.deltaMH >= 0 &&
+    s.deltaMH >= -EPS &&
     s.turnsRelativeChange !== null &&
-    s.turnsRelativeChange <= -GATE.minTurnsReduction &&
+    s.turnsRelativeChange <= -GATE.minTurnsReduction + EPS &&
     s.turnsP !== null &&
-    s.turnsP < a2 &&
-    (s.costRelativeChange === null || s.costRelativeChange <= GATE.maxCostIncrease);
-  const effect = `pass-rate difference ${fmt(s.deltaMH)}${s.deltaCI ? ` (95% CI [${s.deltaCI[0].toFixed(3)}, ${s.deltaCI[1].toFixed(3)}])` : ""}`;
+    below(s.turnsP, a2) &&
+    // fail closed: an efficiency win must be shown not to cost more
+    s.costRelativeChange !== null &&
+    s.costRelativeChange <= GATE.maxCostIncrease + EPS;
+  const ci = s.deltaCI ? `95% CI [${s.deltaCI[0].toFixed(3)}, ${s.deltaCI[1].toFixed(3)}]` : "";
+  // The interval is Newcombe's for the pooled difference; with balanced arms that equals the stratified estimate.
+  const pooledDiffers = s.passRateDelta != null && s.deltaMH !== null && Math.abs(s.passRateDelta - s.deltaMH) > 0.005;
+  const effect = `pass-rate difference ${fmt(s.deltaMH)}${
+    ci ? (pooledDiffers ? ` (pooled ${fmt(s.passRateDelta!)}, ${ci})` : ` (${ci})`) : ""
+  }`;
   if (!quality && !efficiency)
     hold(
       `no significant benefit: ${effect}, exact stratified p=${fmt(s.stratifiedP)}; turns change ${fmt(s.turnsRelativeChange)} (permutation p=${fmt(s.turnsP)})`,

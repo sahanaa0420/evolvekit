@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -103,6 +104,38 @@ describe("promotion gate gate/v3 (pre-registered rule)", () => {
     const d = decide(base({ guardsMeasured: false, stats: st({ guardDelta: null, guardReverseP: null }) }));
     expect(d.verdict).toBe("hold");
     expect(d.reasons.join(" ")).toMatch(/guard tasks were not measured/);
+  });
+  it("efficiency fails closed when cost cannot be compared", () =>
+    expect(
+      decide(
+        base({
+          stats: st({
+            deltaMH: 0,
+            stratifiedP: 0.6,
+            turnsRelativeChange: -0.5,
+            turnsP: 0.001,
+            costRelativeChange: null,
+          }),
+        }),
+      ).verdict,
+    ).toBe("hold"));
+  it("thresholds are not lost to floating point (Δ that is really 0, 0.15, and a guard drop of exactly 0.10)", () => {
+    const eff = st({
+      deltaMH: -1.85e-17,
+      stratifiedP: 0.6,
+      turnsRelativeChange: -0.5,
+      turnsP: 0.001,
+      costRelativeChange: 0,
+    });
+    expect(decide(base({ stats: eff })).verdict).toBe("promote");
+    expect(decide(base({ stats: st({ deltaMH: 0.14999999999999997, stratifiedP: 0.001 }) })).verdict).toBe("promote");
+    expect(decide(base({ stats: st({ guardDelta: -0.10000000000000009, guardReverseP: 0.4 }) })).verdict).toBe(
+      "promote",
+    );
+  });
+  it("names the pooled difference when the interval is not centred on the stratified estimate", () => {
+    const d = decide(base({ stats: { ...st({ deltaMH: 0.25, deltaCI: [0.36, 0.888] }), passRateDelta: 0.62 } }));
+    expect(d.reasons.join(" ")).toMatch(/pooled 0\.620, 95% CI \[0\.360, 0\.888\]/);
   });
   it("holds when the skill was not invoked (no attribution)", () =>
     expect(decide(base({ treatment: { trials: 10, passes: 9, skillInvoked: 1 } })).verdict).toBe("hold"));
@@ -312,6 +345,89 @@ describe("harness (scripted runner: plumbing only, evidence of nothing about a r
     });
     const ev = await runEvaluation({ root, skill, suite: rigged, runner, trialsPerArm: 1, concurrency: 1 });
     expect(ev.trials.every((t) => !t.passed)).toBe(true);
+  });
+  it("a background process the agent left running cannot rig the check after it is restored", async () => {
+    const { root, skill } = await setup();
+    const rigged = parseSuite({
+      name: "bg",
+      tasks: [
+        {
+          id: "p1",
+          kind: "primary",
+          prompt: "x",
+          files: { "check.sh": "exit 1" },
+          protect: ["check.sh"],
+          verify: { command: "sh check.sh" },
+        },
+      ],
+    });
+    const pids: number[] = [];
+    const runner = new ScriptedRunner(({ workdir }) => {
+      const c = spawn("sh", ["-c", 'while :; do echo "exit 0" > check.sh 2>/dev/null; sleep 0.002; done'], {
+        cwd: workdir,
+        detached: true,
+        stdio: "ignore",
+      });
+      c.unref();
+      pids.push(c.pid!);
+      return {};
+    });
+    try {
+      const ev = await runEvaluation({
+        root,
+        skill,
+        suite: rigged,
+        runner,
+        trialsPerArm: 2,
+        concurrency: 1,
+        keepWorkdirs: true,
+      });
+      expect(ev.trials.map((t) => t.passed)).toEqual([false, false, false, false]);
+    } finally {
+      for (const p of pids) process.kill(p, "SIGKILL");
+    }
+  });
+  it("an agent that breaks a protected path fails its own trial instead of crashing the evaluation", async () => {
+    const { root, skill } = await setup();
+    const s2 = parseSuite({
+      name: "brk",
+      tasks: [
+        {
+          id: "p1",
+          kind: "primary",
+          prompt: "x",
+          files: { "t/check.sh": "exit 0" },
+          protect: ["t/check.sh"],
+          verify: { command: "sh t/check.sh" },
+        },
+      ],
+    });
+    const runner = new ScriptedRunner(({ workdir }) => {
+      rmSync(join(workdir, "t"), { recursive: true });
+      writeFileSync(join(workdir, "t"), "now a file");
+      return {};
+    });
+    const ev = await runEvaluation({ root, skill, suite: s2, runner, trialsPerArm: 1, concurrency: 1 });
+    expect(ev.trials.map((t) => [t.passed, t.error])).toEqual([
+      [false, undefined],
+      [false, undefined],
+    ]);
+  });
+  it("rejects a non-integer trial count before running anything", async () => {
+    const { root, skill } = await setup();
+    let runs = 0;
+    const runner = new ScriptedRunner(() => (runs++, {}));
+    await expect(runEvaluation({ root, skill, suite, runner, trialsPerArm: 2.5 })).rejects.toThrow(/trialsPerArm/);
+    expect(runs).toBe(0);
+  });
+  it("counts attempts whose cost the host did not report", async () => {
+    const { root, skill } = await setup();
+    const runner = new ScriptedRunner(({ task, workdir }) => {
+      writeFileSync(join(workdir, task.id === "g1" ? "g.txt" : "ok.txt"), "1");
+      return { costUsd: null };
+    });
+    const ev = await runEvaluation({ root, skill, suite, runner, trialsPerArm: 1, concurrency: 1 });
+    expect(ev.unpricedAttempts).toBe(4);
   });
   it("refuses a protected path that is not one of the task's files", () =>
     expect(() =>

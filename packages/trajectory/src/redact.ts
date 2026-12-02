@@ -204,13 +204,21 @@ export class Redactor {
   }
 }
 
-/** Collects candidate file paths from a tool payload (file_path, path, filePath, notebook_path). */
+/**
+ * Collects candidate file paths from a tool payload: keys such as file_path, path, filePath, notebook_path,
+ * target_file, filename, file, dir, directory, cwd (and arrays of them). Erring towards more paths only means more
+ * `.agentlearnignore` matches, never fewer.
+ */
+const PATH_KEY =
+  /^(file_?path|filepath|path|paths|notebook_path|target_file|target_path|filename|file|files|dir|directory|cwd|source|destination)$/i;
 export function pathsIn(v: unknown): string[] {
   const out: string[] = [];
   const walk = (x: unknown, depth: number): void => {
     if (depth > 4 || !x || typeof x !== "object") return;
     for (const [k, val] of Object.entries(x)) {
-      if (typeof val === "string" && /^(file_?path|path|filePath|notebook_path)$/.test(k)) out.push(val);
+      if (typeof val === "string" && PATH_KEY.test(k)) out.push(val);
+      else if (Array.isArray(val) && PATH_KEY.test(k))
+        out.push(...val.filter((p): p is string => typeof p === "string"));
       else walk(val, depth + 1);
     }
   };

@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SCHEMA_VERSION, type Evaluation, type TrialRecord } from "@evolvekit/protocol";
@@ -56,13 +56,32 @@ function prepareWorkdir(task: Task, arm: "baseline" | "treatment", skill: Stored
   return dir;
 }
 
-function verify(task: Task, workdir: string): Promise<{ passed: boolean; output: string }> {
-  for (const p of task.protect) {
-    const full = join(workdir, p);
-    rmSync(full, { recursive: true, force: true });
-    mkdirSync(dirname(full), { recursive: true });
-    writeFileSync(full, task.files[p]!);
+/**
+ * Runs the verifier on a private COPY of the workdir with protected files restored: anything the agent left
+ * running in the workdir cannot touch what is checked. A copy or restore the agent made impossible fails the trial.
+ */
+// ponytail: copies the whole workdir per trial; fine for fixture-sized tasks, use a reflink/overlay copy if tasks grow.
+async function verify(task: Task, workdir: string): Promise<{ passed: boolean; output: string }> {
+  const dir = mkdtempSync(join(tmpdir(), `evk-verify-${task.id}-`));
+  try {
+    try {
+      cpSync(workdir, dir, { recursive: true, verbatimSymlinks: true });
+      for (const p of task.protect) {
+        const full = join(dir, p);
+        rmSync(full, { recursive: true, force: true });
+        mkdirSync(dirname(full), { recursive: true });
+        writeFileSync(full, task.files[p]!);
+      }
+    } catch (e) {
+      return { passed: false, output: `could not restore the protected files: ${(e as Error).message.slice(0, 200)}` };
+    }
+    return await runVerifier(task, dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function runVerifier(task: Task, workdir: string): Promise<{ passed: boolean; output: string }> {
   return new Promise((resolve) => {
     execFile(
       "sh",
@@ -105,9 +124,12 @@ export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
       for (const arm of ["baseline", "treatment"] as const) jobs.push({ task, arm, trial: t });
   const order = shuffle(jobs, prng(o.seed ?? 1));
 
+  if (!Number.isInteger(o.trialsPerArm) || o.trialsPerArm < 1)
+    throw new Error(`trialsPerArm must be a positive integer (got ${o.trialsPerArm})`);
   const records: TrialRecord[] = [];
   let spentUsd = 0;
   let sawCost = false;
+  let unpricedAttempts = 0;
   if (safetyPassed) {
     await pool(order, o.concurrency ?? 2, async ({ task, arm, trial }) => {
       let outcome: RunnerOutcome | undefined;
@@ -124,7 +146,7 @@ export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
         if (outcome.costUsd !== null) {
           spentUsd += outcome.costUsd;
           sawCost = true;
-        }
+        } else unpricedAttempts++;
         if (!outcome.error) break;
       }
       const out = outcome!;
@@ -190,6 +212,7 @@ export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
     guard,
     stats,
     spentUsd: sawCost ? spentUsd : null,
+    unpricedAttempts,
     trials: records,
     decision,
   };

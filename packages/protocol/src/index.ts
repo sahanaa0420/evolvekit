@@ -260,6 +260,8 @@ export const Evaluation = z.object({
   }),
   /** Total model spend of the evaluation, including retried, errored and guard trials. */
   spentUsd: z.number().nullable().optional(),
+  /** Attempts whose cost the host never reported (crash, timeout): `spentUsd` is a lower bound when > 0. */
+  unpricedAttempts: z.number().int().nonnegative().optional(),
   trials: z.array(TrialRecord),
   decision: z.object({
     verdict: z.enum(["promote", "hold", "reject"]),

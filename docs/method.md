@@ -14,8 +14,10 @@ that rule, explains each choice, and states what it cannot tell you.
   installed where the agent loads skills). Each trial starts from a fresh copy of the task files. All trials are
   shuffled with a seeded PRNG and run with bounded concurrency.
 - **Integrity.**
-  - Files listed in the task's `protect` (the checker and existing tests) are rewritten from the suite before the
-    verifier runs, so an agent cannot pass by editing the check.
+  - The verifier runs on a private copy of the workdir, with the files listed in the task's `protect` (the checker
+    and existing tests) rewritten from the suite. An agent cannot pass by editing the check, and nothing it left
+    running in the background can touch what is checked. Claude sessions run in their own process group, which is
+    killed when the session ends.
   - Infrastructure errors (crash, auth, timeout) are retried once, then excluded and counted.
   - Total spend includes every attempt (`spentUsd`), and the model id the host actually ran is recorded
     (`resolvedModel`).
@@ -31,8 +33,9 @@ For task _k_, let the treatment arm pass `a_k` of `n_tk` trials and the baseline
 - **Effect size: the Mantel–Haenszel risk difference**
   Δ_MH = Σ_k w_k (a_k/n_tk − b_k/n_bk) / Σ_k w_k, with w_k = n_tk·n_bk / (n_tk + n_bk).
   With balanced arms this equals the pooled pass-rate difference.
-- **Interval: Newcombe's hybrid score interval** (method 10 in Newcombe, 1998) for the pass-rate difference, built
-  from Wilson intervals. Unlike a Wald interval it stays informative at 0/n and n/n, which is where learned skills
+- **Interval: Newcombe's hybrid score interval** (method 10 in Newcombe, 1998) for the pooled pass-rate difference,
+  built from Wilson intervals. With balanced arms that is Δ_MH; when errored trials unbalance the arms, the verdict
+  names both. Unlike a Wald interval it stays informative at 0/n and n/n, which is where learned skills
   often land (0/18 → 17/18). Tested against the paper's worked example (56/70 − 48/80 → 0.0524 to 0.3339).
 - **Test: the exact conditional stratified test** (the exact form of the Cochran–Mantel–Haenszel test). Under "the
   skill makes no difference in any task", given each task's total passes, the treatment passes in task _k_ follow a
@@ -41,7 +44,8 @@ For task _k_, let the treatment arm pass `a_k` of `n_tk` trials and the baseline
   12 decimals).
 - **Efficiency route.** Mean turns are compared with a permutation test that shuffles arm labels **within** each task.
 - **Multiplicity.** A skill can be promoted on quality or on efficiency, so α = 0.05 is split between the two routes
-  (Bonferroni, 0.025 each).
+  (Bonferroni, 0.025 each). Thresholds are compared with a 10⁻⁹ tolerance, so floating point cannot flip a verdict,
+  and the efficiency route fails closed when cost cannot be compared.
 
 ## Decision rule (gate/v3)
 
@@ -67,8 +71,9 @@ human.
 
 **Integrity of the decision.**
 
-- Only the **latest** evaluation of a skill's exact content can be applied. Re-running until one evaluation passes,
-  then applying that one, is refused.
+- Only the **latest** evaluation of a skill's exact content can be applied, and its promoting p-value must survive
+  a **Bonferroni correction for every evaluation of that content** (k evaluations → p · k < α). Re-running until one
+  passes buys nothing; a strong result such as run B2 (p ≈ 9·10⁻⁹) is unaffected.
 - Scripted evaluations never change status.
 - Changing a skill's text changes its hash and voids its evaluations.
 - A skill that is later rejected, deprecated or decays is uninstalled from every agent.

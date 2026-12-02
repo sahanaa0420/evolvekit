@@ -118,15 +118,24 @@ export function toObservations(
       ...(filterContext ? { filterContext } : {}),
     });
   const call = (id: string | undefined, name: string, rawInput: unknown) => {
-    const n = normaliseTool(name, parseArgs(rawInput));
+    const raw = parseArgs(rawInput);
+    const n = normaliseTool(name, raw);
     if (id) {
       names.set(id, n.toolName);
-      inputs.set(id, n.input);
+      inputs.set(id, raw); // the ORIGINAL arguments: normalising must not hide a path from .agentlearnignore
     }
-    push("tool.call", { toolName: n.toolName, ...(id ? { toolCallId: id } : {}), input: n.input }, "tool_call");
+    push("tool.call", { toolName: n.toolName, ...(id ? { toolCallId: id } : {}), input: n.input }, "tool_call", {
+      input: raw,
+    });
   };
   const result = (id: string | undefined, content: unknown, isError?: boolean) => {
-    const text = typeof content === "string" ? content : textOf(content);
+    // Without its call we cannot tell which file this output came from, so it is not recorded.
+    const paired = !!id && inputs.has(id);
+    const text = paired
+      ? typeof content === "string"
+        ? content
+        : textOf(content)
+      : "[omitted: tool result without its call]";
     const known = typeof isError === "boolean";
     const ok = known ? !isError : true;
     push(

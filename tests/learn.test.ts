@@ -115,6 +115,18 @@ describe("lessons → skills → reuse through the real CLI", () => {
     expect(r.code).toBe(2);
     expect(r.err).toMatch(/60 real agent sessions/);
     expect(r.err).toMatch(/--yes/);
+    // one automatic retry per session is possible, so the hard maximum is 2 × sessions × cap
+    expect(r.err).toMatch(/at most \$120\.00/);
+    for (const bad of [
+      ["--max-budget-usd", "0"],
+      ["--max-budget-usd", "-1"],
+      ["--trials", "2.5"],
+      ["--trials", "0"],
+    ]) {
+      const b = await run(t.dir, ["eval", name, "--suite", suite, "--model", "haiku", "--yes", ...bad]);
+      expect(b.code, bad.join(" ")).toBe(2);
+      expect(listEvaluations(t.dir)).toHaveLength(0);
+    }
     expect(listEvaluations(t.dir)).toHaveLength(0);
     t.cleanup();
   });
@@ -179,6 +191,35 @@ describe("evolve ingest: any agent's transcript feeds the same pipeline", () => 
     expect(src).toContain("reflex.heuristic:failure-success");
     expect(src).toContain("reflex.heuristic:fix-procedure");
     expect(src).toContain("reflex.heuristic:user-correction");
+    t.cleanup();
+  });
+  it("ignored paths in any argument, and results without their call, are never recorded", async () => {
+    const t = tmp();
+    await run(t.dir, ["init"]);
+    writeFileSync(join(t.dir, ".agentlearnignore"), "private/\n");
+    const file = join(t.dir, "conv.json");
+    const call = (id: string, name: string, args: unknown) => ({
+      role: "assistant",
+      tool_calls: [{ id, function: { name, arguments: JSON.stringify(args) } }],
+    });
+    writeFileSync(
+      file,
+      JSON.stringify({
+        messages: [
+          { role: "user", content: "go" },
+          call("c1", "grep_tool", { command: "grep -r token", path: "private/a.txt" }),
+          { role: "tool", tool_call_id: "c1", content: "SECRET-ONE-from-private" },
+          call("c2", "read_any", { target_file: "private/b.txt" }),
+          { role: "tool", tool_call_id: "c2", content: "SECRET-TWO-from-private" },
+          { role: "tool", content: "SECRET-THREE-unpaired" },
+        ],
+      }),
+    );
+    expect((await run(t.dir, ["ingest", file])).code).toBe(0);
+    const s = Store.open(t.dir);
+    const text = JSON.stringify(s.sessions().flatMap((x) => s.events(x.id)));
+    s.close();
+    for (const secret of ["SECRET-ONE", "SECRET-TWO", "SECRET-THREE"]) expect(text, secret).not.toContain(secret);
     t.cleanup();
   });
   it("applies .agentlearnignore to ingested tool results, like the hooks do", async () => {
