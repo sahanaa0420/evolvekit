@@ -41,6 +41,20 @@ describe("evolve demo (no model, no cost)", () => {
     expect(readFileSync(join(other, "keep.txt"), "utf8")).toBe("x");
     t.cleanup();
   });
+  it("running reflect and forge again in the demo changes nothing and adds no duplicate of the promoted skill", async () => {
+    const t = tmp();
+    const dir = join(t.dir, "demo");
+    expect((await run(t.dir, ["demo", "--no-ui", "--dir", dir])).code).toBe(0);
+    const before = listSkills(dir).map((s) => `${s.skill.name}:${s.skill.contentHash}:${s.skill.validation.status}`);
+    expect((await run(dir, ["reflect"])).code).toBe(0);
+    const f = await run(dir, ["forge"]);
+    expect(f.code).toBe(0);
+    expect(f.out).not.toMatch(/created|updated/);
+    expect(listSkills(dir).map((s) => `${s.skill.name}:${s.skill.contentHash}:${s.skill.validation.status}`)).toEqual(
+      before,
+    );
+    t.cleanup();
+  });
   it("a marker file copied or committed into another folder does not make it deletable", async () => {
     const t = tmp();
     const victim = join(t.dir, "someone-elses-project");

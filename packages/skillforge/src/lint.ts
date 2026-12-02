@@ -40,13 +40,25 @@ export function ruleFindings(text: string): string[] {
   return DANGEROUS.filter(([re]) => re.test(text)).map(([, why]) => `dangerous content: ${why}`);
 }
 
+/** A double-quoted value is decoded (forge writes it with JSON.stringify), so lengths are measured as written. */
+function unquote(v: string): string {
+  if (!/^".*"$/.test(v)) return v;
+  try {
+    const s: unknown = JSON.parse(v);
+    if (typeof s === "string") return s;
+  } catch {
+    /* not JSON-escaped: strip the quotes only */
+  }
+  return v.slice(1, -1);
+}
+
 export function parseFrontmatter(md: string): { fm: Record<string, string>; body: string } | undefined {
   const m = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(md);
   if (!m) return undefined;
   const fm: Record<string, string> = {};
   for (const line of m[1]!.split("\n")) {
     const kv = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line);
-    if (kv) fm[kv[1]!] = kv[2]!.replace(/^"(.*)"$/, "$1");
+    if (kv) fm[kv[1]!] = unquote(kv[2]!);
   }
   return { fm, body: m[2]! };
 }

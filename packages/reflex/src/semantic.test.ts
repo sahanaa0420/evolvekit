@@ -223,8 +223,9 @@ describe("mining correctness (core review findings)", () => {
     n = 0;
     const evs = [...bash("npm install left-pad", true, "added 1 package"), ev("user.prompt", { text: "No, use pnpm" })];
     const l = reflect(evs).lessons.find((x) => x.provenance.source.includes("user-correction"))!;
-    expect(l.body).toContain("npm install left-pad");
+    expect(l.body).toContain("`npm install`");
     expect(l.body).toContain("No, use pnpm");
+    expect(l.provenance.evidence).toContain(evs[0]!.id); // the full command stays as evidence
   });
   it("an answer that is neither YES nor NO is not counted as verified", async () => {
     const { verifyCorrections, MockProvider } = await import("./index.js");
@@ -267,5 +268,55 @@ describe("corrections record what they were about", () => {
     const l = reflect(evs).lessons.find((x) => x.provenance.source.includes("user-correction"))!;
     expect(l.scope.paths).toEqual(["src/api/client.ts"]);
     expect(l.trigger).toBeUndefined();
+  });
+  it("names only the command family, so a correction after a dangerous command survives the safety lint", () => {
+    n = 0;
+    const evs = [
+      ...bash(["git", "push", "--force", "origin", "trunk"].join(" "), true, "ok"),
+      ev("user.prompt", { text: "No, never force push; open a PR instead." }),
+    ];
+    const l = reflect(evs).lessons.find((x) => x.provenance.source.includes("user-correction"))!;
+    expect(l.trigger).toBe("Bash:git push");
+    expect(l.body).toContain("`git push`");
+    expect(l.body).not.toContain("--force");
+  });
+  it("a new prompt starts a new turn: a later correction is not blamed on an earlier turn's action", () => {
+    n = 0;
+    const evs = [
+      ...bash("git status", true, "clean"),
+      ev("agent.stop", {}),
+      ev("user.prompt", { text: "now summarise the README" }),
+      ev("agent.stop", {}),
+      ev("user.prompt", { text: "No, always use British spelling in prose." }),
+    ];
+    const l = reflect(evs).lessons.find((x) => x.provenance.source.includes("user-correction"))!;
+    expect(l.trigger).toBeUndefined();
+    expect(l.body).not.toContain("git status");
+  });
+  it("records a path only for files inside the project, and makes Windows paths relative", () => {
+    const pathOf = (file: string, cwd?: string) => {
+      n = 0;
+      const evs = [...edit(file), ev("user.prompt", { text: "No, wrong file" })].map((e) => (cwd ? { ...e, cwd } : e));
+      return reflect(evs).lessons.find((x) => x.provenance.source.includes("user-correction"))!.scope.paths;
+    };
+    expect(pathOf("/Users/alice/.zshrc", "/Users/alice/work/proj")).toBeUndefined();
+    expect(pathOf("/Users/alice/work/proj/src/a.ts")).toBeUndefined(); // no project folder recorded
+    expect(pathOf("C:\\proj\\src\\a.ts", "C:\\proj")).toEqual(["src/a.ts"]);
+  });
+  it("only a successful edit before a check command means the edit was the fix", () => {
+    n = 0;
+    const failedEdit = (file: string) => {
+      const id = `t${n}`;
+      return [
+        ev("tool.call", { toolName: "Edit", toolCallId: id, input: { file_path: file } }),
+        ev("tool.result", { toolName: "Edit", toolCallId: id, ok: false, error: "String to replace not found" }),
+      ];
+    };
+    const npmFail = () => bash("npm install", false, 'npm ERR! Unsupported URL Type "workspace:": workspace:*');
+    const withFailedEdit = [...npmFail(), ...failedEdit("/p/README.md"), ...bash("pnpm install", true, "done")];
+    expect(reflect(withFailedEdit).byHeuristic["failure-success"]).toBe(1);
+    // `npm install` is not a check command, so fix-procedure would not record the edit either
+    const withEdit = [...npmFail(), ...edit("/p/README.md"), ...bash("pnpm install", true, "done")];
+    expect(reflect(withEdit).byHeuristic["failure-success"]).toBe(1);
   });
 });

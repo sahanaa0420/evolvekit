@@ -1,11 +1,19 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Lesson, SCHEMA_VERSION } from "@evolvekit/protocol";
-import { Store, initAgentLearn, readSkill } from "@evolvekit/store";
+import { Store, initAgentLearn, readSkill, writeSkill } from "@evolvekit/store";
 import { MockProvider } from "@evolvekit/providers";
-import { clusterLessons, forgeSkills, lintSkill, policyConflicts, ruleFindings, triggerIntent } from "./index.js";
+import {
+  clusterLessons,
+  forgeSkills,
+  lintSkill,
+  parseFrontmatter,
+  policyConflicts,
+  ruleFindings,
+  triggerIntent,
+} from "./index.js";
 
 const NOW = new Date("2026-10-27T00:00:00Z");
 let k = 0;
@@ -239,5 +247,70 @@ describe("forgeSkills", () => {
     ])
       expect(ruleFindings(`Run \`${bad}\``), bad).not.toEqual([]);
     expect(ruleFindings("Run `git checkout main`")).toEqual([]);
+  });
+});
+
+describe("forge: names, descriptions and coverage", () => {
+  const corr = (title: string, over: Partial<Lesson> = {}) =>
+    lesson({
+      title: `User correction: ${title}`,
+      body: `The user corrected it: "${title}"`,
+      provenance: {
+        source: "reflex.heuristic:user-correction",
+        generator: "t",
+        sessionIds: ["ses_x"],
+        evidence: [`evt_c${k}`],
+        createdAt: NOW.toISOString(),
+      },
+      ...over,
+    });
+  it("two corrections that slug to the same name get two skills, and re-forging changes neither", async () => {
+    const { root, store } = fresh();
+    store.putLesson(corr("No."));
+    store.putLesson(corr("no"));
+    const first = await forgeSkills(store, { now: NOW });
+    expect(first.map((e) => e.action)).toEqual(["created", "created"]);
+    expect(new Set(first.map((e) => e.name)).size).toBe(2);
+    for (const e of first) expect(e.name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+    const a = readSkill(root, first[0]!.name)!;
+    writeSkill(root, { ...a.skill, validation: { status: "validated" } }, a.markdown);
+    const again = await forgeSkills(store, { now: NOW });
+    expect(again.map((e) => [e.name, e.action])).toEqual(first.map((e) => [e.name, "unchanged"]));
+    expect(readSkill(root, first[0]!.name)!.skill.validation.status).toBe("validated");
+  });
+  it("a description at the length cap passes lint: it is measured as written, not as escaped", async () => {
+    const { root, store } = fresh();
+    for (let i = 0; i < 9; i++)
+      store.putLesson(
+        corr(
+          `No, in src we keep "exported" helpers sorted and add a "JSDoc" line above each one, item ${i}, as the rest of this folder does`,
+          {
+            scope: { level: "project", paths: [`src/f${i}.ts`] },
+          },
+        ),
+      );
+    const made = await forgeSkills(store, { now: NOW });
+    expect(made).toMatchObject([{ action: "created" }]);
+    const d = readSkill(root, made[0]!.name)!.skill.description;
+    expect(d.length).toBe(1024);
+    expect(parseFrontmatter(readSkill(root, made[0]!.name)!.markdown)!.fm["description"]).toBe(d);
+  });
+  it("lessons that a validated skill already covers are not forged again under another name", async () => {
+    const { root, store } = fresh();
+    const l = corr("No, use pnpm here", { trigger: "Bash:npm install" });
+    store.putLesson(l);
+    const [made] = await forgeSkills(store, { now: NOW });
+    const cur = readSkill(root, made!.name)!;
+    // the same lessons under an older name, already validated (as after a naming change)
+    const old = "learned-project-preferences";
+    writeSkill(
+      root,
+      { ...cur.skill, name: old, id: "skl_old0000000000", validation: { status: "validated" } },
+      cur.markdown.replace(`name: ${made!.name}`, `name: ${old}`),
+    );
+    rmSync(join(root, ".agentlearn/skills", made!.name), { recursive: true });
+    const again = await forgeSkills(store, { now: NOW });
+    expect(again).toMatchObject([{ action: "unchanged", notes: [expect.stringContaining(old)] }]);
+    expect(readSkill(root, made!.name)).toBeUndefined();
   });
 });

@@ -3,6 +3,7 @@ import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import {
   AGENTLEARN_DIR,
@@ -398,6 +399,8 @@ export async function main(argv: string[], io: IO): Promise<number> {
           const evs = projectEvents(requireRoot(io), s);
           const r = reflect(evs); // org sessions are excluded: org learning stays in the org
           let lessons = r.lessons;
+          /** Corrections the model said are not corrections: stored as rejected so they are never sent again. */
+          let rejected: typeof lessons = [];
           const pname = typeof values.provider === "string" ? values.provider : undefined;
           if (pname || values.verify === true) {
             let provider;
@@ -406,32 +409,64 @@ export async function main(argv: string[], io: IO): Promise<number> {
             } catch (e) {
               throw new UsageError(e instanceof Error ? e.message : String(e));
             }
-            // Only lessons not seen before go to the model: re-running reflect never pays twice.
+            // Only lessons not seen before go to the model (rejected ones are stored too), once per fingerprint:
+            // re-running reflect never pays twice.
+            const say = json ? io.err : io.out;
             const known = new Set(s.lessons().map((l) => l.fingerprint));
             let fresh = lessons.filter((l) => !known.has(l.fingerprint));
             const old = lessons.filter((l) => known.has(l.fingerprint));
-            const corrections = fresh.filter((l) => l.provenance.source.includes("user-correction")).length;
-            const calls = (values.verify === true ? corrections : 0) + (pname ? fresh.length : 0);
-            io.out(`Model calls planned: ${calls} (${provider.name}); only lessons not seen before are sent.`);
+            const once = (ls: typeof fresh) => [...new Map(ls.map((l) => [l.fingerprint, l])).values()];
+            const corrections = once(fresh).filter((l) => l.provenance.source.includes("user-correction")).length;
+            const calls = (values.verify === true ? corrections : 0) + (pname ? once(fresh).length : 0);
+            say(`Model calls planned: ${calls} (${provider.name}); only lessons not seen before are sent.`);
             const failed = (errors: string[], what: string) => {
               if (errors.length)
-                io.out(`  ${errors.length} ${what} call(s) failed (${errors[0]}); those lessons were kept unchanged.`);
+                say(`  ${errors.length} ${what} call(s) failed (${errors[0]}); those lessons were kept unchanged.`);
             };
             if (values.verify === true) {
-              const v = await verifyCorrections(fresh, provider);
-              fresh = v.kept;
-              io.out(`Correction verification (${provider.name}): kept ${v.kept.length}, dropped ${v.dropped.length}`);
+              const v = await verifyCorrections(once(fresh), provider);
+              const no = new Set(v.dropped.map((l) => l.fingerprint));
+              const source = new Map(v.kept.map((l) => [l.fingerprint, l.provenance.source]));
+              rejected = fresh
+                .filter((l) => no.has(l.fingerprint))
+                .map((l) => ({
+                  ...l,
+                  validation: {
+                    ...l.validation,
+                    status: "rejected" as const,
+                    notes: `not a correction (${provider.name})`,
+                  },
+                }));
+              fresh = fresh
+                .filter((l) => !no.has(l.fingerprint))
+                .map((l) => ({
+                  ...l,
+                  provenance: { ...l.provenance, source: source.get(l.fingerprint) ?? l.provenance.source },
+                }));
+              say(`Correction verification (${provider.name}): kept ${v.kept.length}, dropped ${v.dropped.length}`);
               failed(v.errors, "verification");
             }
             if (pname) {
-              const r = await refineWithModel(fresh, provider);
-              fresh = r.lessons;
+              const r = await refineWithModel(once(fresh), provider);
+              // The refined copy (suggestion + provenance tag) applies to every lesson with that fingerprint.
+              const refined = new Map(r.lessons.map((l) => [l.fingerprint, l]));
+              fresh = fresh.map((l) => {
+                const x = refined.get(l.fingerprint);
+                return x
+                  ? {
+                      ...l,
+                      ...(x.suggestion ? { suggestion: x.suggestion } : {}),
+                      provenance: { ...l.provenance, source: x.provenance.source },
+                    }
+                  : l;
+              });
               failed(r.errors, "refinement");
             }
             lessons = [...old, ...fresh];
           }
           let created = 0;
           for (const l of lessons) if (s.upsertLesson(l).created) created++;
+          for (const l of rejected) s.upsertLesson(l);
           if (json) io.out(JSON.stringify({ ...r.byHeuristic, created, total: lessons.length }));
           else
             io.out(
@@ -509,15 +544,23 @@ export async function main(argv: string[], io: IO): Promise<number> {
               throw new UsageError(`${f}: ${e instanceof Error ? e.message : String(e)}`);
             }
             const observer = new Observer(s);
+            // Without a conversation id, the file's full path (hashed) tells same-named files apart.
+            const source = `${basename(path)}@${createHash("sha256").update(path).digest("hex").slice(0, 8)}`;
             list.forEach((c, index) => {
-              const obs = toObservations(c, { host, source: basename(path), index });
-              if (s.events(sessionIdFor(host, obs[0]!.hostSessionId)).length) {
+              const obs = toObservations(c, { host, source, index });
+              // A transcript that grew since the last ingest adds only its new turns. Every ingest ends with a
+              // session.end, so stored events are compared without those.
+              const body = obs.slice(0, -1);
+              const have = s
+                .events(sessionIdFor(host, obs[0]!.hostSessionId))
+                .filter((e) => e.type !== "session.end").length;
+              if (have >= body.length) {
                 dup++;
                 return;
               }
-              for (const o of obs) observer.observe(o);
+              for (const o of [...body.slice(have), obs[obs.length - 1]!]) observer.observe(o);
               convs++;
-              events += obs.length;
+              events += body.length - have;
             });
           }
         } finally {

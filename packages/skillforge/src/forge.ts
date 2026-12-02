@@ -5,7 +5,15 @@ import { Store, listSkills, readSkill, writeSkill } from "@evolvekit/store";
 import type { ModelProvider } from "@evolvekit/providers";
 import { clusterLessons, type ClusterOptions } from "./cluster.js";
 import { lintSkill, ruleFindings } from "./lint.js";
-import { buildSkill, deterministicDraft, modelDraft, orgSkillName, renderSkillMd, skillName } from "./synth.js";
+import {
+  buildSkill,
+  deterministicDraft,
+  modelDraft,
+  orgSkillName,
+  renderSkillMd,
+  skillId,
+  skillName,
+} from "./synth.js";
 
 /** Reads the repo's own instruction files: precedence says these outrank learned guidance. */
 export function readPolicyTexts(root: string): string[] {
@@ -38,8 +46,33 @@ export async function forgeSkills(store: Store, o: ForgeOptions = {}): Promise<F
   const all = store.lessons().filter((l) => !o.lessonIds || o.lessonIds.includes(l.id));
   const policy = readPolicyTexts(store.root);
   const out: ForgeEntry[] = [];
+  const before = listSkills(store.root);
   for (const c of clusterLessons(all, o)) {
-    const name = o.org ? orgSkillName(o.org, skillName(c)) : skillName(c);
+    const id = skillId(c, o.org);
+    let name = o.org ? orgSkillName(o.org, skillName(c)) : skillName(c);
+    // Names come from (clipped) text, so two clusters can share one. The first keeps it; this one gets its own.
+    const holder = readSkill(store.root, name);
+    if (holder && holder.skill.id !== id) name = `${name.slice(0, 57).replace(/-+$/g, "")}-${id.slice(4, 10)}`;
+    const existing = readSkill(store.root, name);
+    // Lessons a validated skill already carries (e.g. under a name from an older forge) are not forged twice.
+    const cover = existing
+      ? undefined
+      : before.find(
+          (s) =>
+            s.skill.id !== id &&
+            s.skill.validation.status === "validated" &&
+            c.lessons.every((l) => s.skill.lessonIds.includes(l.id)),
+        );
+    if (cover) {
+      out.push({
+        name: cover.skill.name,
+        id: cover.skill.id,
+        action: "unchanged",
+        lessons: c.lessons.length,
+        notes: [`already covered by ${cover.skill.name}`],
+      });
+      continue;
+    }
     const notes: string[] = [];
     let draft = deterministicDraft(c);
     if (o.provider) {
@@ -65,7 +98,6 @@ export async function forgeSkills(store: Store, o: ForgeOptions = {}): Promise<F
     }
     const md = renderSkillMd(name, c, draft);
     const lint = lintSkill(md, { expectedName: name, policyTexts: policy });
-    const existing = readSkill(store.root, name);
     const skill: Skill = buildSkill(c, name, md, draft, now, o.org);
     if (!lint.passed) {
       out.push({

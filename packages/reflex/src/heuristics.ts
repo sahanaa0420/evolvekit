@@ -2,7 +2,7 @@ import { SCHEMA_VERSION, type Lesson } from "@evolvekit/protocol";
 import { fingerprint, type TrajectoryEvent } from "@evolvekit/trajectory";
 import { semanticFailureFor } from "./semantic.js";
 
-export const GENERATOR = "evolvekit-reflex@0.2.0";
+export const GENERATOR = "evolvekit-reflex@0.3.0";
 export const SEMANTIC_DISCOUNT = 0.6;
 
 interface ToolCallInput {
@@ -213,14 +213,18 @@ export function failureThenSuccess(events: TrajectoryEvent[], now: Date, window 
       .slice(i + 1)
       .find((s) => s.ok && s.result.sessionId === f.result.sessionId && isFixFor(f, s) && s.index - f.index <= window);
     if (!fix || fix.action === f.action) return; // identical retry = flaky, not a lesson
-    // Files changed in between: the fix was the edit (fix-procedure covers that), not this command variant.
+    // A check command that passed after a successful edit was fixed by the edit (fix-procedure records that),
+    // not by this command variant. Failed edits, and edits around other commands, change nothing here.
     if (
+      f.toolName === "Bash" &&
+      VERIFY_FAMILY.test(f.family) &&
       uses.some(
         (u) =>
           u.index > f.index &&
           u.index < fix.index &&
           u.result.sessionId === f.result.sessionId &&
-          EDIT_TOOLS.has(u.toolName),
+          EDIT_TOOLS.has(u.toolName) &&
+          u.ok,
       )
     )
       return;
@@ -250,13 +254,21 @@ export function failureThenSuccess(events: TrajectoryEvent[], now: Date, window 
 export const CORRECTION_FOR_TEST =
   /^(no\b(?![,.!]?\s*(problem|worries|thanks|rush|need)\b)|nope\b|don'?t\b|do not\b|stop\b|wrong\b|that'?s (not|wrong)|actually\b(?![,]?\s+(also|one more|could|can|please add))|never\b|always\b|please (use|don'?t)|instead\b)|\binstead of\b|\bnot .{1,40}, (use|try)\b|\byou should(n'?t| not)? (have )?use/i;
 
+/** A file's path relative to the project, or undefined when it is outside it (or the project folder is unknown). */
+function projectPath(path: string, cwd: string | undefined): string | undefined {
+  const p = path.replaceAll("\\", "/");
+  if (!/^(\/|[A-Za-z]:\/)/.test(p)) return p.startsWith("../") ? undefined : p.replace(/^\.\//, "");
+  const c = cwd?.replaceAll("\\", "/").replace(/\/+$/, "");
+  return c && p.startsWith(c + "/") ? p.slice(c.length + 1) : undefined;
+}
+
 /** H2: user prompts that correct the agent after it has acted. */
 export function userCorrections(events: TrajectoryEvent[], now: Date): Lesson[] {
   const out: Lesson[] = [];
   const actedIn = new Set<string>();
   let lastStop: TrajectoryEvent | undefined;
-  /** The agent's most recent visible action per session: what a correction is about. */
-  const lastAction = new Map<string, { event: TrajectoryEvent; text: string; trigger?: string; path?: string }>();
+  /** The agent's last action in the current turn, per session: what a correction is about. */
+  const lastAction = new Map<string, { event: TrajectoryEvent; family?: string; path?: string }>();
   for (const e of events) {
     if (e.type === "tool.call" || e.type === "agent.stop") actedIn.add(e.sessionId);
     if (e.type === "agent.stop") lastStop = e;
@@ -264,28 +276,37 @@ export function userCorrections(events: TrajectoryEvent[], now: Date): Lesson[] 
       const d = e.data as { toolName?: string; input?: ToolCallInput };
       const path = d.input?.file_path ?? d.input?.path;
       const cmd = d.input?.command;
-      const rel = path && e.cwd && path.startsWith(e.cwd + "/") ? path.slice(e.cwd.length + 1) : path;
+      const rel = path ? projectPath(path, e.cwd) : undefined;
       lastAction.set(e.sessionId, {
         event: e,
-        text: cmd ?? `${d.toolName ?? "tool"}${path ? ` ${path}` : ""}`,
-        ...(cmd && d.toolName === "Bash" ? { trigger: `Bash:${commandFamily(cmd)}` } : {}),
+        ...(cmd && d.toolName === "Bash" ? { family: commandFamily(cmd) } : {}),
         ...(!cmd && rel ? { path: rel } : {}),
       });
     }
-    if (e.type !== "user.prompt" || !actedIn.has(e.sessionId)) continue;
+    if (e.type !== "user.prompt") continue;
+    // A prompt starts a new turn: what the agent did before it is not what a later correction is about.
+    const act = lastAction.get(e.sessionId);
+    lastAction.delete(e.sessionId);
+    if (!actedIn.has(e.sessionId)) continue;
     const text = String((e.data as { text?: string }).text ?? "").trim();
     if (!CORRECTION_FOR_TEST.test(text)) continue;
-    const act = lastAction.get(e.sessionId);
     const norm = text.toLowerCase().replace(/\s+/g, " ");
+    // Only the command family goes into the text: the full command (which may carry --force or rm -rf, and would
+    // then fail the safety lint along with the user's rule) stays in the evidence.
+    const what = act?.family
+      ? `After the agent ran \`${act.family}\`, the user`
+      : act?.path
+        ? `After the agent edited \`${act.path}\`, the user`
+        : "The user";
     out.push(
       lesson(
         "user-correction",
         norm,
         {
           title: `User correction: ${short(text.split("\n")[0] ?? text, 120)}`,
-          body: `${act ? `After the agent ran \`${short(act.text, 200)}\`, the user` : "The user"} corrected it: "${short(text, 600)}"\nApply this preference in future work in this project.`,
+          body: `${what} corrected it: "${short(text, 600)}"\nApply this preference in future work in this project.`,
           confidence: 0.7,
-          ...(act?.trigger ? { trigger: act.trigger } : {}),
+          ...(act?.family ? { trigger: `Bash:${act.family}` } : {}),
           scope: { level: "project", ...(act?.path ? { paths: [act.path] } : {}) },
         },
         [act?.event, lastStop?.sessionId === e.sessionId ? lastStop : undefined, e].filter(

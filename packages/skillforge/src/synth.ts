@@ -143,6 +143,11 @@ export async function modelDraft(c: Cluster, provider: ModelProvider): Promise<{
   }
 }
 
+/** A cluster's skill id: stable across forges, so the same cluster always updates the same skill. */
+export function skillId(c: Cluster, org?: { id: string; role?: string }): string {
+  return `skl_${org ? fingerprint("skill", c.key, "org", org.id, org.role ?? "") : fingerprint("skill", c.key)}`;
+}
+
 export function buildSkill(
   c: Cluster,
   name: string,
@@ -151,7 +156,7 @@ export function buildSkill(
   now: Date,
   org?: { id: string; role?: string },
 ): Skill {
-  const fp = org ? fingerprint("skill", c.key, "org", org.id, org.role ?? "") : fingerprint("skill", c.key);
+  const fp = skillId(c, org).slice(4);
   const iso = now.toISOString();
   const evidence = [...new Set(c.lessons.flatMap((l) => l.provenance.evidence))];
   const tools = [...new Set(c.lessons.flatMap((l) => l.scope.tools ?? []))];

@@ -255,12 +255,32 @@ export class Store {
       const prev = Lesson.parse(JSON.parse(existing.json));
       const evidence = [...new Set([...prev.provenance.evidence, ...parsed.provenance.evidence])];
       const sessionIds = [...new Set([...prev.provenance.sessionIds, ...parsed.provenance.sessionIds])];
-      const grew = evidence.length > prev.provenance.evidence.length;
+      // Reinforced only by a LATER observation (event ids sort by time). A newer miner citing an earlier event
+      // of the same occurrence is not the lesson happening again.
+      const latest = prev.provenance.evidence.reduce((a, b) => (b > a ? b : a), "");
+      const grew = parsed.provenance.evidence.some((id) => id > latest);
       const suggestion = prev.suggestion ?? parsed.suggestion;
+      // A newer miner re-derives the text and scope; status, trust and confidence history stay.
+      const newer = parsed.provenance.generator !== prev.provenance.generator;
+      const { trigger: _t, ...rest } = prev;
+      const base: LessonT = newer
+        ? {
+            ...rest,
+            title: parsed.title,
+            body: parsed.body,
+            scope: parsed.scope,
+            ...(parsed.trigger ? { trigger: parsed.trigger } : {}),
+          }
+        : prev;
       out = {
-        ...prev,
+        ...base,
         ...(suggestion ? { suggestion } : {}),
-        provenance: { ...prev.provenance, evidence, sessionIds },
+        provenance: {
+          ...prev.provenance,
+          generator: parsed.provenance.generator,
+          evidence,
+          sessionIds,
+        },
         confidence: grew ? Math.min(0.95, prev.confidence + 0.1) : prev.confidence,
         decay: grew
           ? {

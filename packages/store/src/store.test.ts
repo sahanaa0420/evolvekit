@@ -108,4 +108,41 @@ describe("store", () => {
     expect(existsSync(join(s.dir, "lessons/les_x1.json"))).toBe(true);
     s.close();
   });
+  it("a newer miner re-derives a lesson's text; citing an earlier event is not a reinforcement", () => {
+    const s = Store.open(fresh());
+    const now = new Date().toISOString();
+    const l = {
+      schemaVersion: "0.1" as const,
+      kind: "lesson" as const,
+      id: "les_y1",
+      fingerprint: "eeeeeeeeeeeeeeee",
+      title: "t",
+      body: "old body",
+      tier: "learned" as const,
+      scope: { level: "project" as const },
+      provenance: { source: "s", generator: "miner@1", sessionIds: ["ses_a"], evidence: ["evt_b"], createdAt: now },
+      confidence: 0.5,
+      trust: "untrusted" as const,
+      privacy: "private" as const,
+      validation: { status: "candidate" as const },
+      decay: { halfLifeDays: 30, lastReinforcedAt: now, reinforcements: 0 },
+    };
+    s.upsertLesson(l);
+    const r = s.upsertLesson({
+      ...l,
+      body: "new body",
+      trigger: "Bash:npm install",
+      scope: { level: "project", paths: ["src/a.ts"] },
+      provenance: { ...l.provenance, generator: "miner@2", evidence: ["evt_a", "evt_b"] },
+    });
+    expect(r.lesson).toMatchObject({ body: "new body", trigger: "Bash:npm install", confidence: 0.5 });
+    expect(r.lesson.scope.paths).toEqual(["src/a.ts"]);
+    expect(r.lesson.provenance.generator).toBe("miner@2");
+    expect(r.lesson.decay.reinforcements).toBe(0);
+    // the same miner never rewrites a stored lesson's text
+    expect(
+      s.upsertLesson({ ...l, body: "other", provenance: { ...l.provenance, generator: "miner@2" } }).lesson.body,
+    ).toBe("new body");
+    s.close();
+  });
 });

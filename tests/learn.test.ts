@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Store, listEvaluations, listPromotions, listSkills, readSkill, writeSkill } from "@evolvekit/store";
@@ -244,6 +244,79 @@ describe("evolve ingest: any agent's transcript feeds the same pipeline", () => 
     const evs = s.sessions().flatMap((x) => s.events(x.id));
     s.close();
     expect(JSON.stringify(evs)).not.toContain("plain-dotenv-value-42");
+    t.cleanup();
+  });
+  it("two different files with the same name are two conversations; a grown transcript adds only its new turns", async () => {
+    const t = tmp();
+    await run(t.dir, ["init"]);
+    const conv = (n: number) => ({
+      messages: Array.from({ length: n }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `turn ${i}` })),
+    });
+    for (const d of ["a", "b"]) {
+      mkdirSync(join(t.dir, d));
+      writeFileSync(join(t.dir, d, "transcript.json"), JSON.stringify(conv(2)));
+    }
+    const both = await run(t.dir, ["ingest", join(t.dir, "a/transcript.json"), join(t.dir, "b/transcript.json")]);
+    expect(both.out).toMatch(/Ingested 2 conversation\(s\)/);
+    writeFileSync(join(t.dir, "a/transcript.json"), JSON.stringify(conv(4)));
+    expect((await run(t.dir, ["ingest", join(t.dir, "a/transcript.json")])).out).toMatch(
+      /Ingested 1 conversation\(s\), 2 events/,
+    );
+    expect((await run(t.dir, ["ingest", join(t.dir, "a/transcript.json")])).out).toMatch(/1 already ingested/);
+    const s = Store.open(t.dir);
+    const turns = s.sessions().map((x) =>
+      s
+        .events(x.id)
+        .filter((e) => e.type === "user.prompt" || e.type === "agent.stop")
+        .map(
+          (e) =>
+            (e.data as { text?: string; lastMessage?: string }).text ??
+            (e.data as { lastMessage?: string }).lastMessage,
+        ),
+    );
+    s.close();
+    expect(turns.sort((a, b) => a.length - b.length)).toEqual([
+      ["turn 0", "turn 1"],
+      ["turn 0", "turn 1", "turn 2", "turn 3"],
+    ]);
+    t.cleanup();
+  });
+});
+
+describe("evolve reflect with a model", () => {
+  it("--json prints only JSON", async () => {
+    const t = tmp();
+    await run(t.dir, ["init"]);
+    await ingest(t.dir, "user-correction");
+    const r = await run(t.dir, ["reflect", "--provider", "mock", "--json"]);
+    expect(() => JSON.parse(r.out)).not.toThrow();
+    t.cleanup();
+  });
+  it("--verify never pays twice for a correction the model rejected", async () => {
+    const t = tmp();
+    await run(t.dir, ["init"]);
+    await ingest(t.dir, "user-correction");
+    const log = join(t.dir, "calls.log");
+    const fake = join(t.dir, "fake-claude.mjs");
+    writeFileSync(
+      fake,
+      `#!/usr/bin/env node\nimport { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(log)}, "call\\n");\nprocess.stdout.write(JSON.stringify({ result: "NO", total_cost_usd: 0 }));\n`,
+    );
+    chmodSync(fake, 0o755);
+    const prev = process.env["EVOLVEKIT_CLAUDE"];
+    process.env["EVOLVEKIT_CLAUDE"] = fake;
+    try {
+      for (let i = 0; i < 3; i++) expect((await run(t.dir, ["reflect", "--verify"])).code).toBe(0);
+    } finally {
+      process.env["EVOLVEKIT_CLAUDE"] = prev;
+    }
+    expect(readFileSync(log, "utf8").split("\n").filter(Boolean)).toHaveLength(1);
+    const ls = JSON.parse((await run(t.dir, ["lessons", "--json"])).out) as {
+      provenance: { source: string };
+      validation: { status: string };
+    }[];
+    const c = ls.filter((l) => l.provenance.source.includes("user-correction"));
+    expect(c.map((l) => l.validation.status)).toEqual(["rejected"]);
     t.cleanup();
   });
 });
