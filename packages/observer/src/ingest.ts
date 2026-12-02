@@ -100,7 +100,14 @@ export function toObservations(
   const t0 = o.startMs ?? Date.now();
   const out: RawObservation[] = [];
   const names = new Map<string, string>();
-  const push = (type: RawObservation["type"], data: Record<string, unknown>, hostEvent: string) =>
+  /** Each call's input, handed to its result as filterContext so .agentlearnignore applies (as with hooks). */
+  const inputs = new Map<string, unknown>();
+  const push = (
+    type: RawObservation["type"],
+    data: Record<string, unknown>,
+    hostEvent: string,
+    filterContext?: { input?: unknown },
+  ) =>
     out.push({
       host: { name: o.host },
       hostSessionId,
@@ -108,10 +115,14 @@ export function toObservations(
       ts: new Date(t0 + out.length).toISOString(),
       type,
       data,
+      ...(filterContext ? { filterContext } : {}),
     });
   const call = (id: string | undefined, name: string, rawInput: unknown) => {
     const n = normaliseTool(name, parseArgs(rawInput));
-    if (id) names.set(id, n.toolName);
+    if (id) {
+      names.set(id, n.toolName);
+      inputs.set(id, n.input);
+    }
     push("tool.call", { toolName: n.toolName, ...(id ? { toolCallId: id } : {}), input: n.input }, "tool_call");
   };
   const result = (id: string | undefined, content: unknown, isError?: boolean) => {
@@ -128,6 +139,7 @@ export function toObservations(
         ...(ok ? { output: text } : { error: text }),
       },
       "tool_result",
+      id && inputs.has(id) ? { input: inputs.get(id) } : undefined,
     );
   };
 

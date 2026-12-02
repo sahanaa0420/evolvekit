@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Store, listEvaluations, listPromotions, listSkills, readSkill, writeSkill } from "@evolvekit/store";
@@ -179,6 +179,30 @@ describe("evolve ingest: any agent's transcript feeds the same pipeline", () => 
     expect(src).toContain("reflex.heuristic:failure-success");
     expect(src).toContain("reflex.heuristic:fix-procedure");
     expect(src).toContain("reflex.heuristic:user-correction");
+    t.cleanup();
+  });
+  it("applies .agentlearnignore to ingested tool results, like the hooks do", async () => {
+    const t = tmp();
+    await run(t.dir, ["init"]);
+    const file = join(t.dir, "conv.json");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        messages: [
+          { role: "user", content: "show the env" },
+          {
+            role: "assistant",
+            tool_calls: [{ id: "c1", function: { name: "run_shell", arguments: '{"command":"cat .env"}' } }],
+          },
+          { role: "tool", tool_call_id: "c1", content: "greeting=plain-dotenv-value-42" },
+        ],
+      }),
+    );
+    expect((await run(t.dir, ["ingest", file])).code).toBe(0);
+    const s = Store.open(t.dir);
+    const evs = s.sessions().flatMap((x) => s.events(x.id));
+    s.close();
+    expect(JSON.stringify(evs)).not.toContain("plain-dotenv-value-42");
     t.cleanup();
   });
 });

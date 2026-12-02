@@ -33,6 +33,7 @@ import { reflect, refineWithModel, verifyCorrections } from "@evolvekit/reflex";
 import { createProvider } from "@evolvekit/providers";
 import { buildInjection, sessionStartOutput } from "@evolvekit/reuse";
 import { learnCommand } from "./commands.js";
+import { serveMcp } from "./mcp.js";
 import { OrgError, orgCommand } from "./org.js";
 import { projectEvents } from "@evolvekit/org";
 
@@ -76,6 +77,7 @@ Usage: evolve <command> [options]
                            (templates|create|list|show|validate|start|stop|kill|resume|resume-run|approvals|approve|reject|audit|learn|collect|clean|board|doctor; see: evolve org)
   trace list [--json] | export <org/agent|session-id> [--format json|html] [--out F]   per-run traces, redacted
   ui [--port 8770] [--project DIR]...   local web dashboard on 127.0.0.1 (auto-detects .agentlearn from here)
+  mcp [--project DIR]      MCP server (stdio): any MCP client can recall this project's validated skills
   ingest <file>… [--host N] import transcripts from any agent framework (OpenAI chat/responses, Anthropic messages)
   reindex                  rebuild SQLite index from JSONL
   hook claude|codex        (internal) read one hook payload from stdin
@@ -411,6 +413,17 @@ export async function main(argv: string[], io: IO): Promise<number> {
           io.out(
             `${l.id}  [${l.validation.status}] conf=${l.confidence.toFixed(2)} (eff ${decayedConfidence(l).toFixed(2)})  ${l.title}\n    source=${l.provenance.source} scope=${l.scope.level}${l.org ? ` org=${l.org.id}/${l.org.role}` : ""} evidence=${l.provenance.evidence.join(",")}`,
           );
+        return 0;
+      }
+      case "mcp": {
+        // stdout carries only JSON-RPC: every message here goes to stderr.
+        const p0 = Array.isArray(values.project) ? values.project[0] : undefined;
+        const proj = typeof p0 === "string" ? p0 : undefined;
+        const root = findRoot(proj ? resolve(io.cwd, proj) : io.cwd);
+        if (!root)
+          throw new UsageError(`No ${AGENTLEARN_DIR}/ found from ${proj ?? io.cwd}. Run \`evolve init\` there.`);
+        io.err(`evolvekit MCP server for ${root} (stdio)`);
+        await serveMcp({ root, version: VERSION }, process.stdin, process.stdout);
         return 0;
       }
       case "ingest": {
