@@ -516,8 +516,12 @@ export async function orgCommand(ctx: OrgCtx): Promise<number> {
       if (!agent) throw new OrgError("Usage: evolve org collect <id> --agent A");
       const r = collectBranch(root, loadOrg(root, id), agent);
       out(
-        `Branch ${r.branch} is now in this repository at ${r.head.slice(0, 10)}. Review it (git log/diff) before merging; treat it as untrusted code.`,
+        `Branch ${r.branch} is now in this repository at ${r.head.slice(0, 10)}: ${r.ahead} new commit(s). Review it (git log/diff) before merging; treat it as untrusted code.`,
       );
+      if (r.uncommitted.length)
+        out(
+          `  ${r.uncommitted.length} file(s) the agent left uncommitted stay in its sandbox, not on the branch: ${r.uncommitted.slice(0, 8).join(", ")}${r.uncommitted.length > 8 ? ", …" : ""}`,
+        );
       return 0;
     }
     case "stop":

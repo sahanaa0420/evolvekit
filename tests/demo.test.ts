@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { listEvaluations, listSkills } from "@evolvekit/store";
@@ -34,6 +34,23 @@ describe("evolve demo (no model, no cost)", () => {
     expect(refused.code).toBe(2);
     expect(readFileSync(join(other, "keep.txt"), "utf8")).toBe("x");
     t.cleanup();
+  });
+  it("defaults to a private per-user folder and refuses a symlinked target", async () => {
+    const t = tmp();
+    const home = join(t.dir, "home");
+    process.env["EVOLVEKIT_HOME"] = home;
+    try {
+      const r = await run(t.dir, ["demo", "--no-ui"]);
+      expect(r.code).toBe(0);
+      expect(r.out).toContain(join(home, "demo"));
+      expect(statSync(join(home, "demo")).mode & 0o077).toBe(0);
+      const link = join(t.dir, "link");
+      symlinkSync(join(home, "demo"), link);
+      expect((await run(t.dir, ["demo", "--no-ui", "--dir", link])).code).toBe(2);
+    } finally {
+      delete process.env["EVOLVEKIT_HOME"];
+      t.cleanup();
+    }
   });
   it("its bundled data is identical to the sources it was copied from", () => {
     const pairs: [string, string][] = [

@@ -74,3 +74,27 @@ describe("evolve CLI", () => {
     expect((await run(dir, ["doctor"])).code).toBe(0);
   });
 });
+
+describe("first-run messages", () => {
+  it("inspect last on a project with no sessions says what to do", async () => {
+    const t = tmp();
+    await run(t.dir, ["init"]);
+    const r = await run(t.dir, ["inspect", "last"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/No sessions recorded yet.*evolve attach claude/s);
+    t.cleanup();
+  });
+  it("--help lists the eval cost and planning flags", async () => {
+    const r = await run(process.cwd(), ["--help"]);
+    for (const f of ["--plan", "--yes", "--trials", "--max-budget-usd", "demo", "mcp", "ingest"])
+      expect(r.out).toContain(f);
+  });
+  it("doctor tells you to re-attach when hook paths broke (node or checkout moved)", async () => {
+    const t = tmp();
+    await run(t.dir, ["init"]);
+    await run(t.dir, ["attach", "claude"]); // helpers install hooks pointing at /opt/evolvekit/bin.js, which does not exist
+    const r = await run(t.dir, ["doctor"]);
+    expect(r.out).toMatch(/re-run `evolve attach claude`/);
+    t.cleanup();
+  });
+});

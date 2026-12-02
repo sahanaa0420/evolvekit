@@ -9,6 +9,7 @@ import {
   assertHumanName,
   buildOrg,
   createOrg,
+  collectBranch,
   createSandbox,
   getAgent,
   guardDecision,
@@ -410,6 +411,19 @@ describe("sandboxes", () => {
     expect(sh(root, "branch", "--list", "evolvekit/org/w/w1")).toContain("evolvekit/org/w/w1");
     // pruned files must not show up as deletions the agent could commit
     expect(sh(sb.dir, "status", "--porcelain")).toBe("");
+  });
+  it("collect reports new commits and work the agent left uncommitted", () => {
+    gitRepo({ "a.txt": "1" });
+    const org = createOrg(root, { name: "U", goal: "g", type: "engineering", templates: ["backend-engineer"] });
+    const sb = createSandbox(root, org, "u1", "backend-engineer");
+    writeFileSync(join(sb.dir, "new.txt"), "work");
+    let c = collectBranch(root, org, "u1");
+    expect(c.ahead).toBe(0);
+    expect(c.uncommitted).toEqual(["new.txt"]);
+    sh(sb.dir, "add", "new.txt");
+    sh(sb.dir, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-qm", "work");
+    c = collectBranch(root, org, "u1");
+    expect([c.ahead, c.uncommitted]).toEqual([1, []]);
   });
   it("copy: excludes .git, .agentlearn, node_modules, symlinks and secrets; leaves the original alone", () => {
     gitRepo({ "a.txt": "1", ".env": "X=1", "node_modules/x/i.js": "x" });

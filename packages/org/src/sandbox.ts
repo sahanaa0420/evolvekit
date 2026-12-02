@@ -183,19 +183,26 @@ export function removeSandbox(root: string, org: Org, agentId: string, deleteBra
 }
 
 /** Brings a clone-sandbox branch home as an ordinary local branch (a fetch: nothing from the clone is executed). */
-export function collectBranch(root: string, org: Org, agentId: string): { branch: string; head: string } {
+export function collectBranch(
+  root: string,
+  org: Org,
+  agentId: string,
+): { branch: string; head: string; ahead: number; uncommitted: string[] } {
   const dir = join(paths(root, org.id).sandboxes, agentId);
   const branch = `evolvekit/org/${org.id}/${agentId}`;
   const repo = resolve(root, org.scope.repos[0] ?? ".");
   if (!existsSync(join(dir, ".git"))) throw new OrgError(`No sandbox for ${agentId} (already cleaned?)`);
-  const isWorktree = lstatSync(join(dir, ".git")).isFile();
-  if (isWorktree) {
-    const h = git(repo, ["rev-parse", branch]);
-    return { branch, head: h.stdout.trim() };
+  // Work the agent never committed stays behind in the sandbox: say so instead of a silent empty branch.
+  const uncommitted = git(dir, ["status", "--porcelain", "--untracked-files=all"])
+    .stdout.split("\n")
+    .filter(Boolean)
+    .map((l) => l.slice(3));
+  if (!lstatSync(join(dir, ".git")).isFile()) {
+    const f = git(repo, ["-c", "protocol.file.allow=always", "fetch", "-q", "--no-tags", dir, `+${branch}:${branch}`]);
+    if (f.status !== 0) throw new OrgError(`collect failed: ${f.stderr.trim().split("\n")[0]}`);
   }
-  const f = git(repo, ["-c", "protocol.file.allow=always", "fetch", "-q", "--no-tags", dir, `+${branch}:${branch}`]);
-  if (f.status !== 0) throw new OrgError(`collect failed: ${f.stderr.trim().split("\n")[0]}`);
-  return { branch, head: git(repo, ["rev-parse", branch]).stdout.trim() };
+  const ahead = Number(git(repo, ["rev-list", "--count", `HEAD..${branch}`]).stdout.trim()) || 0;
+  return { branch, head: git(repo, ["rev-parse", branch]).stdout.trim(), ahead, uncommitted };
 }
 
 // ── leftover branches ─────────────────────────────────────────────────────────────────────────────────

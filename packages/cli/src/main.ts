@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
@@ -67,7 +67,9 @@ Usage: evolve <command> [options]
   lessons [--json]         list lessons
   forge [--provider P]     lessons → candidate skills (safety-linted)
   skills [--json]          list skills with status/trust
-  eval <skill> --suite F   A/B evaluate a skill with the real Claude runner
+  eval <skill> --suite F   A/B evaluate a skill with real agent runs (gate/v3); refuses to spend without --yes
+                           [--trials N] [--model M] [--max-budget-usd B per session] [--concurrency N] [--seed S]
+                           --plan [--baseline-rate P] [--effect D]: statistical power and cost, runs nothing
   promote <skill>          apply the latest evaluation verdict (candidate → validated)
   review|trust <skill> --by NAME   human-only: validated → reviewed → trusted
   demote <skill> | decay   demote a skill / demote decayed skills
@@ -332,7 +334,14 @@ export async function main(argv: string[], io: IO): Promise<number> {
         const ref = positionals[0] ?? "last";
         const id = s.resolveSession(ref);
         if (!id) {
+          const none = s.sessions(1).length === 0;
           s.close();
+          if (none) {
+            io.out(
+              "No sessions recorded yet. Run `evolve attach claude`, then use `claude` in this project (or `evolve ingest <transcript>`).",
+            );
+            return 0;
+          }
           throw new UsageError(`No unique session matches "${ref}".`);
         }
         const evs = s.events(id);
@@ -452,7 +461,9 @@ export async function main(argv: string[], io: IO): Promise<number> {
         return 0;
       }
       case "demo": {
-        const dir = resolve(io.cwd, typeof values.dir === "string" ? values.dir : join(tmpdir(), "evolvekit-demo"));
+        // Default: a per-user folder (not the shared /tmp, where another local user could plant the path).
+        const home = process.env["EVOLVEKIT_HOME"] ?? join(homedir(), ".evolvekit");
+        const dir = resolve(io.cwd, typeof values.dir === "string" ? values.dir : join(home, "demo"));
         let d;
         try {
           d = await buildDemo(dir);
@@ -640,10 +651,13 @@ function doctor(io: IO, json: boolean): number {
           command: string;
         };
         const paths = [...st.command.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
+        const ok = paths.every((p) => existsSync(p));
         add(
           "hook command paths exist",
-          paths.every((p) => existsSync(p)),
-          paths.join(" "),
+          ok,
+          ok
+            ? paths.join(" ")
+            : `missing: ${paths.filter((p) => !existsSync(p)).join(" ")} (Node or this checkout moved?) — re-run \`evolve attach claude\``,
         );
       }
     } catch (err) {

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SCHEMA_VERSION, Lesson, Skill, type Evaluation, type TrialRecord } from "@evolvekit/protocol";
@@ -17,6 +17,15 @@ const MARKER = ".evolvekit-demo";
 
 export class DemoError extends Error {}
 
+const lstatExists = (p: string): boolean => {
+  try {
+    lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export interface DemoSummary {
   dir: string;
   sessions: number;
@@ -32,11 +41,16 @@ export interface DemoSummary {
  * 60 real trials, re-analysed under gate/v3, promoted and installed.
  */
 export async function buildDemo(dir: string): Promise<DemoSummary> {
-  if (existsSync(dir) && readdirSync(dir).length) {
-    if (!existsSync(join(dir, MARKER)))
-      throw new DemoError(`${dir} exists and is not an EvolveKit demo; choose another --dir.`);
-    rmSync(dir, { recursive: true, force: true });
+  if (existsSync(dir) || lstatExists(dir)) {
+    if (lstatSync(dir).isSymbolicLink()) throw new DemoError(`${dir} is a symlink; choose a real folder with --dir.`);
+    if (readdirSync(dir).length) {
+      if (!existsSync(join(dir, MARKER)))
+        throw new DemoError(`${dir} exists and is not an EvolveKit demo; choose another --dir.`);
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  chmodSync(dir, 0o700);
   initAgentLearn(dir, "evolvekit-demo");
   writeFileSync(join(dir, MARKER), "Created by `evolve demo`; safe to delete.\n");
   const store = Store.open(dir);
