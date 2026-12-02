@@ -161,6 +161,24 @@ describe("files: traversal, symlinks, protected paths", () => {
       "deny",
     );
   });
+  it("on a case-insensitive filesystem (macOS, Windows) case variants of protected paths are denied too", () => {
+    const ci = { root, home: join(base, "home"), caseInsensitive: true };
+    const w = (file_path: string) =>
+      evaluateToolCall(eng(), { tool_name: "Write", tool_input: { file_path, content: "x" } }, ci).effect;
+    for (const f of [
+      ".GIT/hooks/pre-commit",
+      ".Claude/settings.json",
+      ".AGENTLEARN/orgs/x.yaml",
+      ".ENV",
+      "Secrets/Key.PEM",
+    ])
+      expect(w(f), f).toBe("deny");
+    expect(
+      evaluateToolCall(eng(), { tool_name: "Bash", tool_input: { command: "echo x > .GIT/hooks/pre-commit" } }, ci)
+        .effect,
+    ).toBe("deny");
+    expect(w("src/ok.ts")).toBe("allow");
+  });
   it("a sandbox root reached through a symlink accepts paths in either form (macOS /var -> /private/var)", () => {
     const link = join(base, "sandbox-link");
     symlinkSync(root, link);

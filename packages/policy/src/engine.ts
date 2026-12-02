@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { anyWildcard, matchPathGlob, wildcardMatch } from "./glob.js";
 import { analyzeFlags, findRoots } from "./flags.js";
-import { expandGlobWord, resolvePath, type PathEnv } from "./paths.js";
+import { expandGlobWord, resolvePath, type PathEnv, caseInsensitiveByDefault } from "./paths.js";
 import type { ApprovalClass, Principal } from "./schema.js";
 import {
   HARD_DENY_COMMANDS,
@@ -309,17 +309,22 @@ function evalPath(p: Principal, op: "read" | "write", raw: string, env: EvalEnv,
   }
   const rels = [...new Set([r.rel, r.relLexical])];
   const pol = p.policy.files[op];
+  // Deny rules only: on a case-insensitive filesystem `.GIT/hooks/x` and `.Claude/settings.json` are the protected
+  // files themselves, so they must match. Folding only ever adds denials.
+  const fold = env.caseInsensitive ?? caseInsensitiveByDefault;
+  const denies = (g: string, rel: string) =>
+    matchPathGlob(g, rel) || (fold && matchPathGlob(g.toLowerCase(), rel.toLowerCase()));
   for (const rel of rels) {
-    const hard = (op === "read" ? HARD_READ_DENY : HARD_WRITE_DENY).find((g) => matchPathGlob(g, rel));
+    const hard = (op === "read" ? HARD_READ_DENY : HARD_WRITE_DENY).find((g) => denies(g, rel));
     if (hard) return deny(a, raw, `${rel} is protected (${hard})`, `invariant: ${hard}`);
   }
   for (const rel of rels) {
-    const sec = SECRET_PATHS.find((g) => matchPathGlob(g, rel));
+    const sec = SECRET_PATHS.find((g) => denies(g, rel));
     if (sec && !anyWildcard(p.policy.secrets.allow, rel) && !anyWildcard(p.policy.secrets.allow, "*"))
       return deny(a, raw, `${rel} looks like a credential file`, `secrets (default deny): ${sec}`);
   }
   for (const rel of rels) {
-    const d = pol.deny.find((g) => matchPathGlob(g, rel));
+    const d = pol.deny.find((g) => denies(g, rel));
     if (d) return deny(a, raw, `${rel} matches files.${op}.deny`, `files.${op}.deny: ${d}`);
   }
   if (op === "write" && p.scope.paths.length && !p.scope.paths.some((g) => matchPathGlob(g, r.rel)))

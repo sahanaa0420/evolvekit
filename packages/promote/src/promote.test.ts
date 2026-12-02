@@ -1,9 +1,10 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { Lesson, SCHEMA_VERSION } from "@evolvekit/protocol";
-import { Store, initAgentLearn, listPromotions, readSkill } from "@evolvekit/store";
+import { Store, initAgentLearn, listPromotions, readSkill, writeEvaluation } from "@evolvekit/store";
+import type { Evaluation } from "@evolvekit/protocol";
 import { forgeSkills } from "@evolvekit/skillforge";
 import { ScriptedRunner, parseSuite, runEvaluation, type Runner } from "@evolvekit/evaluate";
 import { PromotionError, applyEvaluation, demote, demoteDecayed, review, trust } from "./index.js";
@@ -53,6 +54,19 @@ const helper = (kind: "real" | "scripted", win: boolean): Runner => {
   // Test-only: a scripted runner that *claims* to be real, to exercise the gate's own plumbing.
   return kind === "real" ? Object.assign(Object.create(r), { kind: "real", name: "fake-real-for-test" }) : r;
 };
+
+/** A copy of a winning evaluation whose quality p-value is only just significant. */
+const marginal = (
+  ev: Evaluation,
+  id: string,
+  at = Date.parse(ev.createdAt) + Number(id.slice(-1)) * 1000,
+): Evaluation => ({
+  ...ev,
+  id,
+  createdAt: new Date(at).toISOString(),
+  stats: { ...ev.stats, stratifiedP: 0.02 },
+  decision: { ...ev.decision, verdict: "promote", reasons: ["quality: marginal"] },
+});
 
 describe("promotion ladder", () => {
   it("auto-promotes candidate→validated on a gate win, logs it, and never touches trust", async () => {
@@ -109,6 +123,36 @@ describe("promotion ladder", () => {
     expect(() => applyEvaluation(root, name, win.id)).toThrow(/latest/);
     expect(applyEvaluation(root, name).verdict).toBe("hold");
     expect(readSkill(root, name)!.skill.validation.status).toBe("candidate");
+  });
+  it("re-running until one passes does not help: promotion p-values are Bonferroni-adjusted for every evaluation of the content", async () => {
+    const mk = async () => {
+      const f = await setup();
+      const skill = readSkill(f.root, f.name)!;
+      const won = await runEvaluation({ root: f.root, skill, suite, runner: helper("real", true), trialsPerArm: 8 });
+      return { ...f, won };
+    };
+    // A marginal pass (p = 0.02 < 0.025) as the only evaluation: promoted.
+    const one = await mk();
+    rmSync(join(one.root, ".agentlearn", "evaluations"), { recursive: true });
+    writeEvaluation(one.root, marginal(one.won, "evl_1"));
+    expect(applyEvaluation(one.root, one.name)).toMatchObject({ to: "validated" });
+    // The same marginal pass after one earlier hold of the same content: 2 × 0.02 = 0.04 ≥ 0.025 → held.
+    const two = await mk();
+    rmSync(join(two.root, ".agentlearn", "evaluations"), { recursive: true });
+    writeEvaluation(two.root, { ...marginal(two.won, "evl_1"), decision: { ...two.won.decision, verdict: "hold" } });
+    writeEvaluation(two.root, marginal(two.won, "evl_2"));
+    const r = applyEvaluation(two.root, two.name);
+    expect(r).toMatchObject({ verdict: "hold", changed: false, to: "candidate" });
+    expect(r.reasons.join(" ")).toMatch(/2 evaluations of this exact content/);
+    // A strong result survives the correction.
+    const strong = await mk();
+    writeEvaluation(strong.root, {
+      ...strong.won,
+      id: "evl_0",
+      createdAt: new Date(0).toISOString(),
+      decision: { ...strong.won.decision, verdict: "hold" },
+    });
+    expect(applyEvaluation(strong.root, strong.name)).toMatchObject({ to: "validated" });
   });
   it("a scripted evaluation never changes status, not even to reject", async () => {
     const { root, name } = await setup();

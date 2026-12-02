@@ -95,7 +95,22 @@ export function applyEvaluation(root: string, skillRef: string, evaluationId?: s
   const from = s.skill.validation.status;
   const ids = [...new Set([...(s.skill.validation.evaluationIds ?? []), ev.id])];
   let to = from;
-  const v = ev.decision.verdict;
+  let v = ev.decision.verdict;
+  const reasons = [...ev.decision.reasons];
+  // Re-running until one evaluation passes inflates false promotions, so every evaluation of this exact content
+  // counts: the promoting p-value must survive a Bonferroni correction for all of them (k attempts → p · k < α).
+  const k = current.length;
+  if (v === "promote" && k > 1) {
+    const quality = reasons.some((r) => r.startsWith("quality"));
+    const p = quality ? (ev.stats.stratifiedP ?? ev.stats.fisherP) : ev.stats.turnsP;
+    const alpha = /^gate\/v3/.test(ev.decision.rule) ? 0.025 : 0.05;
+    if (p === null || p === undefined || p * k >= alpha) {
+      v = "hold";
+      reasons.push(
+        `${k} evaluations of this exact content: Bonferroni-adjusted p = ${p == null ? "n/a" : (p * k).toPrecision(2)} ≥ ${alpha}. Re-running until one passes does not count; change the skill or accept the hold.`,
+      );
+    }
+  }
   // Scripted runners exist for tests: their verdicts are recorded but never change a skill's status.
   const real = ev.harness.runner.kind === "real";
   if (real && v === "promote" && from === "candidate") to = "validated";
@@ -109,7 +124,7 @@ export function applyEvaluation(root: string, skillRef: string, evaluationId?: s
       status: to as Skill["validation"]["status"],
       evaluatedAt: ev.createdAt,
       evaluationIds: ids,
-      notes: `${v}: ${ev.decision.reasons.join("; ")}`.slice(0, 500),
+      notes: `${v}: ${reasons.join("; ")}`.slice(0, 500),
     },
     // Losing validation also loses any granted trust.
     trust: to === "deprecated" || to === "rejected" ? "untrusted" : s.skill.trust,
@@ -125,11 +140,11 @@ export function applyEvaluation(root: string, skillRef: string, evaluationId?: s
         to,
         actor: `gate:${/^gate\/(v\d+)/.exec(ev.decision.rule)?.[1] ?? "unknown"}`,
         evaluationId: ev.id,
-        reasons: ev.decision.reasons,
+        reasons,
       },
       now,
     );
-  return { skill: s.skill.name, verdict: v, from, to, changed, reasons: ev.decision.reasons };
+  return { skill: s.skill.name, verdict: v, from, to, changed, reasons };
 }
 
 function humanStep(

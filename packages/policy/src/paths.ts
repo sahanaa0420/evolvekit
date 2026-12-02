@@ -27,7 +27,14 @@ export interface PathEnv {
   cwd?: string;
   home?: string;
   fs?: FsLike;
+  /**
+   * The filesystem ignores case (default: macOS and Windows), so `.GIT/hooks` IS `.git/hooks`. Deny rules
+   * (protected paths, secrets, role denies) are then matched case-folded; allow rules never are.
+   */
+  caseInsensitive?: boolean;
 }
+
+export const caseInsensitiveByDefault = process.platform === "darwin" || process.platform === "win32";
 
 export interface Resolved {
   /** Lexically normalised absolute path (`..` removed, symlinks NOT followed). */
