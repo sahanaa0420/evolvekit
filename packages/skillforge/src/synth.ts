@@ -3,7 +3,7 @@ import { SCHEMA_VERSION, type Lesson, type Skill } from "@evolvekit/protocol";
 import { fingerprint } from "@evolvekit/trajectory";
 import { sha256 } from "@evolvekit/store";
 import type { ModelProvider } from "@evolvekit/providers";
-import type { Cluster } from "./cluster.js";
+import { correctionText, type Cluster } from "./cluster.js";
 
 export const FORGE_GENERATOR = "evolvekit-skillforge@0.1.0";
 
@@ -26,7 +26,7 @@ export function ruleFor(l: Lesson): string {
 }
 
 export function skillName(c: Cluster): string {
-  const base = c.key === "prefs" ? "project-preferences" : slugify(c.label);
+  const base = c.key.startsWith("pref:") ? `pref-${slugify(c.label)}` : slugify(c.label);
   return `learned-${base}`.slice(0, 64).replace(/-+$/g, "");
 }
 
@@ -39,11 +39,16 @@ export function orgSkillName(org: { id: string; role?: string }, base: string): 
 
 export function describe(c: Cluster): string {
   const triggers = [...new Set(c.lessons.map((l) => l.trigger).filter((t): t is string => !!t))];
-  if (c.key === "prefs")
-    return clip(
-      "Use when starting or reviewing work in this project, to apply preferences the user has previously stated or corrected.",
-      400,
-    );
+  if (c.key.startsWith("pref:")) {
+    const said = c.lessons.map((l) => `"${clip(oneLine(correctionText(l)), 160)}"`).join("; ");
+    const cmds = [...new Set(c.lessons.map((l) => l.trigger?.replace(/^\w+:/, "")).filter(Boolean))];
+    const when = c.key.startsWith("pref:trigger:")
+      ? `running ${cmds.map((x) => `\`${x}\``).join(" or ")} in this project`
+      : c.key.startsWith("pref:path:")
+        ? `editing files in \`${c.label}/\` in this project`
+        : "working in this project";
+    return clip(`Use when ${when}. The user corrected this before: ${said}`, 1024);
+  }
   if (triggers.length) {
     const t = triggers.map((x) => `\`${x.replace(/^\w+:/, "")}\``).join(", ");
     return clip(
@@ -69,7 +74,7 @@ export function deterministicDraft(c: Cluster): Draft {
 }
 
 export function renderSkillMd(name: string, c: Cluster, d: Draft): string {
-  const title = c.key === "prefs" ? "Project preferences" : `Lessons for ${c.label}`;
+  const title = c.key.startsWith("pref:") ? `Project preference: ${clip(c.label, 80)}` : `Lessons for ${c.label}`;
   return [
     "---",
     `name: ${name}`,

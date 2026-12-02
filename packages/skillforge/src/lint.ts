@@ -98,6 +98,10 @@ export function lintSkill(md: string, o: LintOptions): LintResult {
       findings.push(`frontmatter must contain exactly name and description (found: ${keys || "none"})`);
     if (parsed.fm["name"] !== o.expectedName)
       findings.push(`frontmatter name "${parsed.fm["name"] ?? ""}" != "${o.expectedName}"`);
+    const name = parsed.fm["name"] ?? "";
+    // agentskills.io: 1–64 chars of a-z, 0-9 and single hyphens, no leading/trailing hyphen.
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 64)
+      findings.push(`name "${name}" breaks the Agent Skills name rules (a-z, 0-9, single hyphens, at most 64)`);
     const d = parsed.fm["description"] ?? "";
     if (d.length < 10 || d.length > 1024) findings.push(`description length ${d.length} outside 10..1024`);
     if (!/^(use|apply|consult|follow)\b/i.test(d))

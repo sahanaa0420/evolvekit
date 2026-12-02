@@ -256,16 +256,20 @@ export function userCorrections(events: TrajectoryEvent[], now: Date): Lesson[] 
   const actedIn = new Set<string>();
   let lastStop: TrajectoryEvent | undefined;
   /** The agent's most recent visible action per session: what a correction is about. */
-  const lastAction = new Map<string, { event: TrajectoryEvent; text: string }>();
+  const lastAction = new Map<string, { event: TrajectoryEvent; text: string; trigger?: string; path?: string }>();
   for (const e of events) {
     if (e.type === "tool.call" || e.type === "agent.stop") actedIn.add(e.sessionId);
     if (e.type === "agent.stop") lastStop = e;
     if (e.type === "tool.call") {
       const d = e.data as { toolName?: string; input?: ToolCallInput };
       const path = d.input?.file_path ?? d.input?.path;
+      const cmd = d.input?.command;
+      const rel = path && e.cwd && path.startsWith(e.cwd + "/") ? path.slice(e.cwd.length + 1) : path;
       lastAction.set(e.sessionId, {
         event: e,
-        text: d.input?.command ?? `${d.toolName ?? "tool"}${path ? ` ${path}` : ""}`,
+        text: cmd ?? `${d.toolName ?? "tool"}${path ? ` ${path}` : ""}`,
+        ...(cmd && d.toolName === "Bash" ? { trigger: `Bash:${commandFamily(cmd)}` } : {}),
+        ...(!cmd && rel ? { path: rel } : {}),
       });
     }
     if (e.type !== "user.prompt" || !actedIn.has(e.sessionId)) continue;
@@ -281,7 +285,8 @@ export function userCorrections(events: TrajectoryEvent[], now: Date): Lesson[] 
           title: `User correction: ${short(text.split("\n")[0] ?? text, 120)}`,
           body: `${act ? `After the agent ran \`${short(act.text, 200)}\`, the user` : "The user"} corrected it: "${short(text, 600)}"\nApply this preference in future work in this project.`,
           confidence: 0.7,
-          scope: { level: "project" },
+          ...(act?.trigger ? { trigger: act.trigger } : {}),
+          scope: { level: "project", ...(act?.path ? { paths: [act.path] } : {}) },
         },
         [act?.event, lastStop?.sessionId === e.sessionId ? lastStop : undefined, e].filter(
           (x): x is TrajectoryEvent => !!x,

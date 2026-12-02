@@ -26,6 +26,10 @@ export function triggerIntent(trigger: string | undefined): string | undefined {
   return trigger;
 }
 
+export const isCorrection = (l: Lesson): boolean => l.provenance.source.startsWith("reflex.heuristic:user-correction");
+/** What the user said, from a user-correction lesson's title. */
+export const correctionText = (l: Lesson): string => l.title.replace(/^User correction:\s*/, "");
+
 /** Only live, non-rejected lessons whose decayed weight is meaningful are eligible. */
 export function eligible(l: Lesson, o: ClusterOptions = {}): boolean {
   if (o.org) {
@@ -36,8 +40,8 @@ export function eligible(l: Lesson, o: ClusterOptions = {}): boolean {
 }
 
 /**
- * Groups lessons that are about the same action (same trigger intent), pools user corrections
- * into one "project preferences" cluster, and leaves hotspot lessons keyed by their path.
+ * Groups lessons that are about the same action (same trigger intent), keys user corrections by what they
+ * corrected, and leaves hotspot lessons keyed by their path.
  */
 export function clusterLessons(lessons: Lesson[], o: ClusterOptions = {}): Cluster[] {
   const groups = new Map<string, Cluster>();
@@ -45,9 +49,20 @@ export function clusterLessons(lessons: Lesson[], o: ClusterOptions = {}): Clust
     const intent = triggerIntent(l.trigger);
     let key: string;
     let label: string;
-    if (l.provenance.source.startsWith("reflex.heuristic:user-correction")) {
-      key = "prefs";
-      label = "project preferences";
+    if (isCorrection(l)) {
+      // One skill per thing the user corrected (a command, or files in one folder), not one bucket for all.
+      // A new correction elsewhere then leaves validated preference skills alone.
+      const dir = l.scope.paths?.[0]?.split("/").slice(0, -1).join("/");
+      if (intent) {
+        key = `pref:trigger:${intent}`;
+        label = intent.replace(/^\w+:/, "");
+      } else if (dir) {
+        key = `pref:path:${dir}`;
+        label = dir;
+      } else {
+        key = `pref:${l.fingerprint}`;
+        label = correctionText(l);
+      }
     } else if (intent) {
       key = `trigger:${intent}`;
       label = intent.replace(/^\w+:/, "");

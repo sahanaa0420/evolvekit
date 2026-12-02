@@ -250,3 +250,22 @@ describe("mining correctness (core review findings)", () => {
     expect(f.errors[0]).toMatch(/no login/);
   });
 });
+
+describe("corrections record what they were about", () => {
+  it("a correction after a command carries its family as the trigger", () => {
+    n = 0;
+    const evs = [...bash("npm install left-pad", true, "ok"), ev("user.prompt", { text: "No, use pnpm" })];
+    const l = reflect(evs).lessons.find((x) => x.provenance.source.includes("user-correction"))!;
+    expect(l.trigger).toBe("Bash:npm install");
+  });
+  it("a correction after an edit carries the file, relative to the project", () => {
+    n = 0;
+    const evs = [
+      ...edit("/p/src/api/client.ts"),
+      ev("user.prompt", { text: "No, keep fetch calls in the wrapper" }),
+    ].map((e) => ({ ...e, cwd: "/p" }));
+    const l = reflect(evs).lessons.find((x) => x.provenance.source.includes("user-correction"))!;
+    expect(l.scope.paths).toEqual(["src/api/client.ts"]);
+    expect(l.trigger).toBeUndefined();
+  });
+});

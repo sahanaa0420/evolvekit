@@ -65,8 +65,40 @@ describe("clustering", () => {
       ],
       { now: NOW },
     );
-    expect(cs.map((c) => c.key).sort()).toEqual(["prefs", "trigger:Bash:pm install"]);
+    expect(cs.map((c) => c.key).sort()).toEqual([
+      `pref:${cs.find((c) => c.key.startsWith("pref:"))!.lessons[0]!.fingerprint}`,
+      "trigger:Bash:pm install",
+    ]);
     expect(cs.find((c) => c.key === "trigger:Bash:pm install")!.lessons).toHaveLength(2);
+  });
+  it("two unrelated corrections become two skills with specific descriptions", async () => {
+    const corr = (title: string, over: Partial<Lesson>) =>
+      lesson({
+        title: `User correction: ${title}`,
+        body: `After the agent ran \`x\`, the user corrected it: "${title}"`,
+        provenance: {
+          source: "reflex.heuristic:user-correction",
+          generator: "t",
+          sessionIds: [],
+          evidence: [`evt_c${k}`],
+          createdAt: NOW.toISOString(),
+        },
+        ...over,
+      });
+    const a = corr("No, use pnpm here", { trigger: "Bash:npm install" });
+    const b = corr("Keep API calls in the client wrapper", {
+      scope: { level: "project", paths: ["src/api/client.ts"] },
+    });
+    const cs = clusterLessons([a, b], { now: NOW });
+    expect(cs.map((c) => c.key).sort()).toEqual(["pref:path:src/api", "pref:trigger:Bash:pm install"]);
+    const { root, store } = fresh();
+    store.putLesson(a);
+    store.putLesson(b);
+    const made = await forgeSkills(store, { now: NOW });
+    expect(made).toHaveLength(2);
+    const descs = made.map((m) => readSkill(root, m.name)!.skill.description).sort();
+    expect(descs[0]).toMatch(/^Use when editing files in `src\/api\/`.*Keep API calls in the client wrapper/);
+    expect(descs[1]).toMatch(/^Use when running `npm install`.*No, use pnpm here/);
   });
   it("excludes rejected and decayed-away lessons", () => {
     const old = lesson({
@@ -96,6 +128,12 @@ describe("lint", () => {
     const r = lintSkill(good(body), { expectedName: "learned-x" });
     expect(r.passed).toBe(false);
     expect(r.findings.join("\n")).toMatch(re);
+  });
+  it("enforces the Agent Skills name rules (a-z0-9 and single hyphens, ≤ 64)", () => {
+    for (const bad of ["Learned_X", "learned--x", "-x", "x".repeat(65)])
+      expect(lintSkill(good("x").replace("learned-x", bad), { expectedName: bad }).findings.join(" ")).toMatch(
+        /Agent Skills name/,
+      );
   });
   it("rejects bad frontmatter, wrong name and oversize", () => {
     expect(lintSkill("# no fm", { expectedName: "a" }).passed).toBe(false);
