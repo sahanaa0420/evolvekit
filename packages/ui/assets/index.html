@@ -23,7 +23,6 @@ h1{margin:0 0 4px}h2{margin:0 0 10px}h3{margin:0 0 10px}
 .sub{color:var(--mut);margin:0 0 20px}
 .card{background:var(--panel);border:1px solid var(--line);padding:16px 18px}
 .grid{display:grid;gap:16px}
-.stat .v{font-size:26px;font-weight:650;letter-spacing:-.02em}.stat .l{color:var(--mut);font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.12em}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.sp{flex:1}
 button{font:inherit;font-weight:600;border:1px solid var(--line2);background:var(--panel);color:var(--ink);padding:4px 12px;cursor:pointer}
 button:disabled{opacity:.45;cursor:not-allowed}
@@ -67,7 +66,7 @@ label{display:block;font-weight:600;margin:10px 0 3px}label.ck{display:flex;gap:
   <div class="brand"><svg class="logo" viewBox="0 0 14 22" aria-hidden="true"><path d="M5 0v22M9 0v22" stroke="currentColor" stroke-width="1"/><rect x="5" y="3" width="4" height="5" fill="currentColor"/><rect x="5.5" y="10" width="3" height="5" fill="none" stroke="currentColor"/><path d="M5.5 15l3-5M5.5 12.5l1.5-2.5" stroke="currentColor" stroke-width=".8"/><rect x="9" y="16" width="4" height="4" fill="currentColor"/></svg>EvolveKit</div>
   <div class="sec" id="proj-label">Project</div>
   <select id="proj" aria-labelledby="proj-label"></select>
-  <div class="row" style="padding:4px 2px"><button class="sm" id="addp">+ Add project…</button><button class="sm" id="rmp" title="Forget this project in the dashboard (its files are not touched)">Forget</button></div>
+  <div class="row" style="padding:4px 2px"><button class="sm" id="addp"><svg class="svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>Add project…</button><button class="sm" id="rmp" title="Forget this project in the dashboard (its files are not touched)">Forget</button></div>
   <nav class="nav" id="nav" aria-label="Main"></nav>
   <div class="sp"></div>
   <div class="banner"><span class="dot" aria-hidden="true"></span>Local only · 127.0.0.1 · secrets redacted</div>
@@ -84,6 +83,7 @@ label{display:block;font-weight:600;margin:10px 0 3px}label.ck{display:flex;gap:
   <main id="main" tabindex="-1"></main>
 </div>
 </div>
+<nav id="tabbar" aria-label="Quick navigation"></nav>
 <div id="toasts" role="region" aria-label="Notifications"></div>
 <div id="sr" class="sr" role="status" aria-live="polite"></div>
 <div id="jobs" hidden></div>
@@ -140,7 +140,7 @@ async function loadProjects(){const{projects}=await api("/api/projects");state.p
 async function loadStatus(){if(!state.pid){state.status=null;return}state.status=await api(`${base()}/status`);
   const c=state.status.counts||{},sk=(state.status.skills||{}).total;
   const counts={trajectories:c.sessions,lessons:c.lessons,skills:sk,evaluations:(state.status.evaluations||{}).total};
-  $("#nav").replaceChildren(...buildNav(counts));badgeUpdate()}
+  $("#nav").replaceChildren(...buildNav(counts));$("#tabbar").replaceChildren(...buildTabbar());badgeUpdate()}
 $("#proj").addEventListener("change",async e=>{state.pid=e.target.value;localStorage.setItem("evk.pid",state.pid);await loadStatus();route()});
 $("#addp").addEventListener("click",async()=>{const p=await addProjectFlow();if(p){location.hash="#/start";route()}});
 $("#rmp").addEventListener("click",async()=>{if(!state.pid||!confirm("Forget this project in the UI? Its files are not touched."))return;await api("/api/projects/remove",{body:{id:state.pid}});state.pid=null;await boot()});
@@ -403,7 +403,7 @@ async function vOrgs(rest){
   if(rest[0]==="new")return orgWizard();
   if(rest[0])return orgView(decodeURIComponent(rest[0]),rest[1]||"live");
   const{orgs}=await api(`${base()}/orgs`);
-  return h("div",null,h("div",{class:"row"},h("h1",{style:"margin:0"},"Teams"),h("span",{class:"sp"}),h("button",{onclick:()=>location.hash="#/start",class:"pri"},ico("play"),"Give a team a task"),h("button",{onclick:()=>location.hash="#/orgs/new"},"+ Build a custom team")),
+  return h("div",null,h("div",{class:"row"},h("h1",{style:"margin:0"},"Teams"),h("span",{class:"sp"}),h("button",{onclick:()=>location.hash="#/start",class:"pri"},ico("play"),"Give a team a task"),h("button",{onclick:()=>location.hash="#/orgs/new"},ico("plus"),"Build a custom team")),
    h("p",{class:"sub"},"A team is a goal, the places it may touch, a spending budget, and a few AI roles. Each role has fixed permissions that are checked on every action (not just asked nicely in a prompt). Anything risky waits for your approval."),
    orgs.length?h("div",{class:"card",style:"padding:0;overflow:auto"},h("table",null,h("thead",null,h("tr",null,["Team","Kind","Status","Roles","Working now","Spent / budget","Waiting for you"].map(x=>h("th",null,x)))),
     h("tbody",null,orgs.map(o=>h("tr",{class:"click",onclick:()=>location.hash="#/orgs/"+o.id},h("td",null,h("b",null,o.name),h("div",{class:"mut"},oneLine(o.goal,90))),h("td",null,o.type),h("td",null,h("span",{class:"badge "+(STATE_CLS[o.state]||"")},o.state)),h("td",null,o.roles),h("td",null,`${o.agents.running} running / ${o.agents.total}`),h("td",null,`${money(o.spend.actualUsd)} / $${o.spend.orgUsd}`),h("td",null,o.pendingApprovals?h("span",{class:"badge b-warn"},o.pendingApprovals):"–"))))))
@@ -509,11 +509,11 @@ function liveBody(id,d){
   const pending=d.approvals.filter(a=>a.status==="pending"),past=d.approvals.filter(a=>a.status!=="pending").reverse();
   const running=d.agents.filter(a=>a.status==="running"||a.status==="starting").length;
   return h("div",null,
-   h("div",{class:"grid g4"},
-    h("div",{class:"card stat"},h("div",{class:"v"},`${running} / ${d.agents.length}`),h("div",{class:"l"},"agents working now / total")),
-    h("div",{class:"card stat"},h("div",{class:"v"},money(sp.actualUsd)),h("div",{class:"l"},`spent of $${tot} · ${money(sp.reservedUsd)} reserved`),h("div",{class:"bar",style:"margin-top:6px",title:"actual (solid) + reserved for running agents (light)"},h("i",{style:`width:${pa}%;display:inline-block`}),h("i",{style:`width:${pr}%;display:inline-block;opacity:.35`}))),
-    h("div",{class:"card stat"},h("div",{class:"v"},pending.length),h("div",{class:"l"},"waiting for your approval")),
-    h("div",{class:"card stat"},h("div",{class:"v"},`${d.tally.deny||0} blocked`),h("div",{class:"l"},`${d.tally.allow||0} allowed · ${d.tally["needs-approval"]||0} asked you · ${d.tally.granted||0} you approved. “Blocked” is the permission rules doing their job.`))),
+   h("div",{class:"tally",role:"group","aria-label":"This team at a glance"},
+    h("div",null,h("span",{class:"n"},`${running} / ${d.agents.length}`),h("span",{class:"w"},"agents working / total")),
+    h("div",null,h("span",{class:"n"},money(sp.actualUsd)),h("span",{class:"w"},`spent of $${tot}`),h("div",{class:"bar",title:"actual (solid) + reserved for running agents (light)"},h("i",{style:`width:${pa}%;display:inline-block`}),h("i",{style:`width:${pr}%;display:inline-block;opacity:.35`})),h("span",{class:"sub2"},`${money(sp.reservedUsd)} reserved for running agents`)),
+    h("div",null,h("span",{class:"n"},pending.length),h("span",{class:"w"},"waiting for your approval")),
+    h("div",null,h("span",{class:"n"},d.tally.deny||0),h("span",{class:"w"},"actions blocked"),h("span",{class:"sub2"},`${d.tally.allow||0} allowed · ${d.tally["needs-approval"]||0} asked you · ${d.tally.granted||0} you approved. Blocked is the permission rules doing their job.`))),
    d.summary.state!=="active"&&h("div",{class:"note "+(d.summary.state==="killed"?"bad":"warn")},d.summary.state==="killed"?"This team was stopped with the emergency stop: every action is denied until you resume it.":"This team is paused: running agents finish, no new ones start."),
    h("div",{class:"grid g2",style:"margin-top:14px"},agentsCard(id,d),approvalsCard(id,pending,past,d)),
    boardCard(id,d),vceCard(id,d),feedCard(d),learningCard(id,d))

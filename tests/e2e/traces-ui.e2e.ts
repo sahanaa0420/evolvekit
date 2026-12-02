@@ -309,7 +309,7 @@ describe("Traces UI in a real browser", () => {
     await open(`#/traces/org/acme/${AG}`);
     await page.locator(".evk .stats").waitFor();
     const all = await page.locator(".evk .st").count();
-    await page.getByRole("button", { name: "▶ Replay" }).click();
+    await page.getByRole("button", { name: "Replay", exact: true }).click();
     expect(await page.locator(".evk .st").count()).toBe(1);
     await page.getByTitle("Next step (→)").click();
     await page.getByTitle("Next step (→)").click();

@@ -3,26 +3,37 @@
 (function (g) {
   "use strict";
   var KIND = {
-    prompt: ["Task", "▶"], text: ["Assistant", "💬"], thinking: ["Thinking", "💭"], tool_call: ["Tool", "🔧"],
-    tool_result: ["Result", "↩"], decision: ["Policy", "🛡"], approval: ["Approval", "✋"], skill: ["Skill", "📚"],
-    diff: ["Diff", "±"], handoff: ["Board", "🔀"], review: ["Critic", "🔍"], curation: ["Curation", "🧪"], evolution: ["Supervisor", "🧭"], usage: ["Metering", "⛽"], status: ["Status", "●"], result: ["Finished", "🏁"]
+    prompt: ["Task"], text: ["Assistant"], thinking: ["Thinking"], tool_call: ["Tool"],
+    tool_result: ["Result"], decision: ["Policy"], approval: ["Approval"], skill: ["Skill"],
+    diff: ["Diff"], handoff: ["Board"], review: ["Critic"], curation: ["Curation"], evolution: ["Supervisor"], usage: ["Metering"], status: ["Status"], result: ["Finished"]
   };
   var KINDS = Object.keys(KIND);
+  var SVG_NS = "http://www.w3.org/2000/svg"; /* an XML namespace id, not a network address */
+  /* replay icons: 16px, 1.5 stroke, currentColor; the same drawing grammar as the dashboard's ico() */
+  var ICON = { play: ["", "M5 3.5l7 4.5-7 4.5z"], pause: ["M5.5 3.5v9M10.5 3.5v9"], first: ["M4 3.5v9", "M12 3.5L6 8l6 4.5z"], prev: ["", "M11 3.5L5 8l6 4.5z"],
+    next: ["", "M5 3.5l6 4.5-6 4.5z"], last: ["M12 3.5v9", "M4 3.5L10 8l-6 4.5z"] };
+  function icon(name) {
+    var d = ICON[name], g = document.createElementNS(SVG_NS, "svg");
+    [["viewBox", "0 0 16 16"], ["width", "14"], ["height", "14"], ["aria-hidden", "true"], ["fill", "none"], ["stroke", "currentColor"], ["stroke-width", "1.5"], ["stroke-linecap", "round"], ["stroke-linejoin", "round"]].forEach(function (a) { g.setAttribute(a[0], a[1]); });
+    if (d[0]) { var p1 = document.createElementNS(SVG_NS, "path"); p1.setAttribute("d", d[0]); g.append(p1); }
+    if (d[1]) { var p2 = document.createElementNS(SVG_NS, "path"); p2.setAttribute("d", d[1]); p2.setAttribute("fill", "currentColor"); p2.setAttribute("stroke", "none"); g.append(p2); }
+    return g;
+  }
   var CSS = [
-    ".evk{--p:var(--panel,#fff);--i:var(--ink,#14181f);--m:var(--mut,#667085);--l:var(--line,#e4e7ec);--a:var(--acc,#4f46e5);--a2:var(--acc2,#eef2ff);--c:var(--code,#f2f4f7);--ok-:var(--ok,#067647);--okb:var(--okbg,#ecfdf3);--w:var(--warn,#b54708);--wb:var(--warnbg,#fffaeb);--b:var(--bad,#b42318);--bb:var(--badbg,#fef3f2);--n:var(--info,#175cd3);--nb:var(--infobg,#eff8ff);color:var(--i)}",
+    ".evk{--p:var(--panel,#fff);--i:var(--ink,#111);--m:var(--mut,#595959);--l:var(--line,#dcdcdc);--l2:var(--line2,#b8b8b8);--a:var(--acc,#111);--a2:var(--acc2,#ececec);--c:var(--code,#f0f0f0);--ok-:var(--ok,#17683b);--okb:var(--okbg,#edf6f0);--w:var(--warn,#8a4b00);--wb:var(--warnbg,#fbf3e4);--b:var(--bad,#a3271d);--bb:var(--badbg,#fbeeec);--n:var(--info,#1d4ed8);--nb:var(--infobg,#eef3fb);color:var(--i)}",
     ".evk *{box-sizing:border-box}.evk .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.evk .sp{flex:1}",
     ".evk .bar1{background:var(--p);border:1px solid var(--l);border-radius:3px;padding:10px 12px;margin:0 0 12px;display:grid;gap:8px}",
     ".evk input[type=search],.evk select{font:inherit;color:var(--i);background:var(--p);border:1px solid var(--l);border-radius:3px;padding:5px 9px}",
     ".evk input[type=search]{min-width:240px;flex:1}.evk input[type=range]{flex:1;min-width:140px;accent-color:var(--a)}",
-    ".evk button{font:inherit;font-weight:600;border:1px solid var(--l);background:var(--p);color:var(--i);padding:4px 10px;border-radius:3px;cursor:pointer}.evk button:hover{background:var(--c)}.evk button.on{background:var(--a);border-color:var(--a);color:#fff}",
-    ".evk .chip{border-radius:2px;padding:2px 10px;font-size:12px;font-weight:600;display:inline-flex;gap:5px;align-items:center}.evk .chip.off{opacity:.45;text-decoration:line-through}",
-    ".evk .badge{display:inline-block;padding:1px 8px;border-radius:2px;font-size:11.5px;font-weight:600;background:var(--c);color:var(--m);white-space:nowrap}",
-    ".evk .ok{background:var(--okb);color:var(--ok-)}.evk .warn{background:var(--wb);color:var(--w)}.evk .bad{background:var(--bb);color:var(--b)}.evk .info{background:var(--nb);color:var(--n)}.evk .acc{background:var(--a2);color:var(--a)}",
-    ".evk .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:0 0 12px}.evk .stat{background:var(--p);border:1px solid var(--l);border-radius:3px;padding:8px 10px}.evk .stat b{font-size:18px;display:block}.evk .stat span{color:var(--m);font-size:11.5px}",
+    ".evk button{font:inherit;font-weight:600;border:1px solid var(--l);background:var(--p);color:var(--i);padding:4px 10px;border-radius:3px;cursor:pointer}.evk button:hover{background:var(--c)}.evk button{display:inline-flex;align-items:center;gap:6px}.evk button.on{background:var(--a);border-color:var(--a);color:var(--on-acc,#fff)}",
+    ".evk .chip{border:1px solid var(--l);border-radius:2px;padding:2px 10px;font-size:12px;font-weight:600;display:inline-flex;gap:5px;align-items:center}.evk .chip.off{opacity:.45;text-decoration:line-through}",
+    ".evk .badge{display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border-radius:2px;font-size:11.5px;font-weight:600;border:1px solid var(--l2,var(--l));color:var(--i);white-space:nowrap}",
+    ".evk .ok,.evk .info,.evk .acc,.evk .warn,.evk .bad{background:none;color:var(--i)}.evk .chip.acc{border-color:var(--i)}.evk .badge.bad:before,.evk .badge.warn:before{content:'';width:6px;height:6px;flex:none}.evk .badge.bad:before{background:var(--b)}.evk .badge.warn:before{background:var(--w)}",
+    ".evk .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin:0 0 12px;border-top:1px solid var(--i);border-bottom:1px solid var(--l)}.evk .stat{padding:10px 14px;border-left:1px solid var(--l)}.evk .stat:first-child{border-left:0;padding-left:0}.evk .stat b{font:600 24px/1.1 EvkDisplay,system-ui,sans-serif;display:block;font-variant-numeric:tabular-nums}.evk .stat span{color:var(--m);font-size:11px;font-weight:650;letter-spacing:.12em;text-transform:uppercase}",
     ".evk .chart{background:var(--p);border:1px solid var(--l);border-radius:3px;padding:8px 12px;margin:0 0 12px}.evk .chart svg{width:100%;height:96px;display:block}",
     ".evk .tl{position:relative;margin-left:8px;padding-left:20px}.evk .tl:before{content:'';position:absolute;left:0;top:4px;bottom:4px;width:4px;border-left:1px solid var(--i);border-right:1px solid var(--i)}",
-    ".evk .st{position:relative;margin:0 0 8px;background:var(--p);border:1px solid var(--l);border-radius:3px;padding:0}.evk .st:before{content:'';position:absolute;left:-21px;top:12px;width:6px;height:12px;border-radius:0;background:var(--m);border:2px solid var(--p)}",
-    ".evk .st.k-prompt:before{background:var(--a)}.evk .st.k-text:before{background:var(--n)}.evk .st.k-thinking:before{background:#a855f7}.evk .st.k-result:before{background:var(--ok-)}.evk .st.k-review:before{background:#0ea5e9}.evk .st.k-curation:before{background:#14b8a6}.evk .st.k-evolution:before{background:#f59e0b}.evk .st.fail:before{background:var(--b)}.evk .st.blocked:before{background:var(--w)}",
+    ".evk .st{position:relative;margin:0 0 8px;background:var(--p);border:1px solid var(--l);border-radius:3px;padding:0}.evk .st:before{content:'';position:absolute;left:-21px;top:12px;width:6px;height:12px;border-radius:0;background:var(--p);border:1px solid var(--i)}",
+    ".evk .st.k-prompt:before{background:var(--i);border-color:var(--i)}.evk .st.fail:before{background:var(--b);border-color:var(--b)}.evk .st.blocked:before{background:var(--w);border-color:var(--w)}",
     ".evk .st.cur{border-color:var(--i);box-shadow:inset 0 0 0 1px var(--i)}.evk .st.new{animation:evkflash 1.6s ease-out}@keyframes evkflash{from{background:var(--wb)}to{background:var(--p)}}",
     ".evk .hd{display:flex;gap:8px;align-items:center;padding:7px 10px;cursor:pointer;flex-wrap:wrap}.evk .hd .t{color:var(--m);font:11.5px ui-monospace,Menlo,monospace;min-width:56px}.evk .hd .ti{flex:1;min-width:160px;word-break:break-word}",
     ".evk .bd{padding:0 10px 10px;display:grid;gap:8px}.evk .sub{border:1px solid var(--l);border-radius:3px;padding:6px 10px}",
@@ -32,7 +43,7 @@
     ".evk .df{font:12.5px ui-monospace,Menlo,monospace;border:1px solid var(--l);border-radius:3px;overflow:auto;max-height:320px}.evk .df div{padding:0 8px;white-space:pre-wrap;word-break:break-word}.evk .df .d{background:var(--bb);color:var(--b)}.evk .df .a{background:var(--okb);color:var(--ok-)}.evk .df .f{background:var(--c);color:var(--m);font-weight:600}",
     ".evk .kvl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:3px 12px;font-size:12.5px}.evk .kvl .k{color:var(--m)}.evk .kvl .v{overflow-wrap:anywhere}",
     ".evk .slim{padding:3px 10px;font-size:12.5px;color:var(--m)}.evk .slim .hd{padding:2px 0;cursor:default}",
-    ".evk .live{color:var(--b);font-weight:700}.evk .live:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px;animation:evkp 1.2s infinite}@keyframes evkp{50%{opacity:.25}}",
+    ".evk .live{color:var(--i);font-weight:700}.evk .live:before{background:var(--b)!important}.evk .live:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px;animation:evkp 1.2s infinite}@keyframes evkp{50%{opacity:.25}}",
     ".evk .tags span{margin:0 4px 4px 0}.evk .empty{color:var(--m);text-align:center;padding:26px}.evk .note{border-radius:3px;padding:8px 12px;background:var(--nb);color:var(--n);margin:0 0 8px;font-size:13px}.evk .note.warn{background:var(--wb);color:var(--w)}"
   ].join("\n");
 
@@ -168,26 +179,26 @@
       var maxU = Math.max.apply(null, pts.map(function (p) { return p.usd || 0; }).concat([0.000001]));
       var maxT = Math.max.apply(null, pts.map(function (p) { return (p.inputTokens || 0) + (p.outputTokens || 0); }).concat([1]));
       var X = function (ts) { return P + (W - 2 * P) * (Date.parse(ts) - t0) / span; };
-      var NS = "http://www.w3.org/2000/svg";
+      var NS = SVG_NS;
       function sv(tag, at) { var n = document.createElementNS(NS, tag); for (var k in at) n.setAttribute(k, at[k]); return n; }
       var svg = sv("svg", { viewBox: "0 0 " + W + " " + H, preserveAspectRatio: "none", role: "img", "aria-label": "Cost and tokens over time" });
       svg.append(sv("line", { x1: P, y1: H - P, x2: W - P, y2: H - P, stroke: "currentColor", "stroke-opacity": ".2" }));
       var cost = pts.filter(function (p) { return p.usd != null; });
       var tok = pts.filter(function (p) { return p.inputTokens != null; });
-      if (tok.length > 1) svg.append(sv("polyline", { fill: "none", stroke: "#10b981", "stroke-width": 1.6, "stroke-dasharray": "4 3", points: tok.map(function (p) { return X(p.ts).toFixed(1) + "," + (H - P - (H - 2 * P) * ((p.inputTokens || 0) + (p.outputTokens || 0)) / maxT).toFixed(1); }).join(" ") }));
-      if (cost.length) svg.append(sv("polyline", { fill: "none", stroke: "#6366f1", "stroke-width": 2, points: cost.map(function (p) { return X(p.ts).toFixed(1) + "," + (H - P - (H - 2 * P) * p.usd / maxU).toFixed(1); }).join(" ") }));
+      if (tok.length > 1) svg.append(sv("polyline", { fill: "none", style: "stroke:var(--m)", "stroke-width": 1.6, "stroke-dasharray": "4 3", points: tok.map(function (p) { return X(p.ts).toFixed(1) + "," + (H - P - (H - 2 * P) * ((p.inputTokens || 0) + (p.outputTokens || 0)) / maxT).toFixed(1); }).join(" ") }));
+      if (cost.length) svg.append(sv("polyline", { fill: "none", style: "stroke:var(--i)", "stroke-width": 2, points: cost.map(function (p) { return X(p.ts).toFixed(1) + "," + (H - P - (H - 2 * P) * p.usd / maxU).toFixed(1); }).join(" ") }));
       cost.forEach(function (p) {
-        var c = sv("circle", { cx: X(p.ts).toFixed(1), cy: (H - P - (H - 2 * P) * p.usd / maxU).toFixed(1), r: 2.6, fill: p.kind === "actual" ? "#10b981" : "#6366f1" });
+        var c = sv("circle", { cx: X(p.ts).toFixed(1), cy: (H - P - (H - 2 * P) * p.usd / maxU).toFixed(1), r: 2.6, style: "fill:" + (p.kind === "actual" ? "var(--i)" : "var(--p);stroke:var(--i)") });
         var tt = sv("title", {}); tt.textContent = usd(p.usd) + " (" + (p.kind || "estimate") + ")"; c.append(tt); svg.append(c);
       });
       S.events.forEach(function (e) {
-        var col = e.effect === "deny" ? "#ef4444" : e.effect === "needs-approval" || (e.kind === "approval" && e.status === "pending") ? "#f59e0b" : e.kind === "approval" ? "#10b981" : e.kind === "tool_result" && e.ok === false ? "#ef4444" : null;
-        if (col) svg.append(sv("line", { x1: X(e.ts), x2: X(e.ts), y1: H - P - 7, y2: H - P, stroke: col, "stroke-width": 2 }));
+        var col = e.effect === "deny" ? "var(--b)" : e.effect === "needs-approval" || (e.kind === "approval" && e.status === "pending") ? "var(--w)" : e.kind === "approval" ? "var(--i)" : e.kind === "tool_result" && e.ok === false ? "var(--b)" : null;
+        if (col) svg.append(sv("line", { x1: X(e.ts), x2: X(e.ts), y1: H - P - 7, y2: H - P, style: "stroke:" + col, "stroke-width": 2 }));
       });
-      if (cur) svg.append(sv("line", { x1: X(cur.ts), x2: X(cur.ts), y1: 0, y2: H, stroke: "#4f46e5", "stroke-width": 1.5 }));
+      if (cur) svg.append(sv("line", { x1: X(cur.ts), x2: X(cur.ts), y1: 0, y2: H, style: "stroke:var(--i)", "stroke-width": 1.5, "stroke-dasharray": "2 2" }));
       var last = pts.filter(function (p) { return p.inputTokens != null; }).pop() || null;
       return h("div", { class: "chart" },
-        h("div", { class: "row" }, h("b", null, "Metering over time"), h("span", { class: "mut" }, "solid = cost, dashed = tokens; ticks: red = denied/failed, amber = waiting on approval"), h("span", { class: "sp" }),
+        h("div", { class: "row" }, h("b", null, "Metering over time"), h("span", { class: "mut" }, "solid = cost, dashed = tokens; ticks: red = denied or failed, amber = waiting on approval, ink = approved"), h("span", { class: "sp" }),
           last ? h("span", { class: "mut" }, "tokens in " + fmtN(last.inputTokens) + " · out " + fmtN(last.outputTokens)) : null),
         pts.length ? svg : h("div", { class: "empty", style: "padding:14px" }, "No metering was recorded for this run."));
     }
@@ -206,16 +217,16 @@
           S.live ? h("label", { class: "mut" }, h("input", { type: "checkbox", checked: S.follow, onchange: function (ev) { S.follow = ev.target.checked; } }), " follow") : null,
           h("span", { class: "sp" }), (opts.actions || [])),
         h("div", { class: "row tags" }, KINDS.filter(function (k) { return counts[k]; }).map(function (k) {
-          return h("button", { class: "chip " + (S.kinds.has(k) ? "acc" : "off"), title: "Show/hide " + KIND[k][0], onclick: function () { if (S.kinds.has(k)) S.kinds.delete(k); else S.kinds.add(k); S.i = 0; render(); } }, KIND[k][1] + " " + KIND[k][0] + " " + counts[k]);
+          return h("button", { class: "chip " + (S.kinds.has(k) ? "acc" : "off"), title: "Show/hide " + KIND[k][0], onclick: function () { if (S.kinds.has(k)) S.kinds.delete(k); else S.kinds.add(k); S.i = 0; render(); } }, KIND[k][0] + " " + counts[k]);
         }), h("span", { class: "sp" }), h("span", { class: "mut" }, steps.length + " step(s) shown")),
         h("div", { class: "row" },
-          h("button", { class: S.replay ? "on" : "", onclick: function () { S.replay = !S.replay; S.playing = false; clearInterval(S.timer); S.i = S.replay ? 0 : S.i; render(); } }, S.replay ? "Exit replay" : "▶ Replay"),
+          h("button", { class: S.replay ? "on" : "", onclick: function () { S.replay = !S.replay; S.playing = false; clearInterval(S.timer); S.i = S.replay ? 0 : S.i; render(); } }, S.replay ? "Exit replay" : [icon("play"), " Replay"]),
           S.replay ? [
-            h("button", { title: "First step", onclick: function () { go(0); } }, "⏮"),
-            h("button", { title: "Previous step (←)", onclick: function () { go(S.i - 1); } }, "◀"),
-            h("button", { class: S.playing ? "on" : "", title: "Play / pause (space)", onclick: function () { play(); } }, S.playing ? "⏸" : "▶"),
-            h("button", { title: "Next step (→)", onclick: function () { go(S.i + 1); } }, "▶|"),
-            h("button", { title: "Last step", onclick: function () { go(rangeMax); } }, "⏭"),
+            h("button", { title: "First step", "aria-label": "First step", onclick: function () { go(0); } }, icon("first")),
+            h("button", { title: "Previous step (←)", "aria-label": "Previous step", onclick: function () { go(S.i - 1); } }, icon("prev")),
+            h("button", { class: S.playing ? "on" : "", title: "Play / pause (space)", "aria-label": S.playing ? "Pause" : "Play", onclick: function () { play(); } }, icon(S.playing ? "pause" : "play")),
+            h("button", { title: "Next step (→)", "aria-label": "Next step", onclick: function () { go(S.i + 1); } }, icon("next")),
+            h("button", { title: "Last step", "aria-label": "Last step", onclick: function () { go(rangeMax); } }, icon("last")),
             h("select", { "aria-label": "Replay speed", onchange: function (ev) { S.speed = Number(ev.target.value); if (S.playing) { play(); play(); } } }, [0.5, 1, 2, 4].map(function (v) { return h("option", { value: v, selected: v === S.speed }, v + "×"); })),
             h("input", { type: "range", min: 0, max: rangeMax, value: S.i, "aria-label": "Replay position", oninput: function (ev) { go(Number(ev.target.value)); } }),
             h("span", { class: "mut", id: "evk-pos" }, "step " + (steps.length ? S.i + 1 : 0) + " / " + steps.length)
@@ -244,7 +255,7 @@
     function card(s, t0, isCur) {
       var head = s.head, off = Date.parse(s.ts) - t0;
       if (head.kind === "usage" && s.events.length === 1)
-        return h("div", { class: "st slim k-usage" }, h("div", { class: "hd" }, h("span", { class: "t" }, "+" + fmtMs(off)), h("span", null, KIND.usage[1] + " " + head.title + (head.usage && head.usage.inputTokens != null ? " · in " + fmtN(head.usage.inputTokens) + " out " + fmtN(head.usage.outputTokens) : ""))));
+        return h("div", { class: "st slim k-usage" }, h("div", { class: "hd" }, h("span", { class: "t" }, "+" + fmtMs(off)), h("span", null, head.title + (head.usage && head.usage.inputTokens != null ? " · in " + fmtN(head.usage.inputTokens) + " out " + fmtN(head.usage.outputTokens) : ""))));
       var open = S.openAll || S.open[s.key] === true || (S.open[s.key] === undefined && defaultOpen(s));
       var badges = [], lastAppr = {};
       s.events.forEach(function (e) { if (e.kind === "approval") lastAppr[e.approvalId] = e; });
@@ -262,7 +273,7 @@
       var node = h("div", { class: cls, "data-step": s.key },
         h("div", { class: "hd", onclick: function () { S.open[s.key] = !open; render(); } },
           h("span", { class: "t" }, "+" + fmtMs(off)),
-          h("span", { class: "badge " + ({ prompt: "acc", text: "info", thinking: "acc", result: "ok" }[s.kind] || "") }, KIND[s.kind][1] + " " + KIND[s.kind][0]),
+          h("span", { class: "badge" }, KIND[s.kind][0]),
           h("span", { class: "ti" }, s.events.length > 1 && head.kind === "tool_call" ? head.title : head.title),
           badges, h("span", { class: "mut" }, open ? "▾" : "▸")),
         open ? h("div", { class: "bd" }, s.events.map(detail)) : null);

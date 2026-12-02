@@ -140,7 +140,7 @@ tr.click:hover td{background:var(--band)}
 .toast{pointer-events:auto;display:flex;gap:var(--s3);align-items:flex-start;padding:10px 12px;border-radius:var(--r3);background:var(--panel);color:var(--ink);border:1px solid var(--line2);box-shadow:var(--lift)}
 .toast:before{content:"";width:6px;height:16px;margin-top:2px;flex:none;background:var(--info)}
 .toast.ok:before{background:var(--ok)}.toast.warn:before{background:var(--warn)}.toast.bad:before{background:var(--bad)}
-.toast .x{margin-left:auto;min-height:0;padding:0 6px;border:none;background:none;font-size:18px;line-height:1.2;color:var(--mut)}
+.toast .x{margin-left:auto;min-height:0;padding:2px 4px;border:none;background:none;line-height:0;color:var(--mut)}.toast .x:hover{color:var(--ink)}
 .toast .hint{color:var(--mut);font-size:var(--fs-sm);margin-top:2px}
 .toast a{font-weight:600}
 .pop{position:absolute;right:36px;top:54px;width:min(420px,calc(100vw - 24px));max-height:70vh;overflow:auto;z-index:50;background:var(--panel);border:1px solid var(--line2);border-radius:var(--r3);box-shadow:var(--lift);padding:var(--s3)}
@@ -272,10 +272,11 @@ a.back{display:inline-flex;align-items:center;gap:6px;color:var(--mut);text-deco
 .rows .r .evid{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--fs-sm);color:var(--mut)}.rows .r .evid a{font-family:ui-monospace,Menlo,monospace;font-size:12px}
 @media (max-width:700px){.rows>.r{grid-template-columns:1fr}}
 .tally{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--ink);border-bottom:1px solid var(--line)}
-.tally a{display:grid;gap:2px;padding:12px 16px;border-left:1px solid var(--line);text-decoration:none;color:var(--ink)}.tally a:first-child{border-left:0;padding-left:0}.tally a:hover{background:var(--band)}
+.tally>*{display:grid;gap:2px;padding:12px 16px;border-left:1px solid var(--line);text-decoration:none;color:var(--ink)}.tally>*:first-child{border-left:0;padding-left:0}.tally a:hover{background:var(--band)}
+.tally .sub2{font-size:var(--fs-sm);color:var(--mut);margin-top:4px}.tally .bar{height:6px;margin-top:6px}
 .tally .n{font-family:"EvkDisplay",system-ui,sans-serif;font-size:32px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
 .tally .w{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:650;letter-spacing:var(--track);text-transform:uppercase;color:var(--mut)}.tally .w i{width:12px;height:16px;border:1px solid var(--ink)}
-@media (max-width:560px){.tally{grid-template-columns:1fr 1fr}.tally a:nth-child(3){border-left:0;padding-left:0}.tally a:nth-child(n+3){border-top:1px solid var(--line)}}
+@media (max-width:560px){.tally{grid-template-columns:1fr 1fr}.tally>*:nth-child(3){border-left:0;padding-left:0}.tally>*:nth-child(n+3){border-top:1px solid var(--line)}}
 h2.ruled{margin-top:32px;padding-top:18px;border-top:1px solid var(--ink)}
 .figline{display:flex;flex-wrap:wrap;gap:4px 26px;margin:12px 0 0;color:var(--mut);font-size:var(--fs-sm)}.figline b{color:var(--ink);font-variant-numeric:tabular-nums}
 /* on a phone each test is a stacked row: skill and gate, then the mark, then when / difference / suite */
@@ -287,7 +288,7 @@ h2.ruled{margin-top:32px;padding-top:18px;border-top:1px solid var(--ink)}
 .mini .l,.mini .r{height:10px;position:relative}.mini .l i,.mini .r i{position:absolute;top:0;bottom:0}.mini .l i{right:0;background:var(--arm0)}.mini .r i{left:0;background:var(--ink)}
 .mini .ax{height:16px;border-left:1px solid var(--ink);border-right:1px solid var(--ink)}.mini .cl{text-align:right}
 .legend.after{display:none}
-@media (max-width:480px){.legend.before{display:none}.legend.after{display:flex}.ladder>div{padding:8px 12px}.ladder .lbl:before{width:11px;height:16px}.verdict{margin:12px 0}.evgrid{margin-top:12px}}
+@media (max-width:480px){.legend.before{display:none}.legend.after{display:flex}.ladder>div{padding:8px 12px}.ladder .lbl:before{width:11px;height:16px}.ladder .sig,.ladder>div:not(.todo) .by{display:none}.verdict{margin:12px 0}.evgrid{margin-top:12px}}
 .ladder a.act{display:inline-flex;align-items:center;gap:4px;justify-self:start;margin-top:2px;padding:2px 8px 2px 10px;border:1px solid var(--ink);border-radius:var(--r1);color:var(--ink);font-weight:600;text-decoration:none}.ladder a.act:hover{background:var(--ink);color:var(--panel)}
 .evgrid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
 @media (max-width:1180px){.evgrid{grid-template-columns:minmax(0,1fr)}}
@@ -320,8 +321,20 @@ details.rule pre{max-height:none}
   #jobs{left:var(--s2);right:var(--s2);bottom:var(--s2);width:auto}
   .row{gap:var(--s2)}
 }
-@media (max-width:480px){h1{font-size:19px}.stat .v{font-size:22px}}
+@media (max-width:480px){h1{font-size:19px}}
 
 /* the jobs output panel is a slim bar until opened, so it never covers page buttons */
 #jobs.min{width:max-content;max-width:calc(100vw - 32px)}
+#tabbar{display:none}
+@media (max-width:900px){
+  #tabbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--rail);border-top:1px solid var(--rail-line);padding:4px 6px calc(4px + env(safe-area-inset-bottom))}
+  #tabbar a,#tabbar button{position:relative;display:grid;justify-items:center;align-content:center;gap:3px;min-height:52px;padding:4px 2px;border:0;border-radius:var(--r1);background:none;color:var(--rail-mut);font-size:11px;font-weight:600;letter-spacing:.01em;text-decoration:none;cursor:pointer}
+  #tabbar .svg{width:18px;height:18px}
+  #tabbar a:hover,#tabbar button:hover{color:var(--rail-ink);background:var(--rail-band)}
+  #tabbar a.on{background:var(--rail-on);color:var(--rail-on-ink)}
+  #tabbar :focus-visible{outline:2px solid var(--rail-ink);outline-offset:-2px}
+  #tabbar .n{position:absolute;top:4px;left:calc(50% + 6px);background:var(--warn);color:var(--on-sig);font-size:11px;font-weight:700;line-height:16px;padding:0 5px;border-radius:var(--r1)}
+  #jobs{bottom:calc(68px + env(safe-area-inset-bottom))}
+  main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+}
 @media(max-width:900px){#jobs.min{left:auto;width:max-content}}

@@ -210,9 +210,9 @@ export function exportJson(t: LoadedTrace): object {
   });
 }
 
-const EXPORT_CSS = `:root{--bg:#f6f7f9;--panel:#fff;--ink:#14181f;--mut:#667085;--line:#e4e7ec;--acc:#4f46e5;--acc2:#eef2ff;--ok:#067647;--okbg:#ecfdf3;--warn:#b54708;--warnbg:#fffaeb;--bad:#b42318;--badbg:#fef3f2;--info:#175cd3;--infobg:#eff8ff;--code:#f2f4f7}
-@media (prefers-color-scheme:dark){:root{--bg:#0e1116;--panel:#161b22;--ink:#e6edf3;--mut:#8b98a8;--line:#272e38;--acc:#8b93ff;--acc2:#1d2140;--ok:#4ade80;--okbg:#0f2a1a;--warn:#fbbf24;--warnbg:#2b2210;--bad:#f87171;--badbg:#2d1414;--info:#6cb6ff;--infobg:#102a43;--code:#1c232d}}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}main{max-width:1100px;margin:0 auto;padding:22px 20px 60px}h1{font-size:20px;margin:0 0 4px}.sub{color:var(--mut);margin:0 0 16px}`;
+const EXPORT_CSS = `:root{--bg:#fafafa;--panel:#fff;--ink:#111111;--mut:#595959;--line:#dcdcdc;--line2:#b8b8b8;--acc:#111111;--acc2:#ececec;--on-acc:#fff;--ok:#17683b;--okbg:#edf6f0;--warn:#8a4b00;--warnbg:#fbf3e4;--bad:#a3271d;--badbg:#fbeeec;--info:#1d4ed8;--infobg:#eef3fb;--code:#f0f0f0}
+@media (prefers-color-scheme:dark){:root{--bg:#0c0c0c;--panel:#141414;--ink:#ececea;--mut:#a1a1a0;--line:#2b2b2b;--line2:#454545;--acc:#ececea;--acc2:#262626;--on-acc:#111111;--ok:#6cc48f;--okbg:#0f2318;--warn:#e2b05a;--warnbg:#261d0c;--bad:#f08a7e;--badbg:#2a1311;--info:#8db1f2;--infobg:#111d31;--code:#1c1c1c}}
+body{margin:0;background:var(--bg);color:var(--ink);font:13.5px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,Roboto,sans-serif;font-variant-numeric:tabular-nums}main{max-width:1100px;margin:0 auto;padding:22px 20px 60px}h1{font-size:22px;font-weight:650;margin:0 0 4px}.sub{color:var(--mut);margin:0 0 16px}`;
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** JSON that is safe inside an HTML script element. */

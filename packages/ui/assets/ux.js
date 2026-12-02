@@ -10,7 +10,7 @@ const ICONS={menu:"M2.5 4.5h11M2.5 8h11M2.5 11.5h11",check:"M3 8.5l3.2 3L13 4.5"
   folder:"M2 4.5h4.2l1.5 1.5H14v6.5H2z",lock:"M4.5 7.5h7v6h-7zM6 7.5V5.5a2 2 0 0 1 4 0v2",shield:"M8 2l5 2v4c0 3-2.2 5.2-5 6.2C5.2 13.2 3 11 3 8V4zM6 8.2l1.5 1.5 3-3.2",
   gauge:"M2.5 11.5a5.5 5.5 0 0 1 11 0M8 11.5l2.6-3.2",tool:"M10 2.5a3 3 0 0 0 3.5 3.8L8 11.8a1.6 1.6 0 1 1-2.3-2.3L11.2 4A3 3 0 0 0 10 2.5z",msg:"M2.5 3.5h11v7.5H8l-3 2.5V11H2.5z",
   play:["M5 3.5l7 4.5-7 4.5z","M5 3.5l7 4.5-7 4.5z"],users:"M6 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM1.8 13.5a4.2 4.2 0 0 1 8.4 0M10.5 2.8a2.4 2.4 0 0 1 0 4.6M12 9.8a4 4 0 0 1 2.2 3.7",
-  chevron:"M6 4l4 4-4 4",left:"M13 8H3.5M7 4.5L3.5 8 7 11.5",
+  chevron:"M6 4l4 4-4 4",close:"M4 4l8 8M12 4l-8 8",plus:"M8 3v10M3 8h10",staff:["M6.5 2v12M9.5 2v12","M9.5 4.5h3.5v3H9.5zM3 8.5h3.5v3H3z"],fills:["M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9h4.5v4.5H2.5z","M9 9h4.5v4.5H9z"],left:"M13 8H3.5M7 4.5L3.5 8 7 11.5",
   sun:"M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M3.6 12.4l1-1M11.4 4.6l1-1M8 10.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z",
   moon:"M13 9.6A5.5 5.5 0 1 1 6.4 3a4.3 4.3 0 0 0 6.6 6.6z",auto:["M8 13.5a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11z","M8 2.5a5.5 5.5 0 0 1 0 11z"]};
 function ico(name,cls){const NS="http://www.w3.org/2000/svg",s=document.createElementNS(NS,"svg"),d=ICONS[name]||"",[st,fl]=Array.isArray(d)?d:[d];
@@ -58,7 +58,7 @@ function notify(msg,kind,opts={}){
   const f=kind==="bad"?friendly(text,opts.status):null;
   const t=h("div",{class:"toast "+(kind||""),role:kind==="bad"?"alert":"status"},
     h("div",null,h("div",null,text),f&&f.tips[0]&&h("div",{class:"hint"},f.tips[0]),opts.link&&h("a",{href:opts.link,onclick:()=>t.remove()},opts.linkText||"Open")),
-    h("button",{class:"x","aria-label":"Dismiss",onclick:()=>t.remove()},"×"));
+    h("button",{class:"x","aria-label":"Dismiss",onclick:()=>t.remove()},ico("close")));
   box.append(t);while(box.children.length>4)box.firstChild.remove();
   if(kind!=="bad"){let timer=setTimeout(()=>t.remove(),opts.sticky?60000:6000);t.addEventListener("mouseenter",()=>clearTimeout(timer));t.addEventListener("mouseleave",()=>{timer=setTimeout(()=>t.remove(),3000)})}
 }
@@ -67,6 +67,7 @@ function badgeUpdate(){
   const c=document.getElementById("bell-count");if(c){c.textContent=String(n);c.hidden=n===0;c.classList.toggle("quiet",!p)}
   const b=document.getElementById("bell");if(b)b.setAttribute("aria-label",n?`Notifications: ${p} waiting for your approval, ${uxUnread} new`:"Notifications: nothing new");
   const nav=document.querySelector("#nav-inbox .n");if(nav){nav.textContent=String(p);nav.hidden=p===0}
+  const tab=document.getElementById("tab-inbox");if(tab){let t=tab.querySelector(".n");if(p&&!t){t=h("span",{class:"n"});tab.append(t)}if(t){t.textContent=String(p);t.hidden=p===0}}
   document.title=(p?`(${p}) `:"")+"EvolveKit — local dashboard";
 }
 function closeBell(){const x=document.getElementById("bell-pop");if(x)x.remove();document.getElementById("bell")?.setAttribute("aria-expanded","false")}
@@ -350,6 +351,13 @@ function buildNav(counts){
   for(const[g,items]of NAV){frag.push(h("div",{class:"group",role:"presentation"},g));
     for(const[k,l]of items){const n=k==="inbox"?pend:counts[k];frag.push(h("a",{href:"#/"+k,id:"nav-"+k,class:cur===k?"on":"","aria-current":cur===k?"page":null},l,(n!=null)&&h("span",{class:"n"+(k==="inbox"&&n?" warn":""),hidden:k==="inbox"&&!n},n)))}}
   return frag;
+}
+/* phones: an ink bar with the four most used places; "More" opens the drawer with everything */
+const TABS=[["overview","Overview","home"],["skills","Skills","fills"],["evaluations","Tests","staff"],["inbox","Approvals","shield"]];
+function buildTabbar(){
+  const cur=location.hash.replace(/^#\//,"").split("/")[0]||"start";const pend=(state.inbox&&state.inbox.pending||[]).length;
+  return[...TABS.map(([k,l,i])=>h("a",{href:"#/"+k,id:"tab-"+k,class:cur===k?"on":"","aria-current":cur===k?"page":null},ico(i),l,k==="inbox"&&pend?h("span",{class:"n"},pend):null)),
+    h("button",{type:"button",id:"tab-more","aria-label":"More pages",onclick:()=>document.getElementById("menu")?.click()},ico("menu"),"More")];
 }
 function announce(view){
   const t=VIEW_TITLES[view]||view;const top=document.getElementById("crumb");if(top)top.textContent=t;
