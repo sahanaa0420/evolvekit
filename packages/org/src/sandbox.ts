@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { HARD_READ_DENY, SECRET_PATHS, matchPathGlob, type Org } from "@evolvekit/policy";
@@ -124,7 +124,8 @@ export function createSandbox(
     throw new OrgError(
       `${repo} is not a git repository, so agents cannot get a branch of it. Either run \`git init && git add -A && git commit -m init\` there, or give agents a plain copy instead: \`evolve org create … --sandbox copy\` (or set sandbox.mode: copy in org.yaml, or Settings → Sandbox in the UI).`,
     );
-  if (resolve(top.stdout.trim()) !== repo)
+  // git prints the real path; the project path may go through a symlink (macOS: /var -> /private/var)
+  if (realpathSync(top.stdout.trim()) !== realpathSync(repo))
     throw new OrgError(`${repo} is not the top of a git repository; point scope.repos at the repo root or use copy`);
   if (!isGitRepoWithCommit(repo))
     throw new OrgError(

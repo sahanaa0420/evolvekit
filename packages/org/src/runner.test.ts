@@ -1,5 +1,14 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -120,7 +129,7 @@ describe("agent runner", () => {
     expect(out.args).toContain("--settings");
     expect(out.args[out.args.indexOf("--max-budget-usd") + 1]).toBe("0.05");
     expect(out.args[out.args.indexOf("--model") + 1]).toBe("haiku");
-    expect(out.cwd).toBe(rec.sandbox.dir);
+    expect(out.cwd).toBe(realpathSync(rec.sandbox.dir)); // process.cwd() is always the resolved path
     expect(out.env.EVOLVEKIT_ROLE).toBe("backend-engineer");
     expect(out.env.EVOLVEKIT_SANDBOX).toBe(rec.sandbox.dir);
     for (const k of Object.keys(out.env)) expect(k).not.toMatch(/GITHUB|GH_TOKEN|NPM_TOKEN|AWS_|OPENAI/);

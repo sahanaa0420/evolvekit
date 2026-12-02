@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { AGENTLEARN_DIR } from "@evolvekit/protocol";
 import {
@@ -230,7 +230,7 @@ export function startInfo(root: string) {
     pendingApprovals: o.pendingApprovals,
   }));
   return {
-    git: { isGit, hasCommit, atTop: isGit && topLevel === root },
+    git: { isGit, hasCommit, atTop: isGit && realpathSync(topLevel) === realpathSync(root) },
     agentCli: {
       // EVOLVEKIT_CLAUDE is how the runner is pointed at a specific executable, so it counts as "installed".
       claude: onPath("claude") || (!!process.env["EVOLVEKIT_CLAUDE"] && existsSync(process.env["EVOLVEKIT_CLAUDE"])),

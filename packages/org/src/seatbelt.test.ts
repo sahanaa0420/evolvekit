@@ -123,6 +123,23 @@ describe("seatbelt plan", () => {
     expect(readFileSync(plan.profilePath, "utf8")).toBe(plan.profile);
     expect(plan.profile).toContain('"localhost:5555"');
   });
+
+  it("can build a second plan in the same runtime dir (doctor --probe builds one per check)", () => {
+    mkdirSync(join(dir, "sb"));
+    const opts = (proxyPort: number) => ({
+      rt: { dir, guardSock: join(dir, "guard.sock") },
+      sandbox: join(dir, "sb"),
+      projectRoot: join(dir, "proj"),
+      command: "/usr/local/bin/claude",
+      installDir: "/usr/local/lib/claude",
+      commandArgs: [],
+      env: {},
+      proxyPort,
+    });
+    buildSeatbeltPlan(opts(1));
+    const second = buildSeatbeltPlan(opts(2));
+    expect(readFileSync(second.profilePath, "utf8")).toContain('"localhost:2"');
+  });
 });
 
 describe("platform detection and isolation selection", () => {

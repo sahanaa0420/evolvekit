@@ -76,13 +76,16 @@ export function resolvePath(raw: string, env: PathEnv): Resolved {
   const realRoot = realish(lexRoot, fs).real;
   const within = (path: string, root: string) =>
     path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
-  const inside = within(real, realRoot) && within(lexical, lexRoot);
+  // The root may be given through a symlink (macOS: /var -> /private/var); a path written with the root's real
+  // form is lexically inside too. `cd` hands later commands its real target, so both forms occur.
+  const lexBase = within(lexical, lexRoot) ? lexRoot : within(lexical, realRoot) ? realRoot : undefined;
+  const inside = within(real, realRoot) && lexBase !== undefined;
   const out: Resolved = {
     lexical,
     real,
     inside,
     rel: inside ? posix(relative(realRoot, real)) : "",
-    relLexical: within(lexical, lexRoot) ? posix(relative(lexRoot, lexical)) : "",
+    relLexical: lexBase !== undefined ? posix(relative(lexBase, lexical)) : "",
   };
   if (problem) out.problem = problem;
   return out;

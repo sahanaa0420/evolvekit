@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { OrgError } from "./layout.js";
@@ -190,6 +190,7 @@ export function buildSeatbeltPlan(o: {
     guardSock: join(rt, "guard.sock"),
   });
   const profilePath = join(rt, "profile.sb");
+  rmSync(profilePath, { force: true }); // read-only once written; a reused runtime dir writes a fresh one
   writeFileSync(profilePath, profile, { mode: 0o444 });
   const env: Record<string, string> = { ...o.env, HOME: privHome, TMPDIR: privTmp, EVK_SANDBOX: "seatbelt" };
   for (const k of ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "https_proxy", "http_proxy", "all_proxy"]) delete env[k];

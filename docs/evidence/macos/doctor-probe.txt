@@ -1,0 +1,17 @@
+# evolve org doctor --probe on a real Mac (macOS 27.0.1, arm64, Node v24.18.0), 2026-12-02
+PASS  writes inside the sandbox work
+      the working directory is writable
+PASS  cannot write outside the sandbox
+      write to the project root refused
+PASS  cannot write to the real home
+      write to $HOME refused
+PASS  cannot read the project .env
+      project secrets unreadable
+PASS  cannot list the real home (~/.ssh, ~/.aws…)
+      home unreadable
+PASS  loopback port of the proxy is reachable
+      only the proxy port is open
+PASS  any other loopback port is refused
+      network is closed except the proxy
+PASS  direct internet is refused
+      no direct route out

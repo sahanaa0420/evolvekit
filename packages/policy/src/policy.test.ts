@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -160,6 +160,19 @@ describe("files: traversal, symlinks, protected paths", () => {
     expect(call(eng(), { tool_name: "Write", tool_input: { file_path: "src/dangling", content: "x" } }).effect).toBe(
       "deny",
     );
+  });
+  it("a sandbox root reached through a symlink accepts paths in either form (macOS /var -> /private/var)", () => {
+    const link = join(base, "sandbox-link");
+    symlinkSync(root, link);
+    const viaLink = { root: link, home: join(base, "home") };
+    const realRoot = realpathSync(root);
+    const r = (file_path: string) => evaluateToolCall(eng(), { tool_name: "Read", tool_input: { file_path } }, viaLink);
+    const sh = (command: string) => evaluateToolCall(eng(), { tool_name: "Bash", tool_input: { command } }, viaLink);
+    expect(r(join(realRoot, "src", "a.ts")).effect).toBe("allow");
+    expect(r(join(link, "src", "a.ts")).effect).toBe("allow");
+    expect(sh("cd src && cat a.ts").effect).toBe("allow");
+    expect(r(join(realpathSync(base), "outside.txt")).effect).toBe("deny");
+    expect(r(join(realRoot, ".env")).effect).toBe("deny");
   });
   it.each([
     ".git/hooks/pre-commit",
