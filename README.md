@@ -74,7 +74,8 @@ evolve ui                           # or browse it all at http://127.0.0.1:8770
 ```
 
 A suite is a JSON list of small tasks with a shell verifier each ([example](fixtures/demo/suite-owner.json)): primary
-tasks where the skill should help, guard tasks where it must not hurt.
+tasks where the skill should help, guard tasks where it must not hurt. **The [guide](docs/guide.md) walks through all of
+this with a worked example**, every command, cross-agent use, privacy and an FAQ.
 
 ### Works with your agents
 
@@ -85,6 +86,10 @@ tasks where the skill should help, guard tasks where it must not hurt.
 | **Cursor, Gemini CLI, GitHub Copilot, OpenCode, Goose**             | MCP `record_feedback`, or `evolve ingest` of OpenAI/Anthropic-format logs | `.agents/skills/` ([Agent Skills](https://agentskills.io) standard)                    |
 | **Any framework** (LangGraph, OpenAI Agents SDK, Claude Agent SDK…) | `evolve ingest run.jsonl` (OpenAI Chat, OpenAI Responses, Anthropic)      | via MCP below                                                                          |
 | **Any MCP client**                                                  | `record_feedback` tool                                                    | `evolve mcp`: `recall` returns validated skills for the task at hand, never candidates |
+
+One store per project: a mistake Codex makes and a correction you give Claude Code feed the same lessons, and a
+promoted skill reaches every agent. Today the A/B evaluation runs on Claude Code only; per-agent evaluation is
+[next](docs/roadmap.md).
 
 ```bash
 claude mcp add evolvekit -- evolve mcp                     # Claude Code
@@ -160,7 +165,7 @@ See [docs/orgs.md](docs/orgs.md), [docs/traces.md](docs/traces.md) and
 
 ## Docs
 
-[Method](docs/method.md) · [Architecture](docs/architecture.md) · [`.agentlearn` protocol](docs/protocol-agentlearn.md)
+**[Guide](docs/guide.md)** · [Method](docs/method.md) · [Architecture](docs/architecture.md) · [`.agentlearn` protocol](docs/protocol-agentlearn.md)
 · [Dashboard](docs/ui.md) · [Orgs](docs/orgs.md) · [Traces](docs/traces.md) · [Evidence](docs/evidence/e2e/README.md)
 · [Decisions (ADRs)](docs/adr) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Project state](PROJECT_STATE.md)
 

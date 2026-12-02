@@ -41,3 +41,12 @@ Verified interop research, protocol 0.1, ADRs, monorepo, CI (Linux + macOS).
 
 - ✅ `evolve demo` / `npx evolvekit demo`, publish-ready packages, CI on Linux and macOS, community files, method doc
 - ⏭ Placebo-skill arm; multi-project, multi-model benchmark (`evolve bench`); correction-detector precision on organic prompts; publish to npm (owner)
+
+## M6: proposed next
+
+- 🔷 **Evaluate on every agent.** A Codex runner (`codex exec --json`) beside the Claude one, so a skill is promoted per
+  agent and a skill learned from one agent is measured on the others before it is installed there.
+- 🔷 **Project facts for new sessions.** Mined from recorded sessions, not written by a model: the commands that build
+  and test the project, files that change together, where the last session stopped. Served over MCP and the
+  session-start reminder, labelled as untested, with evidence links and decay, so a new session does not start from
+  scratch.

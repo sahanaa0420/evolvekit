@@ -23,5 +23,7 @@ evolve detach codex      # removes exactly what attach added
 ## Consequences (honest limitations)
 
 - The adapter maps every Codex tool result to `ok: true, okSource: "inferred"`. Reflex's semantic detector (`# fail N`, `FAIL`, `ERR!`, tracebacks …) can still flag failures from the output text, at a 0.6 confidence discount and with a `+semantic` source suffix. A failing command with quiet output is invisible on Codex (the live capture's `echo hi; exit 3` is recorded as `ok`).
-- Skills: `.agents/skills` reuse for Codex is **not** implemented (only Claude reuse is, see ADR-0008). Exported bundles contain portable `SKILL.md` directories that can be copied there by hand.
+- Skills: `evolve reuse install` writes validated skills to `.agents/skills/`, which Codex reads (ADR-0017). `evolve mcp` serves them too (`codex mcp add evolvekit -- evolve mcp`).
+- Evaluation still drives Claude Code only: a skill promoted there is installed for Codex without being measured on Codex.
+- The SessionStart reminder (`evolve reuse inject on`) is wired for Claude Code only.
 - Chain-of-thought is never recorded (same invariant as Claude).

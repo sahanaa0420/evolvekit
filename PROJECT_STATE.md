@@ -40,11 +40,13 @@ _Last updated: 2026-12-02 (session 9: open-source launch, 0.2.0). Update after e
     - a symlinked `scope.repos` reached another repository;
     - background processes could rig the verifier;
     - uninstall deleted files the user added;
-    - plus ingest filter gaps, demo-marker planting, budget/trials validation, float thresholds, and fail-open cost on the efficiency route.
+    - plus ingest filter gaps, demo-marker planting, budget/trials validation, float thresholds, and fail-open cost on the efficiency route;
+    - lesson mining (third reviewer): colliding skill names overwrote each other and reset validated skills; a correction after a dangerous command was dropped by the lint (the body quoted the command); descriptions at the 1024 cap always failed lint (escaped quotes); corrections were blamed on an earlier turn's action; same-named transcripts were skipped by `ingest`; `reflect --verify` paid again for rejected corrections; `reflect --json` was not JSON; plus failed edits hiding lessons, absolute paths in skill names, and a duplicate skill in the demo after `forge`.
+  - `docs/guide.md`: the user guide (concepts, worked example, cross-agent matrix, suites, cost, privacy, commands, env vars, FAQ).
 
 ## Health
 
-- `pnpm build && pnpm lint && pnpm typecheck && pnpm test` (macOS 27 arm64, Node 24.18, 2026-12-02): all green, 976 passed + 15 skipped across 50 files (Codex-host tests need `EVK_CODEX_BIN`; the live-Claude test is skipped by default). `pnpm test:e2e`: 18/18 in real Chromium (`EVK_CHROMIUM` lets a differently-versioned installed Chromium run them). Fresh clone of the branch → install → build → `evolve demo` → tests: verified. `pnpm -r pack` → `npm i -g` → `evolvekit demo` from outside the repo: verified.
+- `pnpm build && pnpm lint && pnpm typecheck && pnpm test` (macOS 27 arm64, Node 24.18, 2026-12-02): all green, 990 passed + 15 skipped across 50 files (Codex-host tests need `EVK_CODEX_BIN`; the live-Claude test is skipped by default). `pnpm test:e2e`: 18/18 in real Chromium (`EVK_CHROMIUM` lets a differently-versioned installed Chromium run them). Fresh clone of the branch → install → build → `evolve demo` → tests: verified. `pnpm -r pack` → `npm i -g` → `evolvekit demo` from outside the repo: verified.
 - gitleaks clean (full history + docs/evidence).
 - CI: `.github/workflows/ci.yml`, Linux and macOS × Node 20 and 22 (build, lint, typecheck, test). It runs on GitHub once pushed.
 

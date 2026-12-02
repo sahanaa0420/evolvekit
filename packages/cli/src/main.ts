@@ -75,7 +75,8 @@ Usage: evolve <command> [options]
   review|trust <skill> --by NAME   human-only: validated → reviewed → trusted
   demote <skill> | decay   demote a skill / demote decayed skills
   history                  promotion audit log
-  reuse install|uninstall|inject on|off|status   reversible Claude skill reuse
+  reuse install|uninstall|status [--host claude|agents]   validated skills → .claude/skills and .agents/skills
+  reuse inject on|off      one-line reminder of validated skills at Claude Code session start
   share <id|skill> --privacy private|team|public
   export [--audience self|team|public] [--org ID] [--out F]   write a .agentlearn bundle (org-tagged items only with --org)
   import <bundle> [--from NAME] [--dry-run]        import as untrusted candidates

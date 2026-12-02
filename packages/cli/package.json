@@ -1,7 +1,7 @@
 {
   "name": "@evolvekit/cli",
   "version": "0.2.0",
-  "description": "EvolveKit CLI (`evolve`): evaluation-gated, portable learned skills for coding agents",
+  "description": "EvolveKit CLI (`evolve`): turns your coding agents' mistakes and your corrections into Agent Skills, and installs one only after an A/B test on real agent runs shows it helps. Claude Code, Codex, any Agent Skills or MCP client.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -63,6 +63,8 @@
     "mcp",
     "llm",
     "evaluation",
-    "self-improving-agents"
+    "self-improving-agents",
+    "a-b-testing",
+    "agent-memory"
   ]
 }

@@ -52,10 +52,19 @@ The open-source release.
   - `org collect` never runs git inside a sandbox, and reads sandbox files without following links or blocking.
   - Ingested tool results honour `.agentlearnignore`.
   - The demo writes to a private per-user folder.
+- Lesson mining:
+  - Skills whose names collide no longer overwrite each other, and re-forging leaves validated skills alone.
+  - A correction after a dangerous command (force-push, `rm -rf`) is kept: the lesson names the command family, the
+    full command stays in the evidence.
+  - Corrections are tied to the current turn's action, and only to files inside the project.
+  - Descriptions at the 1024-character limit pass lint. Lessons a validated skill covers are not forged again.
+  - `ingest` tells same-named files apart and adds only the new turns of a grown transcript.
+  - `reflect --verify` never pays twice for a rejected correction; `reflect --json` prints only JSON.
 - Tests can never reach a real (paid) agent.
 
 **Project**
 
+- [docs/guide.md](docs/guide.md): what EvolveKit does, a worked example, every command, cross-agent use and an FAQ.
 - CI on Linux and macOS. Security policy, contributing guide, code of conduct, issue templates. Private build-machine
   paths removed.
 
