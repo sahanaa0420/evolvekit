@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -74,6 +74,19 @@ describe("evolve CLI", () => {
     expect((await run(dir, ["doctor"])).code).toBe(1);
     expect((await run(dir, ["reindex"])).out).toContain("12 events");
     expect((await run(dir, ["doctor"])).code).toBe(0);
+  });
+});
+
+describe("a project cloned with .agentlearn committed", () => {
+  it("records hook events although git did not bring the empty data folders", async () => {
+    const t = tmp();
+    await run(t.dir, ["init"]);
+    // git stores files, not empty folders: a clone has the manifest and .gitignore, nothing else
+    for (const d of ["trajectories", "lessons", "skills", "logs", "backups"])
+      rmSync(join(t.dir, ".agentlearn", d), { recursive: true, force: true });
+    await ingest(t.dir, "user-correction");
+    expect(JSON.parse((await run(t.dir, ["status", "--json"])).out).events).toBeGreaterThan(0);
+    t.cleanup();
   });
 });
 

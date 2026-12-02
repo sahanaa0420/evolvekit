@@ -31,14 +31,21 @@ export interface InitResult {
   created: boolean;
 }
 
+/** The data folders under .agentlearn/. git does not keep empty folders, so a fresh clone has none of them. */
+const DATA_DIRS = [LAYOUT.trajectories, LAYOUT.lessons, LAYOUT.skills, LAYOUT.logs, LAYOUT.backups];
+const ensureDataDirs = (dir: string) => {
+  for (const d of DATA_DIRS) mkdirSync(join(dir, d), { recursive: true, mode: 0o700 });
+};
+
 export function initAgentLearn(root: string, projectName = basename(resolve(root))): InitResult {
   const dir = join(root, AGENTLEARN_DIR);
   const manifestPath = join(dir, LAYOUT.manifest);
-  if (existsSync(manifestPath)) return { root, created: false };
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  for (const d of [LAYOUT.trajectories, LAYOUT.lessons, LAYOUT.skills, LAYOUT.logs, LAYOUT.backups]) {
-    mkdirSync(join(dir, d), { recursive: true, mode: 0o700 });
+  if (existsSync(manifestPath)) {
+    ensureDataDirs(dir);
+    return { root, created: false };
   }
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  ensureDataDirs(dir);
   const manifest: Manifest = {
     schemaVersion: SCHEMA_VERSION,
     kind: "agentlearn-manifest",
@@ -134,6 +141,9 @@ export class Store {
     this.root = root;
     this.manifest = manifest;
     this.dir = join(root, AGENTLEARN_DIR);
+    // A clone has the committed manifest but not the (empty, so untracked) data folders: recreate them, or the
+    // first hook would fail to write its session and its own error log.
+    ensureDataDirs(this.dir);
     this.db = openDatabase(join(this.dir, LAYOUT.index));
     // The wait comes first: switching to WAL takes a lock, and concurrent hook processes open the index together.
     this.db.exec("PRAGMA busy_timeout = 5000");

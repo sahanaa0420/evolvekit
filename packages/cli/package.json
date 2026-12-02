@@ -1,6 +1,6 @@
 {
   "name": "@evolvekit/cli",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "EvolveKit CLI (`evolve`): turns your coding agents' mistakes and your corrections into Agent Skills, and installs one only after an A/B test on real agent runs shows it helps. Claude Code, Codex, any Agent Skills or MCP client.",
   "license": "Apache-2.0",
   "type": "module",

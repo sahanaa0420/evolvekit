@@ -1,6 +1,6 @@
 {
   "name": "@evolvekit/observer",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "EvolveKit observer: record-only pipeline and generic transcript ingest (OpenAI, Anthropic)",
   "license": "Apache-2.0",
   "type": "module",

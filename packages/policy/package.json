@@ -1,6 +1,6 @@
 {
   "name": "@evolvekit/policy",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "EvolveKit IAM-style policy engine for agents: default deny, parsed shell, path checks",
   "license": "Apache-2.0",
   "type": "module",

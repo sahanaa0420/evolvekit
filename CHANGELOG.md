@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.2 (2026-12-02)
+
+- **Fix: a cloned project recorded nothing.** git does not keep empty folders, so a clone of a repo with
+  `.agentlearn/` committed had the manifest but no data folders, and every hook failed silently (it could not write
+  its session, nor its own error log). The store now recreates the folders whenever it opens.
+- `evolve claude` explains that Claude Code runs on its own and is recorded by the hooks; any other unknown command
+  gets a one-line pointer to `evolve --help` instead of the whole help text.
+
 ## 0.3.1 (2026-12-02)
 
 - The repository lives at [github.com/sahanaa0420/evolvekit](https://github.com/sahanaa0420/evolvekit); the package's
