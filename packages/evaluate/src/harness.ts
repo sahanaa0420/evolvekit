@@ -21,7 +21,7 @@ import {
 } from "./stats.js";
 import type { Suite, Task } from "./suite.js";
 
-export const HARNESS = { name: "evolvekit-eval", version: "0.1.0" } as const;
+export const HARNESS = { name: "evolvekit-eval", version: "0.2.0" } as const;
 
 /** Deliberately rough cost of one agent session (measured on the demo suite); real spend is in `spentUsd`. */
 export const roughCostPerRunUsd = (model?: string): number => (/haiku/i.test(model ?? "") ? 0.011 : 0.06);

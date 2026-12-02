@@ -1,6 +1,7 @@
 {
   "name": "@evolvekit/store",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "description": "EvolveKit storage: JSONL as the source of truth plus a SQLite index",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -21,5 +22,18 @@
     "@evolvekit/protocol": "workspace:*",
     "@evolvekit/trajectory": "workspace:*",
     "better-sqlite3": "^11.10.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sahanaa0420/humus-gent.git",
+    "directory": "packages/store"
+  },
+  "homepage": "https://github.com/sahanaa0420/humus-gent#readme",
+  "bugs": "https://github.com/sahanaa0420/humus-gent/issues",
+  "engines": {
+    "node": ">=20.10"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

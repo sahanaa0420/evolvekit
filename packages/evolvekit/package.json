@@ -1,0 +1,41 @@
+{
+  "name": "evolvekit",
+  "version": "0.2.0",
+  "description": "Evaluation-gated learned skills for coding agents: your agent only keeps what is shown to help. Installs the `evolve` CLI.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "evolve": "./bin.js",
+    "evolvekit": "./bin.js"
+  },
+  "files": [
+    "bin.js",
+    "README.md"
+  ],
+  "dependencies": {
+    "@evolvekit/cli": "workspace:*"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sahanaa0420/humus-gent.git",
+    "directory": "packages/evolvekit"
+  },
+  "homepage": "https://github.com/sahanaa0420/humus-gent#readme",
+  "bugs": "https://github.com/sahanaa0420/humus-gent/issues",
+  "engines": {
+    "node": ">=20.10"
+  },
+  "keywords": [
+    "ai-agents",
+    "claude-code",
+    "codex",
+    "agent-skills",
+    "mcp",
+    "llm",
+    "evaluation",
+    "self-improving-agents"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
+}

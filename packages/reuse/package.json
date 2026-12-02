@@ -1,6 +1,7 @@
 {
   "name": "@evolvekit/reuse",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "description": "EvolveKit reversible skill install for Claude Code and Agent Skills clients",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -20,5 +21,18 @@
   "dependencies": {
     "@evolvekit/protocol": "workspace:*",
     "@evolvekit/store": "workspace:*"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sahanaa0420/humus-gent.git",
+    "directory": "packages/reuse"
+  },
+  "homepage": "https://github.com/sahanaa0420/humus-gent#readme",
+  "bugs": "https://github.com/sahanaa0420/humus-gent/issues",
+  "engines": {
+    "node": ">=20.10"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

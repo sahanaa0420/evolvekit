@@ -12,12 +12,24 @@
   },
   {
     "role": "user",
-    "content": [{ "type": "tool_result", "tool_use_id": "tu_1", "is_error": true, "content": "Error: parseDate is not a function" }]
+    "content": [
+      {
+        "type": "tool_result",
+        "tool_use_id": "tu_1",
+        "is_error": true,
+        "content": "Error: parseDate is not a function"
+      }
+    ]
   },
   {
     "role": "assistant",
     "content": [
-      { "type": "tool_use", "id": "tu_2", "name": "str_replace_based_edit_tool", "input": { "command": "str_replace", "path": "src/date.ts", "old_str": "a", "new_str": "b" } }
+      {
+        "type": "tool_use",
+        "id": "tu_2",
+        "name": "str_replace_based_edit_tool",
+        "input": { "command": "str_replace", "path": "src/date.ts", "old_str": "a", "new_str": "b" }
+      }
     ]
   },
   {

@@ -5,7 +5,7 @@ import { sha256 } from "@evolvekit/store";
 import type { ModelProvider } from "@evolvekit/providers";
 import { correctionText, type Cluster } from "./cluster.js";
 
-export const FORGE_GENERATOR = "evolvekit-skillforge@0.1.0";
+export const FORGE_GENERATOR = "evolvekit-skillforge@0.2.0";
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);

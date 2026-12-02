@@ -1,6 +1,7 @@
 {
   "name": "@evolvekit/policy",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "description": "EvolveKit IAM-style policy engine for agents: default deny, parsed shell, path checks",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -19,5 +20,18 @@
   },
   "dependencies": {
     "zod": "^3.25.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sahanaa0420/humus-gent.git",
+    "directory": "packages/policy"
+  },
+  "homepage": "https://github.com/sahanaa0420/humus-gent#readme",
+  "bugs": "https://github.com/sahanaa0420/humus-gent/issues",
+  "engines": {
+    "node": ">=20.10"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

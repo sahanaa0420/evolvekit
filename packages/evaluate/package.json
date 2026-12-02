@@ -1,6 +1,7 @@
 {
   "name": "@evolvekit/evaluate",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "description": "EvolveKit A/B evaluation harness and gate/v3 statistics (exact stratified test, Newcombe CI)",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -23,5 +24,18 @@
     "@evolvekit/store": "workspace:*",
     "@evolvekit/trajectory": "workspace:*",
     "zod": "^3.25.76"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sahanaa0420/humus-gent.git",
+    "directory": "packages/evaluate"
+  },
+  "homepage": "https://github.com/sahanaa0420/humus-gent#readme",
+  "bugs": "https://github.com/sahanaa0420/humus-gent/issues",
+  "engines": {
+    "node": ">=20.10"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

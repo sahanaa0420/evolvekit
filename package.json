@@ -1,7 +1,7 @@
 {
   "name": "evolvekit",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "Apache-2.0",
   "type": "module",
   "packageManager": "pnpm@10.34.6",
@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "evolve": "node packages/cli/dist/bin.js",
-    "test:e2e": "vitest run --config vitest.e2e.config.ts"
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "release": "pnpm build && pnpm lint && pnpm typecheck && pnpm test && pnpm -r publish --access public"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

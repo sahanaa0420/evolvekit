@@ -1,6 +1,7 @@
 {
   "name": "@evolvekit/ui",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "description": "EvolveKit local dashboard (node:http, no dependencies, 127.0.0.1 only)",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -29,5 +30,17 @@
     "@evolvekit/org": "workspace:*",
     "@evolvekit/policy": "workspace:*"
   },
-  "description": "Local-only web dashboard for EvolveKit (127.0.0.1)."
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sahanaa0420/humus-gent.git",
+    "directory": "packages/ui"
+  },
+  "homepage": "https://github.com/sahanaa0420/humus-gent#readme",
+  "bugs": "https://github.com/sahanaa0420/humus-gent/issues",
+  "engines": {
+    "node": ">=20.10"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }

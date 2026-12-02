@@ -1,6 +1,7 @@
 {
   "name": "@evolvekit/portability",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "description": "EvolveKit export/import of .agentlearn bundles (imports are untrusted)",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -22,5 +23,18 @@
     "@evolvekit/trajectory": "workspace:*",
     "@evolvekit/store": "workspace:*",
     "@evolvekit/skillforge": "workspace:*"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sahanaa0420/humus-gent.git",
+    "directory": "packages/portability"
+  },
+  "homepage": "https://github.com/sahanaa0420/humus-gent#readme",
+  "bugs": "https://github.com/sahanaa0420/humus-gent/issues",
+  "engines": {
+    "node": ">=20.10"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
