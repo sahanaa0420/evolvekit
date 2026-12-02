@@ -67,22 +67,39 @@ export interface ApplyResult {
   reasons: string[];
 }
 
-/** Applies an Evaluation's verdict to the skill it evaluated. Stale or scripted evaluations are refused. */
+/** Applies the LATEST evaluation of the skill's current content. Stale or cherry-picked evaluations are refused; scripted ones never change status. */
 export function applyEvaluation(root: string, skillRef: string, evaluationId?: string, now = new Date()): ApplyResult {
   const s = findSkill(root, skillRef);
   if (!s) throw new PromotionError(`No skill "${skillRef}".`);
   const evals = listEvaluations(root).filter((e) => e.subject.id === s.skill.id);
-  const ev = evaluationId ? evals.find((e) => e.id === evaluationId) : evals[evals.length - 1];
-  if (!ev) throw new PromotionError(`No evaluation found for ${s.skill.name}. Run \`evolve eval ${s.skill.name}\`.`);
-  if (ev.subject.contentHash !== s.skill.contentHash)
-    throw new PromotionError(`Evaluation ${ev.id} is stale: the skill changed after it was evaluated.`);
+  const current = evals.filter((e) => e.subject.contentHash === s.skill.contentHash);
+  const latest = current[current.length - 1];
+  if (evaluationId) {
+    const ev = evals.find((e) => e.id === evaluationId);
+    if (!ev) throw new PromotionError(`No evaluation ${evaluationId} for ${s.skill.name}.`);
+    if (ev.subject.contentHash !== s.skill.contentHash)
+      throw new PromotionError(`Evaluation ${ev.id} is stale: the skill changed after it was evaluated.`);
+    // Re-running until one evaluation passes and applying that one would inflate false promotions.
+    if (ev.id !== latest!.id)
+      throw new PromotionError(
+        `Evaluation ${ev.id} is not the latest of this skill's ${current.length} evaluations (${latest!.id}). Only the latest one can be applied.`,
+      );
+  }
+  const ev = latest;
+  if (!ev) {
+    if (evals.length)
+      throw new PromotionError(`Evaluation ${evals.at(-1)!.id} is stale: the skill changed after it was evaluated.`);
+    throw new PromotionError(`No evaluation found for ${s.skill.name}. Run \`evolve eval ${s.skill.name}\`.`);
+  }
   assertIntact(s);
   const from = s.skill.validation.status;
   const ids = [...new Set([...(s.skill.validation.evaluationIds ?? []), ev.id])];
   let to = from;
   const v = ev.decision.verdict;
-  if (v === "promote" && ev.harness.runner.kind === "real" && from === "candidate") to = "validated";
-  else if (v === "reject" && from !== "rejected") to = from === "validated" ? "deprecated" : "rejected";
+  // Scripted runners exist for tests: their verdicts are recorded but never change a skill's status.
+  const real = ev.harness.runner.kind === "real";
+  if (real && v === "promote" && from === "candidate") to = "validated";
+  else if (real && v === "reject" && from !== "rejected") to = from === "validated" ? "deprecated" : "rejected";
   // `hold` never changes status; a hold on an already-validated skill leaves it in place but is recorded in notes.
   const changed = to !== from;
   const next: Skill = {

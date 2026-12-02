@@ -14,6 +14,7 @@ import {
   installSkills,
   readManifest,
   sessionStartOutput,
+  skillsDir,
   uninstallSkills,
 } from "./index.js";
 
@@ -95,6 +96,23 @@ describe("reversible reuse", () => {
     writeSkill(f.root, { ...s.skill, validation: { status: "deprecated" } }, s.markdown);
     expect(installSkills(f.root).removed).toEqual([f.name]);
     expect(existsSync(join(claudeSkillsDir(f.root), f.name))).toBe(false);
+  });
+  it("installs for every Agent Skills client into .agents/skills, with its own manifest", async () => {
+    const f = await setup();
+    expect(installSkills(f.root, { host: "agents" }).installed).toEqual([f.name]);
+    expect(existsSync(join(skillsDir(f.root, "agents"), f.name, "SKILL.md"))).toBe(true);
+    expect(existsSync(join(claudeSkillsDir(f.root), f.name))).toBe(false);
+    expect(readManifest(f.root, "agents")!.entries.map((e) => e.name)).toEqual([f.name]);
+    expect(uninstallSkills(f.root, { host: "agents" }).removed).toEqual([f.name]);
+    expect(existsSync(join(f.root, ".agents"))).toBe(false);
+  });
+  it("uninstalls a named skill only, from one host", async () => {
+    const f = await setup();
+    installSkills(f.root);
+    installSkills(f.root, { host: "agents" });
+    expect(uninstallSkills(f.root, { names: ["someone-else"] }).removed).toEqual([]);
+    expect(uninstallSkills(f.root, { names: [f.name], host: "agents" }).removed).toEqual([f.name]);
+    expect(existsSync(join(claudeSkillsDir(f.root), f.name, "SKILL.md"))).toBe(true);
   });
 });
 

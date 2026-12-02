@@ -88,7 +88,7 @@ export class ClaudeAgentRunner implements Runner {
     ];
     const started = Date.now();
     return new Promise((resolve) => {
-      const child = spawn(this.o.command ?? "claude", args, {
+      const child = spawn(this.o.command ?? process.env["EVOLVEKIT_CLAUDE"] ?? "claude", args, {
         cwd: ctx.workdir,
         // Auto-memory is disabled so trials neither read nor write ~/.claude/projects (confound + isolation).
         env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1", ...this.o.env },

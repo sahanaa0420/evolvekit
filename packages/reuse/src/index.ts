@@ -6,6 +6,8 @@ import { listSkills, sha256, type StoredSkill } from "@evolvekit/store";
 /**
  * Reuse = putting validated skills where a host will load them, reversibly.
  *  - Claude Code loads project skills from `<project>/.claude/skills/<name>/SKILL.md`.
+ *  - Every other Agent Skills client (Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode, Goose) reads
+ *    `<project>/.agents/skills/<name>/SKILL.md` (agentskills.io). Each host has its own manifest.
  *  - We only install skills that passed the evaluation gate (status "validated"), never raw candidates
  *    (unless the caller explicitly opts in), and only if SKILL.md still matches its recorded hash.
  *  - A manifest records exactly what we wrote so `uninstall` removes only that, and never a file the
@@ -18,31 +20,38 @@ export interface ManagedEntry {
   sha256: string;
   installedAt: string;
 }
+export type ReuseHost = "claude" | "agents";
+export const REUSE_HOSTS: readonly ReuseHost[] = ["claude", "agents"];
+const HOST_DIR: Record<ReuseHost, string> = { claude: ".claude", agents: ".agents" };
+
 export interface ReuseManifest {
-  host: "claude";
-  /** True if install created `.claude/skills/` (and `.claude/`), so uninstall can tidy up. */
+  host: ReuseHost;
+  /** True if install created `<host dir>/skills/` (and `<host dir>/`, recorded as createdClaudeDir), so uninstall can tidy up. */
   createdSkillsDir: boolean;
   createdClaudeDir: boolean;
   entries: ManagedEntry[];
 }
 
-const manifestPath = (root: string) => join(root, AGENTLEARN_DIR, "reuse-claude.json");
+const manifestPath = (root: string, host: ReuseHost = "claude") => join(root, AGENTLEARN_DIR, `reuse-${host}.json`);
 const injectPath = (root: string) => join(root, AGENTLEARN_DIR, "inject-claude.json");
-export const claudeSkillsDir = (root: string) => join(root, ".claude", "skills");
+export const skillsDir = (root: string, host: ReuseHost = "claude") => join(root, HOST_DIR[host], "skills");
+export const claudeSkillsDir = (root: string) => skillsDir(root, "claude");
 
-export function readManifest(root: string): ReuseManifest | undefined {
-  return existsSync(manifestPath(root))
-    ? (JSON.parse(readFileSync(manifestPath(root), "utf8")) as ReuseManifest)
+export function readManifest(root: string, host: ReuseHost = "claude"): ReuseManifest | undefined {
+  return existsSync(manifestPath(root, host))
+    ? (JSON.parse(readFileSync(manifestPath(root, host), "utf8")) as ReuseManifest)
     : undefined;
 }
 const writeManifest = (root: string, m: ReuseManifest) =>
-  writeFileSync(manifestPath(root), JSON.stringify(m, null, 2) + "\n");
+  writeFileSync(manifestPath(root, m.host ?? "claude"), JSON.stringify(m, null, 2) + "\n");
 
 export interface InstallOptions {
   names?: string[];
   /** Also install untested candidates. Off by default; the CLI never turns it on silently. */
   includeCandidates?: boolean;
   now?: Date;
+  /** Where to install: `claude` (`.claude/skills`, default) or `agents` (`.agents/skills`). */
+  host?: ReuseHost;
 }
 export interface InstallResult {
   installed: string[];
@@ -64,11 +73,12 @@ function eligible(s: StoredSkill, o: InstallOptions): string | undefined {
 /** Installs eligible skills and removes managed ones that are no longer eligible (syncing). */
 export function installSkills(root: string, o: InstallOptions = {}): InstallResult {
   const res: InstallResult = { installed: [], updated: [], skipped: [], removed: [] };
-  const dir = claudeSkillsDir(root);
-  const m: ReuseManifest = readManifest(root) ?? {
-    host: "claude",
+  const host = o.host ?? "claude";
+  const dir = skillsDir(root, host);
+  const m: ReuseManifest = readManifest(root, host) ?? {
+    host,
     createdSkillsDir: !existsSync(dir),
-    createdClaudeDir: !existsSync(join(root, ".claude")),
+    createdClaudeDir: !existsSync(join(root, HOST_DIR[host])),
     entries: [],
   };
   const all = listSkills(root);
@@ -114,30 +124,43 @@ export function installSkills(root: string, o: InstallOptions = {}): InstallResu
 }
 
 function removeEntry(root: string, m: ReuseManifest, e: ManagedEntry): boolean {
-  const target = join(claudeSkillsDir(root), e.name, "SKILL.md");
+  const dir = skillsDir(root, m.host ?? "claude");
+  const target = join(dir, e.name, "SKILL.md");
   if (existsSync(target)) {
     if (sha256(readFileSync(target)) !== e.sha256) return false; // user edited it: not ours to delete
-    rmSync(join(claudeSkillsDir(root), e.name), { recursive: true });
+    rmSync(join(dir, e.name), { recursive: true });
   }
   m.entries = m.entries.filter((x) => x.name !== e.name);
   return true;
 }
 
-/** Removes everything install wrote; leaves user-edited copies and unmanaged skills untouched. */
-export function uninstallSkills(root: string): { removed: string[]; kept: string[] } {
-  const m = readManifest(root);
+/**
+ * Removes what install wrote (only `names`, if given); leaves user-edited copies and unmanaged skills untouched.
+ * `kept` lists managed copies that were edited by the user and so were not removed.
+ */
+export function uninstallSkills(
+  root: string,
+  o: { host?: ReuseHost; names?: string[] } = {},
+): { removed: string[]; kept: string[] } {
+  const host = o.host ?? "claude";
+  const m = readManifest(root, host);
   if (!m) return { removed: [], kept: [] };
+  m.host = host;
   const removed: string[] = [];
   const kept: string[] = [];
-  for (const e of [...m.entries]) (removeEntry(root, m, e) ? removed : kept).push(e.name);
-  const dir = claudeSkillsDir(root);
+  for (const e of m.entries.filter((x) => !o.names || o.names.includes(x.name)))
+    (removeEntry(root, m, e) ? removed : kept).push(e.name);
+  if (m.entries.length) {
+    writeManifest(root, m);
+    return { removed, kept };
+  }
+  const dir = skillsDir(root, host);
   if (m.createdSkillsDir && existsSync(dir) && readdirSync(dir).length === 0) {
     rmSync(dir, { recursive: true });
-    const c = join(root, ".claude");
+    const c = join(root, HOST_DIR[host]);
     if (m.createdClaudeDir && existsSync(c) && readdirSync(c).length === 0) rmSync(c, { recursive: true });
   }
-  if (kept.length) writeManifest(root, m);
-  else rmSync(manifestPath(root));
+  rmSync(manifestPath(root, host));
   return { removed, kept };
 }
 

@@ -100,6 +100,27 @@ describe("promotion ladder", () => {
     expect(ev.decision.verdict).toBe("hold");
     expect(applyEvaluation(root, name, ev.id).changed).toBe(false);
   });
+  it("refuses a cherry-picked evaluation: only the latest evaluation of this content applies", async () => {
+    const { root, name } = await setup();
+    const skill = readSkill(root, name)!;
+    const win = await runEvaluation({ root, skill, suite, runner: helper("real", true), trialsPerArm: 8 });
+    const later = await runEvaluation({ root, skill, suite, runner: helper("real", false), trialsPerArm: 8 });
+    expect(later.decision.verdict).toBe("hold");
+    expect(() => applyEvaluation(root, name, win.id)).toThrow(/latest/);
+    expect(applyEvaluation(root, name).verdict).toBe("hold");
+    expect(readSkill(root, name)!.skill.validation.status).toBe("candidate");
+  });
+  it("a scripted evaluation never changes status, not even to reject", async () => {
+    const { root, name } = await setup();
+    const unsafe = new ScriptedRunner(({ task, arm, workdir }) => {
+      // treatment breaks the guard: a real runner would be rejected for this
+      if (task.id === "g1" && arm === "baseline") writeFileSync(join(workdir, "g"), "1");
+      return { skillInvoked: true, turns: 3 };
+    });
+    const ev = await runEvaluation({ root, skill: readSkill(root, name)!, suite, runner: unsafe, trialsPerArm: 8 });
+    expect(ev.decision.verdict).toBe("reject");
+    expect(applyEvaluation(root, name, ev.id)).toMatchObject({ changed: false, to: "candidate" });
+  });
   it("review/trust need validation first, a named human, and the right order", async () => {
     const { root, name } = await setup();
     expect(() => review(root, name, "sahana")).toThrow(PromotionError);

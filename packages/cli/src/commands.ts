@@ -4,7 +4,7 @@ import { AGENTLEARN_DIR } from "@evolvekit/protocol";
 import { Store, listEvaluations, listPromotions, listSkills } from "@evolvekit/store";
 import { createProvider } from "@evolvekit/providers";
 import { forgeSkills } from "@evolvekit/skillforge";
-import { ClaudeAgentRunner, loadSuite, runEvaluation } from "@evolvekit/evaluate";
+import { ClaudeAgentRunner, loadSuite, roughCostPerRunUsd, runEvaluation, simulatePower } from "@evolvekit/evaluate";
 import { PromotionError, applyEvaluation, demote, demoteDecayed, review, trust } from "@evolvekit/promote";
 import {
   disableInjection,
@@ -13,6 +13,8 @@ import {
   installSkills,
   readManifest,
   uninstallSkills,
+  REUSE_HOSTS,
+  type ReuseHost,
 } from "@evolvekit/reuse";
 import {
   BundleError,
@@ -114,8 +116,37 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
         if (runnerName !== "claude") throw new CommandError(`Unknown runner "${runnerName}" (available: claude)`);
         const model = str(values["model"]);
         const budget = num(values["max-budget-usd"], 1);
+        const trials = num(values["trials"], 6);
+        const perRun = num(values["cost-per-run"], roughCostPerRunUsd(model));
+        const primaries = suite.tasks.filter((t) => t.kind === "primary").length;
+        if (values["plan"] === true) {
+          const baseRate = num(values["baseline-rate"], 0.5);
+          const effect = num(values["effect"], 0.3);
+          out(
+            `Suite "${suite.name}": ${primaries} primary task(s), ${suite.tasks.length - primaries} guard task(s). ` +
+              `Assumed: baseline pass rate ${baseRate}, true improvement +${effect}, about $${perRun}/session (${model ?? "default model"}).`,
+          );
+          out("  trials/arm  runs  power  est. cost");
+          for (const n of [6, 10, 15, 20, 30]) {
+            const runs = suite.tasks.length * n * 2;
+            const power = simulatePower({ tasks: primaries, trialsPerArm: n, baseRate, effect, reps: 2000, seed: 1 });
+            out(
+              `  ${String(n).padStart(10)}  ${String(runs).padStart(4)}  ${power.toFixed(2).padStart(5)}  $${(runs * perRun).toFixed(2)}`,
+            );
+          }
+          out(
+            "Power = the chance gate/v3 promotes a skill that truly has this improvement. Choose --trials with power ≥ 0.8.",
+          );
+          return 0;
+        }
+        const runs = suite.tasks.length * trials * 2;
+        if (values["yes"] !== true)
+          throw new CommandError(
+            `This runs ${runs} real agent sessions with ${model ?? "your default Claude model"} ` +
+              `(rough estimate $${(runs * perRun).toFixed(2)}; each session is capped at $${budget}, so at most $${(runs * budget).toFixed(2)}). ` +
+              `Re-run with --yes to proceed, or add --plan to see statistical power and cost first.`,
+          );
         const runner = new ClaudeAgentRunner({ ...(model ? { model } : {}), maxBudgetUsd: budget });
-        const trials = num(values["trials"], 5);
         out(
           `Evaluating ${skill.skill.name} on suite "${suite.name}" (${suite.tasks.length} tasks × ${trials} trials × 2 arms) with ${runner.name}${model ? ` / ${model}` : ""}…`,
         );
@@ -148,6 +179,7 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
         const r = applyEvaluation(ctx.root(), need(ctx, 0, "skill"), str(values["evaluation"]));
         out(`${r.skill}: ${r.verdict} → ${r.changed ? `${r.from} → ${r.to}` : `no change (${r.from})`}`);
         for (const x of r.reasons) out(`  - ${x}`);
+        if (r.changed && (r.to === "rejected" || r.to === "deprecated")) withdraw(ctx.root(), [r.skill], out);
         return 0;
       }
       case "review":
@@ -166,6 +198,7 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
           str(values["reason"]) ?? "manual demotion",
         ]);
         out(r.changed ? `${r.skill}: ${r.from} → ${r.to}` : r.reasons.join("; "));
+        if (r.changed) withdraw(ctx.root(), [r.skill], out);
         return 0;
       }
       case "decay": {
@@ -173,6 +206,12 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
         try {
           const r = demoteDecayed(store, num(values["min-weight"], 0.15));
           out(r.length ? r.map((x) => `${x.skill}: ${x.from} → ${x.to}`).join("\n") : "No skills demoted.");
+          if (r.length)
+            withdraw(
+              ctx.root(),
+              r.map((x) => x.skill),
+              out,
+            );
           return 0;
         } finally {
           store.close();
@@ -193,21 +232,28 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
         const sub = ctx.positionals[0];
         if (sub === "install") {
           const names = ctx.positionals.slice(1);
-          const r = installSkills(root, {
-            ...(names.length ? { names } : {}),
-            includeCandidates: values["include-candidates"] === true,
-          });
-          out(
-            `installed: ${r.installed.join(", ") || "-"}\nupdated:   ${r.updated.join(", ") || "-"}\nremoved:   ${r.removed.join(", ") || "-"}`,
-          );
-          for (const s of r.skipped) if (s.reason !== "not requested") out(`skipped ${s.name}: ${s.reason}`);
+          const skipped = new Map<string, string>();
+          for (const host of reuseHosts(values["host"])) {
+            const r = installSkills(root, {
+              ...(names.length ? { names } : {}),
+              includeCandidates: values["include-candidates"] === true,
+              host,
+            });
+            out(
+              `${hostDir(host)}  installed: ${r.installed.join(", ") || "-"}  updated: ${r.updated.join(", ") || "-"}  removed: ${r.removed.join(", ") || "-"}`,
+            );
+            for (const s of r.skipped) if (s.reason !== "not requested") skipped.set(s.name, s.reason);
+          }
+          for (const [name, reason] of skipped) out(`skipped ${name}: ${reason}`);
           return 0;
         }
         if (sub === "uninstall") {
-          const r = uninstallSkills(root);
-          out(
-            `removed: ${r.removed.join(", ") || "-"}${r.kept.length ? `\nkept (edited by you): ${r.kept.join(", ")}` : ""}`,
-          );
+          for (const host of reuseHosts(values["host"])) {
+            const r = uninstallSkills(root, { host });
+            out(
+              `${hostDir(host)}  removed: ${r.removed.join(", ") || "-"}${r.kept.length ? `  kept (edited by you): ${r.kept.join(", ")}` : ""}`,
+            );
+          }
           return 0;
         }
         if (sub === "inject") {
@@ -222,10 +268,15 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
           return 0;
         }
         if (sub === "status" || sub === undefined) {
-          const m = readManifest(root);
-          out(
-            `installed: ${m?.entries.map((e) => e.name).join(", ") || "-"}\ninjection: ${injectionEnabled(root) ? "on" : "off"}`,
-          );
+          for (const host of REUSE_HOSTS)
+            out(
+              `${hostDir(host)}: ${
+                readManifest(root, host)
+                  ?.entries.map((e) => e.name)
+                  .join(", ") || "-"
+              }`,
+            );
+          out(`injection: ${injectionEnabled(root) ? "on" : "off"}`);
           return 0;
         }
         throw new CommandError(
@@ -292,6 +343,23 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
 }
 
 import type { Evaluation } from "@evolvekit/protocol";
+
+/** `--host claude|agents|all` (default all): where reuse installs skills. */
+function reuseHosts(v: unknown): ReuseHost[] {
+  if (v === undefined || v === "all") return [...REUSE_HOSTS];
+  if (v === "claude" || v === "agents") return [v];
+  throw new CommandError(`Unknown --host "${String(v)}" (claude, agents or all).`);
+}
+const hostDir = (h: ReuseHost) => (h === "claude" ? ".claude/skills" : ".agents/skills");
+
+/** A skill that lost its validation must stop being loaded by every agent it was installed for. */
+function withdraw(root: string, names: string[], out: (s: string) => void): void {
+  for (const host of REUSE_HOSTS) {
+    const r = uninstallSkills(root, { host, names });
+    if (r.removed.length) out(`  uninstalled from ${hostDir(host)}: ${r.removed.join(", ")}`);
+    if (r.kept.length) out(`  left in ${hostDir(host)} (edited by you, remove it yourself): ${r.kept.join(", ")}`);
+  }
+}
 
 export function formatEvaluation(ev: Evaluation): string {
   const f = (x: number | null | undefined, d = 3) => (x === null || x === undefined ? "n/a" : x.toFixed(d));

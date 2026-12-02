@@ -108,7 +108,7 @@ export class ClaudeCliProvider implements ModelProvider {
     try {
       const stdout = await new Promise<string>((resolve, reject) => {
         const child = execFile(
-          this.opts.command ?? "claude",
+          this.opts.command ?? process.env["EVOLVEKIT_CLAUDE"] ?? "claude",
           args,
           {
             cwd,

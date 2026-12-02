@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Store, listPromotions, listSkills, readSkill, writeSkill } from "@evolvekit/store";
+import { Store, listEvaluations, listPromotions, listSkills, readSkill, writeSkill } from "@evolvekit/store";
+import { fileURLToPath } from "node:url";
 import { ingest, run, tmp } from "./helpers.js";
 
 async function forged() {
@@ -67,6 +68,54 @@ describe("lessons → skills → reuse through the real CLI", () => {
     expect((await run(t.dir, ["hook", "claude"], start.replace("inj-1", "inj-3"))).out).toBe("");
     expect((await run(t.dir, ["reuse", "uninstall"])).out).toContain(s.skill.name);
     expect(existsSync(join(t.dir, ".claude"))).toBe(false);
+    t.cleanup();
+  });
+  it("reuse install writes for Claude Code AND every .agents/skills client; demotion removes both", async () => {
+    const { t } = await forged();
+    const s = listSkills(t.dir)[0]!;
+    writeSkill(t.dir, { ...s.skill, validation: { status: "validated" } }, s.markdown);
+    const r = await run(t.dir, ["reuse", "install"]);
+    expect(r.out).toMatch(/\.claude\/skills/);
+    expect(r.out).toMatch(/\.agents\/skills/);
+    expect(existsSync(join(t.dir, ".claude/skills", s.skill.name, "SKILL.md"))).toBe(true);
+    expect(existsSync(join(t.dir, ".agents/skills", s.skill.name, "SKILL.md"))).toBe(true);
+    const d = await run(t.dir, ["demote", s.skill.name, "--by", "sahana"]);
+    expect(d.code).toBe(0);
+    expect(d.out).toMatch(/uninstalled/);
+    expect(existsSync(join(t.dir, ".claude/skills", s.skill.name))).toBe(false);
+    expect(existsSync(join(t.dir, ".agents/skills", s.skill.name))).toBe(false);
+    t.cleanup();
+  });
+  it("reuse install --host claude installs for Claude Code only", async () => {
+    const { t } = await forged();
+    const s = listSkills(t.dir)[0]!;
+    writeSkill(t.dir, { ...s.skill, validation: { status: "validated" } }, s.markdown);
+    expect((await run(t.dir, ["reuse", "install", "--host", "claude"])).code).toBe(0);
+    expect(existsSync(join(t.dir, ".claude/skills", s.skill.name, "SKILL.md"))).toBe(true);
+    expect(existsSync(join(t.dir, ".agents"))).toBe(false);
+    t.cleanup();
+  });
+  it("eval --plan shows power and cost for several trial counts and runs nothing", async () => {
+    const { t } = await forged();
+    const name = listSkills(t.dir)[0]!.skill.name;
+    const suite = fileURLToPath(new URL("../fixtures/demo/suite.json", import.meta.url));
+    const r = await run(t.dir, ["eval", name, "--suite", suite, "--plan", "--model", "haiku"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/3 primary task\(s\), 2 guard task\(s\)/);
+    expect(r.out).toMatch(/trials\/arm\s+runs\s+power\s+est\. cost/);
+    expect(r.out).toMatch(/^\s+30\s+300\s+\d\.\d\d\s+\$3\.30/m);
+    expect(listEvaluations(t.dir)).toHaveLength(0);
+    t.cleanup();
+  });
+  it("eval refuses to spend money without --yes", async () => {
+    const { t } = await forged();
+    const name = listSkills(t.dir)[0]!.skill.name;
+    const suite = fileURLToPath(new URL("../fixtures/demo/suite.json", import.meta.url));
+    const r = await run(t.dir, ["eval", name, "--suite", suite, "--trials", "6", "--model", "haiku"]);
+    expect(r.code).toBe(2);
+    expect(r.err).toMatch(/60 real agent sessions/);
+    expect(r.err).toMatch(/--yes/);
+    expect(listEvaluations(t.dir)).toHaveLength(0);
     t.cleanup();
   });
   it("export → import into a second project yields untrusted candidates only", async () => {

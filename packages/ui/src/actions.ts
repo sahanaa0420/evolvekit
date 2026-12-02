@@ -3,7 +3,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SKILL_NAME_RE } from "@evolvekit/protocol";
 import { listSkills } from "@evolvekit/store";
-import { loadSuite } from "@evolvekit/evaluate";
+import { loadSuite, roughCostPerRunUsd } from "@evolvekit/evaluate";
 import { humanNameProblem } from "@evolvekit/org";
 
 export class ActionError extends Error {
@@ -62,7 +62,7 @@ export function resolveSuite(root: string, ref: string): string {
 export function estimateEval(root: string, suiteRef: string, trials: number, model: string) {
   const suite = loadSuite(resolveSuite(root, suiteRef));
   const runs = suite.tasks.length * trials * 2;
-  const perRun = /haiku/i.test(model) ? 0.011 : 0.06;
+  const perRun = roughCostPerRunUsd(model);
   return {
     suite: suite.name,
     tasks: suite.tasks.length,
@@ -147,6 +147,8 @@ export function planAction(root: string, name: string, b: Body, now = new Date()
           String(int(b["concurrency"], 1, 8, 2)),
           "--max-budget-usd",
           String(budget),
+          // The cost was confirmed in the dashboard above.
+          "--yes",
         ],
       };
     }

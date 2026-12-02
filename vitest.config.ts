@@ -25,5 +25,11 @@ export default defineConfig({
       "@evolvekit/cli": p("./packages/cli/src/index.ts"),
     },
   },
-  test: { include: ["packages/**/*.test.ts", "tests/**/*.test.ts"], pool: "forks" },
+  test: {
+    include: ["packages/**/*.test.ts", "tests/**/*.test.ts"],
+    pool: "forks",
+    // Tests must never reach a real (paid) agent: anything that would spawn `claude` without an explicit
+    // stand-in gets this path, which does not exist. Tests that need an agent pass their own fake.
+    env: { EVOLVEKIT_CLAUDE: "/nonexistent/evolvekit-tests-never-run-real-claude" },
+  },
 });
