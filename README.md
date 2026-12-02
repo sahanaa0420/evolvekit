@@ -8,7 +8,8 @@ EvolveKit watches what coding agents actually do, turns their mistakes and your 
 [Agent Skills](https://agentskills.io), and installs a skill **only after an A/B test on real agent runs shows that it
 helps** and breaks nothing else.
 
-[![CI](https://github.com/sahanaa0420/humus-gent/actions/workflows/ci.yml/badge.svg)](https://github.com/sahanaa0420/humus-gent/actions/workflows/ci.yml)
+[![CI](https://github.com/sahanaa0420/evolvekit/actions/workflows/ci.yml/badge.svg)](https://github.com/sahanaa0420/evolvekit/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/evolvekit)](https://www.npmjs.com/package/evolvekit)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Node ≥ 20.10](https://img.shields.io/badge/node-%E2%89%A5%2020.10-339933)
 ![Local-first](https://img.shields.io/badge/data-local--first-6f42c1)
@@ -195,7 +196,7 @@ See [docs/orgs.md](docs/orgs.md), [docs/traces.md](docs/traces.md) and
 ## Development
 
 ```bash
-git clone https://github.com/sahanaa0420/humus-gent && cd humus-gent
+git clone https://github.com/sahanaa0420/evolvekit && cd evolvekit
 pnpm install && pnpm build
 node packages/cli/dist/bin.js demo     # or: cd packages/cli && pnpm link --global → `evolve`
 pnpm lint && pnpm typecheck && pnpm test

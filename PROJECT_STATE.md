@@ -46,7 +46,7 @@ _Last updated: 2026-12-02 (session 9: open-source launch, 0.2.0). Update after e
 
 ## Health
 
-- `pnpm build && pnpm lint && pnpm typecheck && pnpm test` (macOS 27 arm64, Node 24.18, 2026-12-02): all green, 990 passed + 15 skipped across 50 files (Codex-host tests need `EVK_CODEX_BIN`; the live-Claude test is skipped by default). `pnpm test:e2e`: 18/18 in real Chromium (`EVK_CHROMIUM` lets a differently-versioned installed Chromium run them). Fresh clone of the branch → install → build → `evolve demo` → tests: verified. `pnpm pack` of `evolvekit` → `npx --package <tarball> evolvekit demo` from another folder with an empty npm cache: verified (≈18 s cold). Public repo github.com/sahanaa0420/humus-gent: CI green on Linux and macOS, Node 20 and 22.
+- `pnpm build && pnpm lint && pnpm typecheck && pnpm test` (macOS 27 arm64, Node 24.18, 2026-12-02): all green, 990 passed + 15 skipped across 50 files (Codex-host tests need `EVK_CODEX_BIN`; the live-Claude test is skipped by default). `pnpm test:e2e`: 18/18 in real Chromium (`EVK_CHROMIUM` lets a differently-versioned installed Chromium run them). Fresh clone of the branch → install → build → `evolve demo` → tests: verified. `pnpm pack` of `evolvekit` → `npx --package <tarball> evolvekit demo` from another folder with an empty npm cache: verified (≈18 s cold). Public repo github.com/sahanaa0420/evolvekit: CI green on Linux and macOS, Node 20 and 22.
 - gitleaks clean (full history + docs/evidence).
 - CI: `.github/workflows/ci.yml`, Linux and macOS × Node 20 and 22 (build, lint, typecheck, test). It runs on GitHub once pushed.
 

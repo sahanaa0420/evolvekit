@@ -9,7 +9,7 @@ A single-page dashboard for everything the CLI does: trajectories and their even
 Not published to npm (and not hosted anywhere), so install from a clone:
 
 ```bash
-git clone https://github.com/sahanaa0420/humus-gent && cd humus-gent
+git clone https://github.com/sahanaa0420/evolvekit && cd evolvekit
 pnpm install && pnpm build                    # Node >= 20.10
 
 # Option A: put `evolve` on your PATH (symlink into the clone; remove with `pnpm rm --global @evolvekit/cli`)
@@ -99,7 +99,7 @@ The same loop on the CLI (all of these were run while writing this page):
 mkdir /tmp/evk-sample2 && cd /tmp/evk-sample2
 evolve init
 for f in pnpm-failure user-correction multi-step; do
-  sed "s#/repo/demo#$PWD#g" /path/to/humus-gent/fixtures/$f.jsonl | while IFS= read -r l; do printf '%s' "$l" | evolve hook claude; done
+  sed "s#/repo/demo#$PWD#g" /path/to/evolvekit/fixtures/$f.jsonl | while IFS= read -r l; do printf '%s' "$l" | evolve hook claude; done
 done
 evolve status && evolve trajectories
 evolve reflect --provider mock && evolve lessons

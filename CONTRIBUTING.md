@@ -5,7 +5,7 @@ Thanks for helping. EvolveKit is a TypeScript pnpm monorepo; Node ≥ 20.10.
 ## Setup
 
 ```bash
-git clone https://github.com/sahanaa0420/humus-gent && cd humus-gent
+git clone https://github.com/sahanaa0420/evolvekit && cd evolvekit
 pnpm install
 pnpm build && pnpm lint && pnpm typecheck && pnpm test   # all must pass before a PR
 pnpm test:e2e     # optional: needs `npx playwright install chromium`

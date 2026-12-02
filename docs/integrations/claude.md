@@ -5,22 +5,22 @@ Verified against Claude Code **2.1.301**.
 ## Use
 
 ```bash
-pnpm install && pnpm build
+npm i -g evolvekit                                                # or prefix each command with `npx evolvekit`
 cd your-project
-node /path/to/humus-gent/packages/cli/dist/bin.js init            # creates .agentlearn/
-node /path/to/humus-gent/packages/cli/dist/bin.js attach claude   # adds hooks to .claude/settings.local.json
+evolve init                                                       # creates .agentlearn/
+evolve attach claude                                              # adds hooks to .claude/settings.local.json
 claude                                                            # work normally
 evolve trajectories && evolve inspect last && evolve reflect && evolve lessons
 evolve detach claude                                              # removes exactly what attach added
 ```
 
-(`alias evolve="node /path/to/humus-gent/packages/cli/dist/bin.js"`. The package isn't published.)
+From a source checkout instead: `pnpm install && pnpm build`, then `alias evolve="node /path/to/evolvekit/packages/cli/dist/bin.js"`.
 
 ## What attach does
 
 - It writes only `.claude/settings.local.json`, the project-local, personal settings layer that Claude Code conventionally leaves uncommitted.
 - An existing file is backed up once to `.agentlearn/backups/`.
-- It adds one hook group per event, each running `'<node>' '<cli>/dist/bin.js' hook claude # evolvekit-managed` with a 10 s timeout. The marker comment identifies our entries; user hooks and settings are preserved.
+- It adds one hook group per event, each running `'<node>' '<path to the evolve CLI>' hook claude # evolvekit-managed` with a 10 s timeout. The marker comment identifies our entries; user hooks and settings are preserved.
 - It is idempotent.
 - Detach removes only marked entries. If attach created the file (and directory), detach deletes them when they are empty.
 

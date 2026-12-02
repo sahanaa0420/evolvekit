@@ -26,11 +26,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sahanaa0420/humus-gent.git",
+    "url": "git+https://github.com/sahanaa0420/evolvekit.git",
     "directory": "packages/adapters/codex"
   },
-  "homepage": "https://github.com/sahanaa0420/humus-gent#readme",
-  "bugs": "https://github.com/sahanaa0420/humus-gent/issues",
+  "homepage": "https://github.com/sahanaa0420/evolvekit#readme",
+  "bugs": "https://github.com/sahanaa0420/evolvekit/issues",
   "engines": {
     "node": ">=20.10"
   },

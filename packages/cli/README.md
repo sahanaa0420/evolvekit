@@ -15,4 +15,4 @@ evolve init && evolve attach claude
 Promoted skills are installed for Claude Code (`.claude/skills`) and every Agent Skills client (`.agents/skills`:
 Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode, Goose), and served to any MCP client by `evolve mcp`.
 
-Docs, method and results: https://github.com/sahanaa0420/humus-gent#readme · License: Apache-2.0
+Docs, method and results: https://github.com/sahanaa0420/evolvekit#readme · License: Apache-2.0
