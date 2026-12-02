@@ -8,6 +8,7 @@ an A/B test on real agent runs shows it helps (gate/v3: exact stratified test, 9
 
 ```bash
 npx evolvekit demo              # see it work in a minute: no API key, no cost
+# pnpm: pnpm dlx --allow-build=better-sqlite3 evolvekit demo   ·   bun: bunx evolvekit demo
 npm i -g evolvekit              # then, in your project:
 evolve init && evolve attach claude
 ```

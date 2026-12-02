@@ -17,6 +17,11 @@ export const Task = z.object({
   maxTurns: z.number().int().positive().default(25),
   /** Files (keys of `files`) rewritten from the suite before `verify` runs, so the agent cannot rig the check. */
   protect: z.array(z.string()).default([]),
+  /**
+   * Optional reference solution: files written over `files` that must make `verify` pass. Checked before any paid
+   * run (with protected files restored), so a task that no correct answer can pass is caught early.
+   */
+  solution: z.record(z.string(), z.string()).optional(),
 });
 export type Task = z.infer<typeof Task>;
 
@@ -33,7 +38,7 @@ export function parseSuite(raw: unknown): Suite {
   for (const t of s.tasks) {
     if (ids.has(t.id)) throw new Error(`duplicate task id "${t.id}"`);
     ids.add(t.id);
-    for (const p of Object.keys(t.files))
+    for (const p of [...Object.keys(t.files), ...Object.keys(t.solution ?? {})])
       if (p.startsWith("/") || p.split("/").includes("..")) throw new Error(`task ${t.id}: unsafe file path "${p}"`);
     for (const p of t.protect)
       if (!(p in t.files)) throw new Error(`task ${t.id}: protect lists "${p}", which is not one of the task's files`);

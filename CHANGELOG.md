@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1 (2026-12-02)
+
+- **Suite check before any paid run.** Every task's check must fail on the untouched files (otherwise doing nothing
+  counts as success), and an optional reference `solution` per task must pass with the protected files restored.
+  `evolve eval --plan` reports the result; `evolve eval` refuses an invalid suite before starting any session.
+- The npm package now ships `LICENSE` and `THIRD_PARTY_LICENSES.md` (the MIT notices of `zod`, `js-yaml` and
+  `ignore`, which are bundled into it).
+- The repository moved to [github.com/sahanaa0420/evolvekit](https://github.com/sahanaa0420/evolvekit) (old links
+  redirect). pnpm users: `pnpm dlx --allow-build=better-sqlite3 evolvekit demo` (pnpm 10 skips the native SQLite
+  build otherwise).
+
 ## 0.2.0 (2026-12-02)
 
 The open-source release.

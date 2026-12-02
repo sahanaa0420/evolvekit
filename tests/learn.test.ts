@@ -107,6 +107,34 @@ describe("lessons → skills → reuse through the real CLI", () => {
     expect(listEvaluations(t.dir)).toHaveLength(0);
     t.cleanup();
   });
+  it("eval checks the suite first: a task that passes before any work is reported by --plan and blocks a paid run", async () => {
+    const { t } = await forged();
+    const name = listSkills(t.dir)[0]!.skill.name;
+    const suite = join(t.dir, "bad-suite.json");
+    writeFileSync(
+      suite,
+      JSON.stringify({
+        name: "bad",
+        tasks: [
+          {
+            id: "free-pass",
+            kind: "primary",
+            prompt: "x",
+            files: { "a.txt": "1" },
+            verify: { command: "test -f a.txt" },
+          },
+        ],
+      }),
+    );
+    const plan = await run(t.dir, ["eval", name, "--suite", suite, "--plan"]);
+    expect(plan.code).toBe(1);
+    expect(plan.out).toMatch(/free-pass: its check passes before any work/);
+    const paid = await run(t.dir, ["eval", name, "--suite", suite, "--trials", "1", "--yes"]);
+    expect(paid.code).toBe(2);
+    expect(paid.err).toMatch(/free-pass: its check passes before any work/);
+    expect(listEvaluations(t.dir)).toHaveLength(0);
+    t.cleanup();
+  });
   it("eval refuses to spend money without --yes", async () => {
     const { t } = await forged();
     const name = listSkills(t.dir)[0]!.skill.name;

@@ -15,6 +15,7 @@ import {
   permutationLower,
   PROMOTION_RULE_V3,
   analyze,
+  checkSuite,
   runEvaluation,
   type GateInput,
 } from "./index.js";
@@ -465,4 +466,63 @@ describe("harness (scripted runner: plumbing only, evidence of nothing about a r
         ],
       }),
     ).toThrow(/protect/));
+});
+
+describe("suite validity check (before any paid run)", () => {
+  const task = (id: string, kind: "primary" | "guard", over: Record<string, unknown>) => ({
+    id,
+    kind,
+    prompt: "x",
+    files: { "check.sh": "test -f out.txt" },
+    verify: { command: "sh check.sh" },
+    ...over,
+  });
+  it("flags a check that passes before any work, and a reference solution that fails", async () => {
+    const suite = parseSuite({
+      name: "s",
+      tasks: [
+        task("done-already", "primary", { files: { "out.txt": "x", "check.sh": "test -f out.txt" } }),
+        task("real", "primary", { solution: { "out.txt": "y" } }),
+        task("bad-solution", "guard", { solution: { "wrong.txt": "z" } }),
+      ],
+    });
+    const r = await checkSuite(suite);
+    expect(r.ok).toBe(false);
+    const by = Object.fromEntries(r.tasks.map((t) => [t.id, t]));
+    expect(by["done-already"]!.problems.join(" ")).toMatch(/passes before any work/);
+    expect(by["real"]).toMatchObject({ failsUntouched: true, solutionPasses: true, problems: [] });
+    expect(by["bad-solution"]!.problems.join(" ")).toMatch(/reference solution fails/);
+  });
+  it("a reference solution cannot pass by rewriting a protected checker", async () => {
+    const suite = parseSuite({
+      name: "s",
+      tasks: [
+        task("p", "primary", {
+          files: { "check.sh": "exit 1" },
+          protect: ["check.sh"],
+          solution: { "check.sh": "exit 0" },
+        }),
+      ],
+    });
+    const r = await checkSuite(suite);
+    expect(r.tasks[0]).toMatchObject({ solutionPasses: false });
+    expect(r.ok).toBe(false);
+  });
+  it("rejects unsafe solution paths", () => {
+    expect(() => parseSuite({ name: "s", tasks: [task("p", "primary", { solution: { "../x": "y" } })] })).toThrow(
+      /unsafe file path/,
+    );
+  });
+  it("the shipped demo suites are valid", async () => {
+    for (const f of ["suite.json", "suite-owner.json"]) {
+      const suite = parseSuite(
+        JSON.parse(readFileSync(join(import.meta.dirname, "../../../fixtures/demo", f), "utf8")),
+      );
+      const r = await checkSuite(suite);
+      expect(
+        r.tasks.filter((t) => t.problems.length),
+        f,
+      ).toEqual([]);
+    }
+  }, 60_000);
 });

@@ -45,10 +45,27 @@ describe("the published evolvekit package", () => {
       encoding: "utf8",
     });
     const files = (JSON.parse(out) as { files: { path: string }[] }[])[0]!.files.map((f) => f.path);
-    for (const f of ["dist/bin.js", "assets/index.html", "assets/ux.js", "assets/trace-view.js", "README.md"])
+    for (const f of [
+      "dist/bin.js",
+      "assets/index.html",
+      "assets/ux.js",
+      "assets/trace-view.js",
+      "README.md",
+      "LICENSE",
+      "THIRD_PARTY_LICENSES.md",
+    ])
       expect(files).toContain(f);
     expect(files.some((f) => f.startsWith("demo/recorded/"))).toBe(true);
     expect(files.some((f) => f.startsWith("demo/sessions/"))).toBe(true);
+  });
+
+  it("carries its own license and the license of every third-party package bundled into it", () => {
+    expect(readFileSync(join(PKG, "LICENSE"), "utf8")).toMatch(/Apache License/);
+    const notices = readFileSync(join(PKG, "THIRD_PARTY_LICENSES.md"), "utf8");
+    for (const name of ["zod", "js-yaml", "ignore"])
+      expect(notices).toMatch(new RegExp(`^## ${name} \\S+ \\(MIT\\)$`, "m"));
+    expect(notices).toMatch(/Permission is hereby granted/);
+    expect(notices).not.toMatch(/@evolvekit\//); // our own packages are covered by LICENSE
   });
 
   it("runs --help and the demo", () => {

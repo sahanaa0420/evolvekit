@@ -14,6 +14,8 @@ that rule, explains each choice, and states what it cannot tell you.
   installed where the agent loads skills). Each trial starts from a fresh copy of the task files. All trials are
   shuffled with a seeded PRNG and run with bounded concurrency.
 - **Integrity.**
+  - Before any paid run, the suite itself is checked: every task's verifier must fail on the untouched files (so doing
+    nothing cannot count as success), and a task's reference `solution`, when given, must pass.
   - The verifier runs on a private copy of the workdir, with the files listed in the task's `protect` (the checker
     and existing tests) rewritten from the suite. An agent cannot pass by editing the check, and nothing it left
     running in the background can touch what is checked. Claude sessions run in their own process group, which is

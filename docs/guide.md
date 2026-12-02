@@ -50,6 +50,7 @@ Only `validated` (or higher) skills are installed into your agents or served ove
 
 ```bash
 npx evolvekit demo        # one minute, no API key, no model calls, no cost
+# pnpm: pnpm dlx --allow-build=better-sqlite3 evolvekit demo     bun: bunx evolvekit demo
 ```
 
 The demo builds a sample project in `~/.evolvekit/demo` and opens the dashboard at `http://127.0.0.1:8770`. It
@@ -246,6 +247,9 @@ A suite is a JSON file. Keep tasks small and checks mechanical.
 - **Primary** tasks should be new work where the skill matters, not the sessions the lesson came from.
 - **Guard** tasks are unrelated work the skill must not make worse.
 - **`protect`** lists the check files (and existing tests); they are restored before the check runs.
+- **`solution`** (optional) holds files that solve the task. Before any paid run EvolveKit checks the suite: every
+  task's check must **fail** on the untouched files, or doing nothing would count as success, and every `solution`
+  must **pass**. `evolve eval --plan` reports this; `evolve eval` refuses an invalid suite.
 - Use at least 3 primary tasks and plan the trial count with `--plan`: modest effects need 15 or more trials per arm.
 
 A complete example: [fixtures/demo/suite-owner.json](../fixtures/demo/suite-owner.json).

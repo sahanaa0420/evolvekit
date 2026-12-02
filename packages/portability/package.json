@@ -1,6 +1,6 @@
 {
   "name": "@evolvekit/portability",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "EvolveKit export/import of .agentlearn bundles (imports are untrusted)",
   "license": "Apache-2.0",
   "type": "module",

@@ -18,6 +18,8 @@ helps** and breaks nothing else.
 npx evolvekit demo      # one minute · no API key · no cost
 ```
 
+<sub>pnpm: <code>pnpm dlx --allow-build=better-sqlite3 evolvekit demo</code> · bun: <code>bunx evolvekit demo</code></sub>
+
 <img src="docs/assets/loop.svg" alt="Agents → observe → reflect → forge → evaluate (A/B, gate/v3) → reuse; only promoted skills reach your agents" width="100%">
 
 </div>

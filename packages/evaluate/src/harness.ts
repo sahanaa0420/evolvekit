@@ -41,13 +41,18 @@ export interface EvalOptions {
   keepWorkdirs?: boolean;
 }
 
-function prepareWorkdir(task: Task, arm: "baseline" | "treatment", skill: StoredSkill): string {
-  const dir = mkdtempSync(join(tmpdir(), `evk-trial-${task.id}-`));
-  for (const [p, content] of Object.entries(task.files)) {
+function writeTaskDir(task: Task, files: Record<string, string>, prefix = "evk-trial"): string {
+  const dir = mkdtempSync(join(tmpdir(), `${prefix}-${task.id}-`));
+  for (const [p, content] of Object.entries(files)) {
     const full = join(dir, p);
     mkdirSync(dirname(full), { recursive: true });
     writeFileSync(full, content);
   }
+  return dir;
+}
+
+function prepareWorkdir(task: Task, arm: "baseline" | "treatment", skill: StoredSkill): string {
+  const dir = writeTaskDir(task, task.files);
   if (arm === "treatment") {
     const sdir = join(dir, ".claude", "skills", skill.skill.name);
     mkdirSync(sdir, { recursive: true });
@@ -115,6 +120,52 @@ function runVerifier(task: Task, workdir: string): Promise<{ passed: boolean; ou
       (err, stdout, stderr) => resolve({ passed: !err, output: (stdout + stderr).slice(-400) }),
     );
   });
+}
+
+export interface TaskCheck {
+  id: string;
+  kind: Task["kind"];
+  /** The check fails on the task's files as given (it must: otherwise doing nothing counts as success). */
+  failsUntouched: boolean;
+  /** Present when the task has a reference solution: whether it passes the check. */
+  solutionPasses?: boolean;
+  problems: string[];
+}
+
+/**
+ * Suite validity, checked before any paid run (no agent, no model): every task's check must FAIL on the untouched
+ * files, and a reference solution, when given, must PASS with the protected files restored.
+ */
+export async function checkSuite(suite: Suite): Promise<{ ok: boolean; tasks: TaskCheck[] }> {
+  const run = async (task: Task, files: Record<string, string>) => {
+    const dir = writeTaskDir(task, files, "evk-check");
+    try {
+      return await verify(task, dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const tasks: TaskCheck[] = [];
+  for (const task of suite.tasks) {
+    const problems: string[] = [];
+    const untouched = await run(task, task.files);
+    if (untouched.passed) problems.push("its check passes before any work, so doing nothing would count as success");
+    let solutionPasses: boolean | undefined;
+    if (task.solution) {
+      const r = await run(task, { ...task.files, ...task.solution });
+      solutionPasses = r.passed;
+      if (!r.passed)
+        problems.push(`its reference solution fails the check (${r.output.trim().split("\n").pop() || "no output"})`);
+    }
+    tasks.push({
+      id: task.id,
+      kind: task.kind,
+      failsUntouched: !untouched.passed,
+      ...(solutionPasses === undefined ? {} : { solutionPasses }),
+      problems,
+    });
+  }
+  return { ok: tasks.every((t) => t.problems.length === 0), tasks };
 }
 
 async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>): Promise<void> {

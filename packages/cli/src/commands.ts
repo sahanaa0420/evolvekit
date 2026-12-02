@@ -4,7 +4,14 @@ import { AGENTLEARN_DIR } from "@evolvekit/protocol";
 import { Store, listEvaluations, listPromotions, listSkills } from "@evolvekit/store";
 import { createProvider } from "@evolvekit/providers";
 import { forgeSkills } from "@evolvekit/skillforge";
-import { ClaudeAgentRunner, loadSuite, roughCostPerRunUsd, runEvaluation, simulatePower } from "@evolvekit/evaluate";
+import {
+  ClaudeAgentRunner,
+  loadSuite,
+  roughCostPerRunUsd,
+  runEvaluation,
+  simulatePower,
+  checkSuite,
+} from "@evolvekit/evaluate";
 import { PromotionError, applyEvaluation, demote, demoteDecayed, review, trust } from "@evolvekit/promote";
 import {
   disableInjection,
@@ -122,6 +129,9 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
           throw new CommandError(`--trials must be a whole number from 1 to 1000 (got ${trials}).`);
         const perRun = num(values["cost-per-run"], roughCostPerRunUsd(model));
         const primaries = suite.tasks.filter((t) => t.kind === "primary").length;
+        // Before anything is planned or paid for: every check must fail on the untouched files (no agent, no model).
+        const check = await checkSuite(suite);
+        const problems = check.tasks.flatMap((t) => t.problems.map((p) => `  ${t.id}: ${p}`));
         if (values["plan"] === true) {
           const baseRate = num(values["baseline-rate"], 0.5);
           const effect = num(values["effect"], 0.3);
@@ -140,8 +150,18 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
           out(
             "Power = the chance gate/v3 promotes a skill that truly has this improvement. Choose --trials with power ≥ 0.8.",
           );
+          if (!check.ok) {
+            out(`Suite check FAILED (fix these before any paid run):\n${problems.join("\n")}`);
+            return 1;
+          }
+          const solved = check.tasks.filter((t) => t.solutionPasses).length;
+          out(
+            `Suite check: all ${check.tasks.length} task checks fail before any work` +
+              (solved ? `; ${solved} reference solution(s) pass.` : " (no reference solutions given)."),
+          );
           return 0;
         }
+        if (!check.ok) throw new CommandError(`The suite is not valid, so nothing was run:\n${problems.join("\n")}`);
         const runs = suite.tasks.length * trials * 2;
         if (values["yes"] !== true)
           throw new CommandError(
