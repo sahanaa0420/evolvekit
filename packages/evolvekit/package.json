@@ -5,15 +5,23 @@
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
-    "evolve": "./bin.js",
-    "evolvekit": "./bin.js"
+    "evolve": "./dist/bin.js",
+    "evolvekit": "./dist/bin.js"
   },
   "files": [
-    "bin.js",
+    "dist",
+    "demo",
+    "assets",
     "README.md"
   ],
+  "scripts": {
+    "prepack": "node build.mjs"
+  },
   "dependencies": {
-    "@evolvekit/cli": "workspace:*"
+    "better-sqlite3": "^11.10.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   },
   "repository": {
     "type": "git",

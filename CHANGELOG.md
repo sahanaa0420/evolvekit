@@ -36,7 +36,8 @@ The open-source release.
 
 - `evolve demo` (or `npx evolvekit demo`) builds a project with a real promoted skill and opens the dashboard. No
   model, no cost.
-- Publish-ready packages, plus an unscoped `evolvekit` package.
+- Published as one package, `evolvekit`: a single bundled file plus its demo data and dashboard, with
+  `better-sqlite3` as its only dependency. `npx evolvekit demo` downloads two packages, not eighteen.
 
 **Fixes**
 

@@ -16,7 +16,7 @@
     "test": "vitest run",
     "evolve": "node packages/cli/dist/bin.js",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
-    "release": "pnpm build && pnpm lint && pnpm typecheck && pnpm test && pnpm -r publish --access public"
+    "release": "pnpm build && pnpm lint && pnpm typecheck && pnpm test && pnpm --filter evolvekit publish --access public"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

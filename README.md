@@ -188,7 +188,7 @@ See [docs/orgs.md](docs/orgs.md), [docs/traces.md](docs/traces.md) and
 | `packages/portability`                                | export/import of `.agentlearn` bundles (imports are untrusted) |
 | `packages/policy`, `packages/org`                     | policy engine; governed agent teams                            |
 | `packages/ui`                                         | local dashboard (node:http, no dependencies, 127.0.0.1 only)   |
-| `packages/cli`, `packages/evolvekit`                  | `evolve` CLI and its unscoped npm wrapper                      |
+| `packages/cli`, `packages/evolvekit`                  | `evolve` CLI; the published single-file `evolvekit` package    |
 
 </details>
 

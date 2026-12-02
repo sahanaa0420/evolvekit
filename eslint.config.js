@@ -6,6 +6,7 @@ export default tseslint.config(
     ignores: [
       "**/dist/**",
       "packages/ui/assets/ux.js", // browser script sharing globals with index.html; covered by the e2e tests
+      "packages/evolvekit/{demo,assets}/**", // build output: copies made by packages/evolvekit/build.mjs
       "**/node_modules/**",
       "**/.agentlearn/**",
       "demo/**",

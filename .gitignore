@@ -4,3 +4,5 @@ dist/
 coverage/
 .agentlearn/index.sqlite*
 /tmp/
+packages/evolvekit/demo/
+packages/evolvekit/assets/

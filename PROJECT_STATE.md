@@ -30,7 +30,7 @@ _Last updated: 2026-12-02 (session 9: open-source launch, 0.2.0). Update after e
   - `eval --plan` reports power and cost; `--yes` is required before money is spent.
   - Mining fixes: edits between a failure and a success; corrections name what they corrected; ambiguous verifies are labelled `+ambiguous`; model text kept in `suggestion`; one skill per corrected subject with specific descriptions.
   - Open interfaces: `evolve ingest` (OpenAI Chat, OpenAI Responses, Anthropic), `evolve mcp` (2025 and 2026-07-28), `.agents/skills`.
-  - `evolve demo`, publish-ready packages plus the `evolvekit` wrapper, CI on Linux and macOS, community files, rewritten README with screenshots.
+  - `evolve demo`, one published package (`evolvekit`: an esbuild bundle of every workspace package, `better-sqlite3` external, built by `packages/evolvekit/build.mjs` on prepack), CI on Linux and macOS, community files, rewritten README with screenshots.
   - Five issues raised by an automated security review were fixed with regression tests: a fail-open gate on unmeasured guards; `git status` run inside a clone sandbox, which allowed code execution through a planted `core.fsmonitor`; a TOCTOU read in collect; the ingest ignore filter; and a shared-tmp demo folder.
   - Tests can never reach a real `claude`: `EVOLVEKIT_CLAUDE` points to a nonexistent path in the vitest config.
   - An adversarial review of the branch, with three independent skeptic agents, confirmed the core statistics (the exact test matched big-integer enumeration on 5,598 cases) and found issues that are now fixed with regression tests:
@@ -46,7 +46,7 @@ _Last updated: 2026-12-02 (session 9: open-source launch, 0.2.0). Update after e
 
 ## Health
 
-- `pnpm build && pnpm lint && pnpm typecheck && pnpm test` (macOS 27 arm64, Node 24.18, 2026-12-02): all green, 990 passed + 15 skipped across 50 files (Codex-host tests need `EVK_CODEX_BIN`; the live-Claude test is skipped by default). `pnpm test:e2e`: 18/18 in real Chromium (`EVK_CHROMIUM` lets a differently-versioned installed Chromium run them). Fresh clone of the branch → install → build → `evolve demo` → tests: verified. `pnpm -r pack` → `npm i -g` → `evolvekit demo` from outside the repo: verified.
+- `pnpm build && pnpm lint && pnpm typecheck && pnpm test` (macOS 27 arm64, Node 24.18, 2026-12-02): all green, 990 passed + 15 skipped across 50 files (Codex-host tests need `EVK_CODEX_BIN`; the live-Claude test is skipped by default). `pnpm test:e2e`: 18/18 in real Chromium (`EVK_CHROMIUM` lets a differently-versioned installed Chromium run them). Fresh clone of the branch → install → build → `evolve demo` → tests: verified. `pnpm pack` of `evolvekit` → `npx --package <tarball> evolvekit demo` from another folder with an empty npm cache: verified (≈18 s cold). Public repo github.com/sahanaa0420/humus-gent: CI green on Linux and macOS, Node 20 and 22.
 - gitleaks clean (full history + docs/evidence).
 - CI: `.github/workflows/ci.yml`, Linux and macOS × Node 20 and 22 (build, lint, typecheck, test). It runs on GitHub once pushed.
 
@@ -67,14 +67,14 @@ _Last updated: 2026-12-02 (session 9: open-source launch, 0.2.0). Update after e
 
 ## Known limitations / next up
 
-1. Owner: publish to npm (`pnpm release`; the names `evolvekit` and `@evolvekit/*` were free on 2026-12-02), push the branch, and do a human `review`/`trust` of any skill (never simulated; nothing is reviewed/trusted).
+1. Owner: `npm login`, then `pnpm release` publishes only `evolvekit` (free on 2026-12-02; no npm org needed), and do a human `review`/`trust` of any skill (never simulated; nothing is reviewed/trusted).
 2. Same-model, same-project evaluation. Needs multi-project suites and other models.
 3. `evolve import gstack`, OTel export, retention/pruning, hook latency (~150 ms/hook), a placebo-skill evaluation arm, `evolve bench` (multi-project, multi-model).
 4. Correction detector precision on organic prompts (Q2) is unmeasured.
 5. Skill description specificity drives whether a skill is consulted (Q9). Since 0.2.0 there is one skill per corrected subject, with a "Use when …" description naming the command or folder. Whether that raises consultation in real runs is not yet measured.
 6. `gate` holds are not written to the promotion log (only state changes).
 
-- Install: packages are publish-ready (`pnpm -r pack` → `npm i -g` of all tarballs verified on macOS); until the owner publishes, install from a clone. The cost estimate is rough ($0.011/run haiku, $0.06 otherwise). No browser-automation test of the page itself (API + static checks only); screenshots are the visual check. The review/trust form has been exercised only through API tests, never submitted on demo data.
+- Install: `evolvekit` is publish-ready (tarball verified with `npx` on macOS); until the owner publishes, install from a clone. The cost estimate is rough ($0.011/run haiku, $0.06 otherwise). No browser-automation test of the page itself (API + static checks only); screenshots are the visual check. The review/trust form has been exercised only through API tests, never submitted on demo data.
 
 ### Orgs: known limitations
 
