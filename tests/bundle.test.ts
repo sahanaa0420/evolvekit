@@ -1,6 +1,6 @@
 /**
- * The published package is ONE file plus its data: `npx evolvekit demo` downloads `evolvekit` and better-sqlite3,
- * nothing else. This builds it the way `npm publish` does (prepack) and runs it like a user would.
+ * The published package is ONE file plus its data and has no dependencies: `npx evolvekit demo` downloads `evolvekit`
+ * and nothing else (SQLite is Node's built-in `node:sqlite`). This builds it the way `npm publish` does (prepack) and runs it like a user would.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -20,7 +20,7 @@ beforeAll(() => {
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 describe("the published evolvekit package", () => {
-  it("is a single bundle whose only runtime dependency is better-sqlite3", () => {
+  it("is a single bundle with no runtime dependencies at all", () => {
     const code = readFileSync(BIN, "utf8");
     expect(code.startsWith("#!/usr/bin/env node\n")).toBe(true);
     // Module specifiers only (package-name characters), so text such as `values["from"]` is not mistaken for one.
@@ -30,12 +30,12 @@ describe("the published evolvekit package", () => {
       .map((m) => m[1]!)
       .map((s) => (s.startsWith("@") ? s.split("/").slice(0, 2).join("/") : s.split("/")[0]!))
       .filter((s) => !s.startsWith("node:") && !builtinModules.includes(s));
-    expect([...new Set(bare)]).toEqual(["better-sqlite3"]);
+    expect([...new Set(bare)]).toEqual([]);
     const pkg = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8")) as {
-      dependencies: Record<string, string>;
+      dependencies?: Record<string, string>;
       bin: Record<string, string>;
     };
-    expect(Object.keys(pkg.dependencies)).toEqual(["better-sqlite3"]);
+    expect(pkg.dependencies ?? {}).toEqual({});
     expect(pkg.bin).toEqual({ evolve: "dist/bin.js", evolvekit: "dist/bin.js" }); // npm's own normal form: no warning on publish
   });
 

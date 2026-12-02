@@ -1,4 +1,5 @@
-import Database from "better-sqlite3";
+import { createRequire } from "node:module";
+import type { DatabaseSync } from "node:sqlite";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { AGENTLEARN_DIR, Lesson, Manifest, SCHEMA_VERSION, type Lesson as LessonT } from "@evolvekit/protocol";
@@ -98,19 +99,45 @@ CREATE TABLE IF NOT EXISTS lessons (
 
 export type NewEvent = Omit<EventT, "seq">;
 
+const nodeRequire = createRequire(import.meta.url);
+let sqlite: typeof import("node:sqlite") | undefined;
+
+/**
+ * Opens the index with Node's built-in SQLite (no native dependency to install). Node 22 prints an "experimental
+ * feature" warning when `node:sqlite` loads; hooks must write nothing to stderr (hosts can show it), so that one
+ * warning is dropped. The module is loaded on first use, after the filter is in place.
+ */
+function openDatabase(path: string): DatabaseSync {
+  if (!sqlite) {
+    const emit = process.emitWarning;
+    process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
+      const text = typeof warning === "string" ? warning : warning.message;
+      if (/SQLite is an experimental feature/i.test(text)) return;
+      (emit as (...a: unknown[]) => void).call(process, warning, ...rest);
+    }) as typeof process.emitWarning;
+    try {
+      sqlite = nodeRequire("node:sqlite") as typeof import("node:sqlite");
+    } finally {
+      process.emitWarning = emit;
+    }
+  }
+  return new sqlite.DatabaseSync(path);
+}
+
 export class Store {
   readonly root: string;
   readonly dir: string;
   readonly manifest: Manifest;
-  private db: Database.Database;
+  private db: DatabaseSync;
 
   private constructor(root: string, manifest: Manifest) {
     this.root = root;
     this.manifest = manifest;
     this.dir = join(root, AGENTLEARN_DIR);
-    this.db = new Database(join(this.dir, LAYOUT.index));
-    this.db.pragma("journal_mode = WAL");
-    this.db.pragma("busy_timeout = 5000");
+    this.db = openDatabase(join(this.dir, LAYOUT.index));
+    // The wait comes first: switching to WAL takes a lock, and concurrent hook processes open the index together.
+    this.db.exec("PRAGMA busy_timeout = 5000");
+    this.db.exec("PRAGMA journal_mode = WAL");
     this.db.exec(SCHEMA_SQL);
     this.db.prepare("INSERT OR IGNORE INTO meta(k,v) VALUES('schemaVersion',?)").run(SCHEMA_VERSION);
   }
@@ -134,7 +161,7 @@ export class Store {
    * and updates the index. Safe for concurrent hook processes.
    */
   append(e: NewEvent, hostSessionId: string): EventT {
-    const tx = this.db.transaction((): EventT => {
+    return this.immediate((): EventT => {
       const row = this.db
         .prepare("SELECT COALESCE(MAX(seq)+1,0) AS n FROM events WHERE session_id=?")
         .get(e.sessionId) as { n: number };
@@ -144,7 +171,19 @@ export class Store {
       appendFileSync(this.trajectoryPath(full.sessionId), JSON.stringify(full) + "\n", { mode: 0o600 });
       return full;
     });
-    return tx.immediate();
+  }
+
+  /** Runs `fn` in a BEGIN IMMEDIATE transaction (writers wait for each other); any throw rolls it back. */
+  private immediate<T>(fn: () => T): T {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const out = fn();
+      this.db.exec("COMMIT");
+      return out;
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
   }
 
   private index(e: EventT, hostSessionId: string, mode: "strict" | "rebuild"): void {
@@ -176,7 +215,9 @@ export class Store {
   }
 
   sessions(limit = 50): SessionRow[] {
-    return this.db.prepare("SELECT * FROM sessions ORDER BY last_ts DESC LIMIT ?").all(limit) as SessionRow[];
+    return this.db
+      .prepare("SELECT * FROM sessions ORDER BY last_ts DESC LIMIT ?")
+      .all(limit) as unknown as SessionRow[]; // columns of the sessions table
   }
 
   /** Resolve "last", a full id, or a unique id prefix. */
@@ -233,14 +274,12 @@ export class Store {
   /** Drops and rebuilds the SQLite index from JSONL. JSONL is never modified. */
   rebuildIndex(): number {
     // Read inside an IMMEDIATE transaction so concurrent hook appends wait for us.
-    return this.db
-      .transaction(() => {
-        const { events } = this.readJsonl();
-        this.db.exec("DELETE FROM events; DELETE FROM sessions;");
-        for (const e of events) this.index(e, e.source.hostSessionId, "rebuild");
-        return events.length;
-      })
-      .immediate();
+    return this.immediate(() => {
+      const { events } = this.readJsonl();
+      this.db.exec("DELETE FROM events; DELETE FROM sessions;");
+      for (const e of events) this.index(e, e.source.hostSessionId, "rebuild");
+      return events.length;
+    });
   }
 
   /** Insert or reinforce a lesson by fingerprint. Returns the stored lesson and whether it was new. */

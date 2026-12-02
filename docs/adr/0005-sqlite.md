@@ -1,6 +1,6 @@
 # ADR-0005: SQLite index via better-sqlite3 (v11), JSONL as truth
 
-- Status: accepted (2026-10-27)
+- Status: accepted (2026-10-27); library choice superseded by [ADR-0018](0018-node-sqlite.md) (`node:sqlite`)
 
 ## Decision
 

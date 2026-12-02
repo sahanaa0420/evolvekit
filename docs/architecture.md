@@ -15,22 +15,22 @@ EvolveKit is a local-first capability layer that sits _beside_ an agent host (Cl
 
 ## Packages (pnpm workspace, TypeScript strict, ESM)
 
-| package                     | responsibility                                                                                                                  | depends on                           |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `@evolvekit/protocol`       | zod schemas + constants for `.agentlearn/` (Manifest, Lesson, Scope, Provenance, Trust, Privacy, Validation, Decay, precedence) | zod                                  |
-| `@evolvekit/trajectory`     | event envelope + per-type payload schemas, ids, redaction, OTel mapping                                                         | protocol, ignore                     |
-| `@evolvekit/store`          | append-only JSONL (truth) + SQLite index (derived), lessons as JSON files                                                       | protocol, trajectory, better-sqlite3 |
-| `@evolvekit/observer`       | normalize → ignore-filter → redact → id/seq → validate → persist. **Record-only.**                                              | store, trajectory                    |
-| `@evolvekit/adapter-claude` | hook payload → observation mapping; reversible attach/detach of project-local hooks                                             | trajectory, protocol                 |
-| `@evolvekit/reflex`         | deterministic heuristics → candidate lessons; `ModelProvider` interface + mock                                                  | protocol, trajectory                 |
-| `@evolvekit/adapter-codex`  | Codex hook mapping (real-payload verified) + reversible project-local attach                                                    | trajectory, protocol                 |
-| `@evolvekit/providers`      | `ModelProvider`s: Claude CLI, OpenAI-compatible, mock, redacting wrapper (opt-in, redacted inputs only)                         | protocol, trajectory                 |
-| `@evolvekit/skillforge`     | lessons → clustered candidate skills; safety lint (secrets, dangerous commands, policy conflicts); grounded model polish        | store, providers, protocol           |
-| `@evolvekit/evaluate`       | A/B harness, mechanical verifiers, real Claude runner, Fisher/permutation stats, pre-registered gate                            | store, protocol                      |
-| `@evolvekit/promote`        | evaluation-gated `candidate → validated`; human-only review/trust; decay/conflict demotion; audit log                           | store, evaluate                      |
-| `@evolvekit/reuse`          | reversible install of validated skills into `.claude/skills/`; opt-in SessionStart injection                                    | store                                |
-| `@evolvekit/portability`    | audience-filtered export; untrusted-by-default import                                                                           | store, skillforge                    |
-| `@evolvekit/cli`            | `evolve` binary                                                                                                                 | all                                  |
+| package                     | responsibility                                                                                                                  | depends on                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `@evolvekit/protocol`       | zod schemas + constants for `.agentlearn/` (Manifest, Lesson, Scope, Provenance, Trust, Privacy, Validation, Decay, precedence) | zod                               |
+| `@evolvekit/trajectory`     | event envelope + per-type payload schemas, ids, redaction, OTel mapping                                                         | protocol, ignore                  |
+| `@evolvekit/store`          | append-only JSONL (truth) + SQLite index (derived), lessons as JSON files                                                       | protocol, trajectory, node:sqlite |
+| `@evolvekit/observer`       | normalize → ignore-filter → redact → id/seq → validate → persist. **Record-only.**                                              | store, trajectory                 |
+| `@evolvekit/adapter-claude` | hook payload → observation mapping; reversible attach/detach of project-local hooks                                             | trajectory, protocol              |
+| `@evolvekit/reflex`         | deterministic heuristics → candidate lessons; `ModelProvider` interface + mock                                                  | protocol, trajectory              |
+| `@evolvekit/adapter-codex`  | Codex hook mapping (real-payload verified) + reversible project-local attach                                                    | trajectory, protocol              |
+| `@evolvekit/providers`      | `ModelProvider`s: Claude CLI, OpenAI-compatible, mock, redacting wrapper (opt-in, redacted inputs only)                         | protocol, trajectory              |
+| `@evolvekit/skillforge`     | lessons → clustered candidate skills; safety lint (secrets, dangerous commands, policy conflicts); grounded model polish        | store, providers, protocol        |
+| `@evolvekit/evaluate`       | A/B harness, mechanical verifiers, real Claude runner, Fisher/permutation stats, pre-registered gate                            | store, protocol                   |
+| `@evolvekit/promote`        | evaluation-gated `candidate → validated`; human-only review/trust; decay/conflict demotion; audit log                           | store, evaluate                   |
+| `@evolvekit/reuse`          | reversible install of validated skills into `.claude/skills/`; opt-in SessionStart injection                                    | store                             |
+| `@evolvekit/portability`    | audience-filtered export; untrusted-by-default import                                                                           | store, skillforge                 |
+| `@evolvekit/cli`            | `evolve` binary                                                                                                                 | all                               |
 
 Dependency rule: host adapters depend on core; core never imports an adapter. Reflex never touches the host.
 

@@ -10,7 +10,7 @@ Not published to npm (and not hosted anywhere), so install from a clone:
 
 ```bash
 git clone https://github.com/sahanaa0420/evolvekit && cd evolvekit
-pnpm install && pnpm build                    # Node >= 20.10
+pnpm install && pnpm build                    # Node >= 22.13
 
 # Option A: put `evolve` on your PATH (symlink into the clone; remove with `pnpm rm --global @evolvekit/cli`)
 (cd packages/cli && pnpm link --global)

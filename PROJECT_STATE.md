@@ -30,7 +30,7 @@ _Last updated: 2026-12-02 (session 9: open-source launch, 0.2.0). Update after e
   - `eval --plan` reports power and cost; `--yes` is required before money is spent.
   - Mining fixes: edits between a failure and a success; corrections name what they corrected; ambiguous verifies are labelled `+ambiguous`; model text kept in `suggestion`; one skill per corrected subject with specific descriptions.
   - Open interfaces: `evolve ingest` (OpenAI Chat, OpenAI Responses, Anthropic), `evolve mcp` (2025 and 2026-07-28), `.agents/skills`.
-  - `evolve demo`, one published package (`evolvekit`: an esbuild bundle of every workspace package, `better-sqlite3` external, built by `packages/evolvekit/build.mjs` on prepack), CI on Linux and macOS, community files, rewritten README with screenshots.
+  - `evolve demo`, one published package (`evolvekit`: an esbuild bundle of every workspace package, no runtime dependencies (`node:sqlite`, ADR-0018), built by `packages/evolvekit/build.mjs` on prepack), CI on Linux and macOS, community files, rewritten README with screenshots.
   - Five issues raised by an automated security review were fixed with regression tests: a fail-open gate on unmeasured guards; `git status` run inside a clone sandbox, which allowed code execution through a planted `core.fsmonitor`; a TOCTOU read in collect; the ingest ignore filter; and a shared-tmp demo folder.
   - Tests can never reach a real `claude`: `EVOLVEKIT_CLAUDE` points to a nonexistent path in the vitest config.
   - An adversarial review of the branch, with three independent skeptic agents, confirmed the core statistics (the exact test matched big-integer enumeration on 5,598 cases) and found issues that are now fixed with regression tests:
@@ -109,7 +109,7 @@ _Last updated: 2026-12-02 (session 9: open-source launch, 0.2.0). Update after e
 
 ## Environment notes
 
-- Node 20.19.2 → better-sqlite3 pinned to v11 (ADR-0005). Session 9 ran on macOS 27 / Node 24.18 (arm64).
+- Node ≥ 22.13: the index uses the built-in `node:sqlite` (ADR-0018, superseding ADR-0005's better-sqlite3). Session 9 ran on macOS 27 / Node 24.18 (arm64).
 - Run Claude experiments with `--setting-sources project[,local]` (excludes user plugins) and `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`.
 - New packages: scaffold with the package.json/tsconfig pattern of an existing package, then add aliases to root `tsconfig.build.json`, `tsconfig.test.json`, `vitest.config.ts`.
 - Codex-host tests run only with `EVK_CODEX_BIN=/path/to/codex`. `scripts/build-role-templates.mjs` needs the path to an agent-org checkout.

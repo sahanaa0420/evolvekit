@@ -40,7 +40,7 @@ import { DemoError, buildDemo, demoReport } from "./demo.js";
 import { OrgError, orgCommand } from "./org.js";
 import { projectEvents } from "@evolvekit/org";
 
-export const VERSION = "0.2.1";
+export const VERSION = "0.3.0";
 
 export interface IO {
   out: (s: string) => void;
@@ -668,7 +668,7 @@ function doctor(io: IO, json: boolean): number {
   const add = (name: string, ok: boolean, detail: string, required = true) =>
     checks.push({ name, ok, detail, required });
   const [maj = 0, min = 0] = process.versions.node.split(".").map(Number);
-  add("node>=20.10", maj > 20 || (maj === 20 && min >= 10), process.versions.node);
+  add("node>=22.13", maj > 22 || (maj === 22 && min >= 13), process.versions.node);
   const root = findRoot(io.cwd);
   add(".agentlearn found", !!root, root ?? `none above ${io.cwd}`);
   if (root) {

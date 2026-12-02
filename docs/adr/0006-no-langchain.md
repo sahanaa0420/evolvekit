@@ -4,7 +4,7 @@
 
 ## Decision
 
-- The core depends only on: zod, better-sqlite3, ignore.
+- The core depends only on: zod, ignore (and js-yaml for org files). SQLite is Node's built-in `node:sqlite` (ADR-0018).
 - Model access goes through a 1-method `ModelProvider` interface.
 - The CLI uses `node:util.parseArgs`.
 

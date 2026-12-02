@@ -1,6 +1,7 @@
 // Builds the published `evolvekit` package: one bundle of the CLI and every @evolvekit/* package, plus the files the
 // code reads at runtime, laid out so its `new URL("../demo/" | "../assets/…", import.meta.url)` paths resolve.
-// better-sqlite3 (a native addon) stays a normal dependency. Run after `pnpm build`; `npm publish` runs it (prepack).
+// It has no runtime dependencies: SQLite is Node's built-in `node:sqlite`. Run after `pnpm build`; `npm publish` runs
+// it (prepack).
 import { build } from "esbuild";
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +22,6 @@ const { metafile } = await build({
   platform: "node",
   format: "esm",
   target: "node20",
-  external: ["better-sqlite3"],
   // Bundled CommonJS dependencies (js-yaml, ignore) call require(); give the ES module one.
   banner: {
     js: 'import { createRequire as __evkRequire } from "node:module";\nconst require = __evkRequire(import.meta.url);',

@@ -1,6 +1,6 @@
 {
   "name": "@evolvekit/observer",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "EvolveKit observer: record-only pipeline and generic transcript ingest (OpenAI, Anthropic)",
   "license": "Apache-2.0",
   "type": "module",
@@ -31,7 +31,7 @@
   "homepage": "https://github.com/sahanaa0420/evolvekit#readme",
   "bugs": "https://github.com/sahanaa0420/evolvekit/issues",
   "engines": {
-    "node": ">=20.10"
+    "node": ">=22.13"
   },
   "publishConfig": {
     "access": "public"

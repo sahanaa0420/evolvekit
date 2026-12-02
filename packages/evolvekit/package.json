@@ -1,6 +1,6 @@
 {
   "name": "evolvekit",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Turns your coding agents' mistakes and your corrections into Agent Skills, and installs one only after an A/B test on real agent runs shows it helps. Claude Code, Codex, any Agent Skills or MCP client. Installs the `evolve` CLI.",
   "license": "Apache-2.0",
   "type": "module",
@@ -19,9 +19,6 @@
   "scripts": {
     "prepack": "node build.mjs"
   },
-  "dependencies": {
-    "better-sqlite3": "^11.10.0"
-  },
   "devDependencies": {
     "esbuild": "0.28.2"
   },
@@ -33,7 +30,7 @@
   "homepage": "https://github.com/sahanaa0420/evolvekit#readme",
   "bugs": "https://github.com/sahanaa0420/evolvekit/issues",
   "engines": {
-    "node": ">=20.10"
+    "node": ">=22.13"
   },
   "keywords": [
     "ai-agents",

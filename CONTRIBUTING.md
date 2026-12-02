@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. EvolveKit is a TypeScript pnpm monorepo; Node ≥ 20.10.
+Thanks for helping. EvolveKit is a TypeScript pnpm monorepo; Node ≥ 22.13.
 
 ## Setup
 

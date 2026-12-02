@@ -11,14 +11,14 @@ helps** and breaks nothing else.
 [![CI](https://github.com/sahanaa0420/evolvekit/actions/workflows/ci.yml/badge.svg)](https://github.com/sahanaa0420/evolvekit/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/evolvekit)](https://www.npmjs.com/package/evolvekit)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-![Node ≥ 20.10](https://img.shields.io/badge/node-%E2%89%A5%2020.10-339933)
+![Node ≥ 22.13](https://img.shields.io/badge/node-%E2%89%A5%2022.13-339933)
 ![Local-first](https://img.shields.io/badge/data-local--first-6f42c1)
 
 ```bash
 npx evolvekit demo      # one minute · no API key · no cost
 ```
 
-<sub>pnpm: <code>pnpm dlx --allow-build=better-sqlite3 evolvekit demo</code> · bun: <code>bunx evolvekit demo</code></sub>
+<sub>or <code>pnpm dlx evolvekit demo</code> · <code>bunx evolvekit demo</code> · Node ≥ 22.13 · no dependencies</sub>
 
 <img src="docs/assets/loop.svg" alt="Agents → observe → reflect → forge → evaluate (A/B, gate/v3) → reuse; only promoted skills reach your agents" width="100%">
 
@@ -204,8 +204,8 @@ node packages/cli/dist/bin.js demo     # or: cd packages/cli && pnpm link --glob
 pnpm lint && pnpm typecheck && pnpm test
 ```
 
-Node ≥ 20.10, pnpm 10. Tests never call a real model. If npm ever blocks install scripts, run
-`npm approve-scripts better-sqlite3`. See [CONTRIBUTING.md](CONTRIBUTING.md); report vulnerabilities privately
+Node ≥ 22.13, pnpm 10. Tests never call a real model. See [CONTRIBUTING.md](CONTRIBUTING.md); report vulnerabilities
+privately
 ([SECURITY.md](SECURITY.md)).
 
 ## License

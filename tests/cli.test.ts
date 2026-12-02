@@ -1,7 +1,9 @@
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { ingest, run, tmp } from "./helpers.js";
+import { fixtureLines, ingest, run, tmp } from "./helpers.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((c) => c()));
@@ -65,13 +67,32 @@ describe("evolve CLI", () => {
     await run(dir, ["init"]);
     await ingest(dir, "user-correction");
     expect((await run(dir, ["doctor"])).code).toBe(0);
-    const { default: Database } = await import("better-sqlite3");
-    const db = new Database(join(dir, ".agentlearn/index.sqlite"));
+    const { DatabaseSync } = await import("node:sqlite");
+    const db = new DatabaseSync(join(dir, ".agentlearn/index.sqlite"));
     db.exec("DELETE FROM events WHERE seq > 3");
     db.close();
     expect((await run(dir, ["doctor"])).code).toBe(1);
     expect((await run(dir, ["reindex"])).out).toContain("12 events");
     expect((await run(dir, ["doctor"])).code).toBe(0);
+  });
+});
+
+describe("hooks as real processes", () => {
+  it("print nothing on stdout or stderr (hosts can show hook output) and still record the event", async () => {
+    // Guards the node:sqlite "experimental feature" warning that Node 22 prints when the module loads.
+    const t = tmp();
+    await run(t.dir, ["init"]);
+    const cli = fileURLToPath(new URL("../packages/cli/dist/bin.js", import.meta.url));
+    const r = spawnSync(process.execPath, [cli, "hook", "claude"], {
+      input: fixtureLines("user-correction", t.dir)[0],
+      cwd: t.dir,
+      encoding: "utf8",
+    });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe("");
+    expect(r.stderr).toBe("");
+    expect((await run(t.dir, ["status", "--json"])).out).toMatch(/"events":1\b|"events": 1\b/);
+    t.cleanup();
   });
 });
 

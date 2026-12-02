@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 (2026-12-02)
+
+- **No dependencies.** The store uses Node's built-in SQLite (`node:sqlite`) instead of better-sqlite3, so
+  `npx evolvekit demo`, `pnpm dlx evolvekit demo` and `bunx evolvekit demo` all work with no install scripts, no
+  native binary download and no compiler. ([ADR-0018](docs/adr/0018-node-sqlite.md))
+- **Requires Node ≥ 22.13** (Node 20 reached end of life in April 2026). CI runs Node 22 and 24.
+
 ## 0.2.1 (2026-12-02)
 
 - **Suite check before any paid run.** Every task's check must fail on the untouched files (otherwise doing nothing

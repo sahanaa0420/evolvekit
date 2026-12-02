@@ -50,7 +50,7 @@ Only `validated` (or higher) skills are installed into your agents or served ove
 
 ```bash
 npx evolvekit demo        # one minute, no API key, no model calls, no cost
-# pnpm: pnpm dlx --allow-build=better-sqlite3 evolvekit demo     bun: bunx evolvekit demo
+# same with pnpm dlx evolvekit demo, or bunx evolvekit demo   (Node ≥ 22.13; no dependencies)
 ```
 
 The demo builds a sample project in `~/.evolvekit/demo` and opens the dashboard at `http://127.0.0.1:8770`. It
@@ -61,7 +61,7 @@ to start fresh; it only ever deletes a folder it created itself.
 On your own project:
 
 ```bash
-npm i -g evolvekit                    # installs the `evolve` command (Node ≥ 20.10)
+npm i -g evolvekit                    # installs the `evolve` command (Node ≥ 22.13)
 cd your-project
 evolve init                           # creates .agentlearn/
 evolve attach claude                  # and/or: evolve attach codex
