@@ -283,6 +283,9 @@ describe("one switch for the quality checks, with a cost preview", () => {
 describe("leftover branches", () => {
   it("offers a safe clean-up of merged agent branches", async () => {
     if (!ready()) return;
+    // Without the first test's project, cwd would be undefined and git would run in the real repo.
+    if (!project)
+      throw new Error("needs the project the first-run test creates: run the whole file, not this test alone");
     const g = (...a: string[]) => execFileSync("git", a, { cwd: project, stdio: "pipe" });
     const home = g("rev-parse", "--abbrev-ref", "HEAD").toString().trim(); // main or master, per git config
     g("branch", "evolvekit/org/first-solo/old-merged"); // same commit as HEAD: already merged
