@@ -71,6 +71,7 @@ Usage: evolve <command> [options]
   eval <skill> --suite F   A/B evaluate a skill with real agent runs (gate/v3); refuses to spend without --yes
                            [--trials N] [--model M] [--max-budget-usd B per session] [--concurrency N] [--seed S]
                            --plan [--baseline-rate P] [--effect D]: statistical power and cost, runs nothing
+                           --check-suite: run each task's check on the untouched files (must fail; no agent, no model)
   evaluations [--json]     list evaluations with their verdicts
   promote <skill>          apply the latest evaluation verdict (candidate → validated)
   review|trust <skill> --by NAME   human-only: validated → reviewed → trusted
@@ -256,6 +257,7 @@ export async function main(argv: string[], io: IO): Promise<number> {
       status: { type: "string" },
       effect: { type: "string" },
       plan: { type: "boolean" },
+      "check-suite": { type: "boolean" },
       yes: { type: "boolean" },
       "baseline-rate": { type: "string" },
       "cost-per-run": { type: "string" },

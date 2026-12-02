@@ -129,9 +129,28 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
           throw new CommandError(`--trials must be a whole number from 1 to 1000 (got ${trials}).`);
         const perRun = num(values["cost-per-run"], roughCostPerRunUsd(model));
         const primaries = suite.tasks.filter((t) => t.kind === "primary").length;
-        // Before anything is planned or paid for: every check must fail on the untouched files (no agent, no model).
-        const check = await checkSuite(suite);
-        const problems = check.tasks.flatMap((t) => t.problems.map((p) => `  ${t.id}: ${p}`));
+        // The suite check runs the suite's own shell commands (no agent, no model), so only with consent:
+        // --check-suite asks for it, and --yes (which runs those commands in every trial anyway) implies it.
+        const suiteCheck = async (): Promise<{ ok: boolean; text: string }> => {
+          const check = await checkSuite(suite);
+          if (!check.ok)
+            return {
+              ok: false,
+              text: check.tasks.flatMap((t) => t.problems.map((p) => `  ${t.id}: ${p}`)).join("\n"),
+            };
+          const solved = check.tasks.filter((t) => t.solutionPasses).length;
+          return {
+            ok: true,
+            text:
+              `Suite check: all ${check.tasks.length} task checks fail before any work` +
+              (solved ? `; ${solved} reference solution(s) pass.` : " (no reference solutions given)."),
+          };
+        };
+        const reportCheck = async (): Promise<number> => {
+          const r = await suiteCheck();
+          out(r.ok ? r.text : `Suite check FAILED (fix these before any paid run):\n${r.text}`);
+          return r.ok ? 0 : 1;
+        };
         if (values["plan"] === true) {
           const baseRate = num(values["baseline-rate"], 0.5);
           const effect = num(values["effect"], 0.3);
@@ -150,18 +169,13 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
           out(
             "Power = the chance gate/v3 promotes a skill that truly has this improvement. Choose --trials with power ≥ 0.8.",
           );
-          if (!check.ok) {
-            out(`Suite check FAILED (fix these before any paid run):\n${problems.join("\n")}`);
-            return 1;
-          }
-          const solved = check.tasks.filter((t) => t.solutionPasses).length;
+          if (values["check-suite"] === true) return reportCheck();
           out(
-            `Suite check: all ${check.tasks.length} task checks fail before any work` +
-              (solved ? `; ${solved} reference solution(s) pass.` : " (no reference solutions given)."),
+            "Suite check: not run (it executes the suite's check commands). Add --check-suite; it also runs automatically before a paid run.",
           );
           return 0;
         }
-        if (!check.ok) throw new CommandError(`The suite is not valid, so nothing was run:\n${problems.join("\n")}`);
+        if (values["check-suite"] === true && values["yes"] !== true) return reportCheck();
         const runs = suite.tasks.length * trials * 2;
         if (values["yes"] !== true)
           throw new CommandError(
@@ -169,6 +183,8 @@ export async function learnCommand(ctx: CmdCtx): Promise<number | undefined> {
               `(rough estimate $${(runs * perRun).toFixed(2)}; each session is capped at $${budget} and an infra error is retried once, so at most $${(2 * runs * budget).toFixed(2)}). ` +
               `Re-run with --yes to proceed, or add --plan to see statistical power and cost first.`,
           );
+        const valid = await suiteCheck();
+        if (!valid.ok) throw new CommandError(`The suite is not valid, so nothing was run:\n${valid.text}`);
         const runner = new ClaudeAgentRunner({ ...(model ? { model } : {}), maxBudgetUsd: budget });
         out(
           `Evaluating ${skill.skill.name} on suite "${suite.name}" (${suite.tasks.length} tasks × ${trials} trials × 2 arms) with ${runner.name}${model ? ` / ${model}` : ""}…`,

@@ -4,7 +4,9 @@
 
 - **Suite check before any paid run.** Every task's check must fail on the untouched files (otherwise doing nothing
   counts as success), and an optional reference `solution` per task must pass with the protected files restored.
-  `evolve eval --plan` reports the result; `evolve eval` refuses an invalid suite before starting any session.
+  It executes the suite's check commands, so it runs only with consent: `evolve eval --check-suite`, or
+  automatically before a paid run (`--yes`), which refuses an invalid suite before starting any session. `--plan`
+  alone still executes nothing.
 - The npm package now ships `LICENSE` and `THIRD_PARTY_LICENSES.md` (the MIT notices of `zod`, `js-yaml` and
   `ignore`, which are bundled into it).
 - The repository moved to [github.com/sahanaa0420/evolvekit](https://github.com/sahanaa0420/evolvekit) (old links

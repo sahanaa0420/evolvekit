@@ -107,10 +107,11 @@ describe("lessons → skills → reuse through the real CLI", () => {
     expect(listEvaluations(t.dir)).toHaveLength(0);
     t.cleanup();
   });
-  it("eval checks the suite first: a task that passes before any work is reported by --plan and blocks a paid run", async () => {
+  it("the suite check runs the suite's commands only with consent, and blocks a paid run on a bad suite", async () => {
     const { t } = await forged();
     const name = listSkills(t.dir)[0]!.skill.name;
     const suite = join(t.dir, "bad-suite.json");
+    const marker = join(t.dir, "verifier-ran");
     writeFileSync(
       suite,
       JSON.stringify({
@@ -121,14 +122,24 @@ describe("lessons → skills → reuse through the real CLI", () => {
             kind: "primary",
             prompt: "x",
             files: { "a.txt": "1" },
-            verify: { command: "test -f a.txt" },
+            verify: { command: `touch ${JSON.stringify(marker)}; test -f a.txt` },
           },
         ],
       }),
     );
+    // --plan, and a run without --yes, execute nothing from the suite
     const plan = await run(t.dir, ["eval", name, "--suite", suite, "--plan"]);
-    expect(plan.code).toBe(1);
-    expect(plan.out).toMatch(/free-pass: its check passes before any work/);
+    expect(plan.code).toBe(0);
+    expect(plan.out).toMatch(/--check-suite/);
+    expect((await run(t.dir, ["eval", name, "--suite", suite, "--trials", "1"])).code).toBe(2);
+    expect(existsSync(marker)).toBe(false);
+    // explicit consent: --check-suite (with or without --plan) runs the checks and reports the bad task
+    const checked = await run(t.dir, ["eval", name, "--suite", suite, "--plan", "--check-suite"]);
+    expect(checked.code).toBe(1);
+    expect(checked.out).toMatch(/free-pass: its check passes before any work/);
+    expect((await run(t.dir, ["eval", name, "--suite", suite, "--check-suite"])).code).toBe(1);
+    expect(existsSync(marker)).toBe(true);
+    // --yes runs the check before any agent session and refuses
     const paid = await run(t.dir, ["eval", name, "--suite", suite, "--trials", "1", "--yes"]);
     expect(paid.code).toBe(2);
     expect(paid.err).toMatch(/free-pass: its check passes before any work/);

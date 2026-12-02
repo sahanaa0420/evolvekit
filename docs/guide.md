@@ -249,7 +249,9 @@ A suite is a JSON file. Keep tasks small and checks mechanical.
 - **`protect`** lists the check files (and existing tests); they are restored before the check runs.
 - **`solution`** (optional) holds files that solve the task. Before any paid run EvolveKit checks the suite: every
   task's check must **fail** on the untouched files, or doing nothing would count as success, and every `solution`
-  must **pass**. `evolve eval --plan` reports this; `evolve eval` refuses an invalid suite.
+  must **pass**. `evolve eval <skill> --suite F --check-suite` runs this check (it executes the suite's check commands
+  on your machine; no agent, no model), and a paid run (`--yes`) runs it first and refuses an invalid suite.
+  `--plan` alone executes nothing.
 - Use at least 3 primary tasks and plan the trial count with `--plan`: modest effects need 15 or more trials per arm.
 
 A complete example: [fixtures/demo/suite-owner.json](../fixtures/demo/suite-owner.json).
