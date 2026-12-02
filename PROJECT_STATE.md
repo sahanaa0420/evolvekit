@@ -33,10 +33,18 @@ _Last updated: 2026-12-02 (session 9: open-source launch, 0.2.0). Update after e
   - `evolve demo`, publish-ready packages plus the `evolvekit` wrapper, CI on Linux and macOS, community files, rewritten README with screenshots.
   - Five issues raised by an automated security review were fixed with regression tests: a fail-open gate on unmeasured guards; `git status` run inside a clone sandbox, which allowed code execution through a planted `core.fsmonitor`; a TOCTOU read in collect; the ingest ignore filter; and a shared-tmp demo folder.
   - Tests can never reach a real `claude`: `EVOLVEKIT_CLAUDE` points to a nonexistent path in the vitest config.
+  - An adversarial review of the branch, with three independent skeptic agents, confirmed the core statistics (the exact test matched big-integer enumeration on 5,598 cases) and found issues that are now fixed with regression tests:
+    - case-variant protected paths (`.GIT/hooks`, `.Claude/settings.json`) were writable on case-insensitive filesystems (pre-existing, HIGH);
+    - re-running until one evaluation passes was not refused (now Bonferroni across evaluations of the same content);
+    - the MCP server served skills edited after validation;
+    - a symlinked `scope.repos` reached another repository;
+    - background processes could rig the verifier;
+    - uninstall deleted files the user added;
+    - plus ingest filter gaps, demo-marker planting, budget/trials validation, float thresholds, and fail-open cost on the efficiency route.
 
 ## Health
 
-- `pnpm build && pnpm lint && pnpm typecheck && pnpm test`: see the final numbers in the session report (last full run (Node 20.19, 2026-10-29): all green, 878 passed + 5 skipped across 42 files (4 Codex-host tests skip without the `codex` binary, 1 live-Claude test skips by default); `pnpm test:e2e` 10/10 in real Chromium; a fresh-clone check was not repeated this session: no dependencies changed).
+- `pnpm build && pnpm lint && pnpm typecheck && pnpm test` (macOS 27 arm64, Node 24.18, 2026-12-02): all green, 976 passed + 15 skipped across 50 files (Codex-host tests need `EVK_CODEX_BIN`; the live-Claude test is skipped by default). `pnpm test:e2e`: 18/18 in real Chromium (`EVK_CHROMIUM` lets a differently-versioned installed Chromium run them). Fresh clone of the branch → install → build → `evolve demo` → tests: verified. `pnpm -r pack` → `npm i -g` → `evolvekit demo` from outside the repo: verified.
 - gitleaks clean (full history + docs/evidence).
 - CI: `.github/workflows/ci.yml`, Linux and macOS × Node 20 and 22 (build, lint, typecheck, test). It runs on GitHub once pushed.
 
