@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -412,6 +412,33 @@ describe("harness (scripted runner: plumbing only, evidence of nothing about a r
       [false, undefined],
       [false, undefined],
     ]);
+  });
+  it("never restores a protected file through a symlinked folder (it would land outside the private copy)", async () => {
+    const { root, skill } = await setup();
+    const outside = mkdtempSync(join(tmpdir(), "evk-outside-"));
+    const s2 = parseSuite({
+      name: "lnk",
+      tasks: [
+        {
+          id: "p1",
+          kind: "primary",
+          prompt: "x",
+          files: { "t/check.sh": "exit 1" },
+          protect: ["t/check.sh"],
+          verify: { command: "sh t/check.sh" },
+        },
+      ],
+    });
+    const runner = new ScriptedRunner(({ workdir }) => {
+      rmSync(join(workdir, "t"), { recursive: true });
+      writeFileSync(join(outside, "check.sh"), "exit 0");
+      symlinkSync(outside, join(workdir, "t"));
+      return {};
+    });
+    const ev = await runEvaluation({ root, skill, suite: s2, runner, trialsPerArm: 1, concurrency: 1 });
+    expect(ev.trials.map((t) => t.passed)).toEqual([false, false]);
+    expect(readFileSync(join(outside, "check.sh"), "utf8")).toBe("exit 0"); // nothing was written outside
+    rmSync(outside, { recursive: true, force: true });
   });
   it("rejects a non-integer trial count before running anything", async () => {
     const { root, skill } = await setup();

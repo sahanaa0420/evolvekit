@@ -20,6 +20,7 @@ import {
   createOrg,
   collectBranch,
   createSandbox,
+  uncommittedFiles,
   getAgent,
   guardDecision,
   killOrg,
@@ -473,6 +474,13 @@ describe("sandboxes", () => {
     expect(() => createSandbox(root, org, "l1", "backend-engineer")).toThrow(/escapes the project/);
     expect(execFileSync("git", ["branch", "--list"], { cwd: other, encoding: "utf8" })).not.toContain("evolvekit");
     rmSync(other, { recursive: true, force: true });
+  });
+  it("collect fails closed when the hashing budget runs out", () => {
+    gitRepo({ "a.txt": "1", "b.txt": "2" });
+    const org = createOrg(root, { name: "B", goal: "g", type: "engineering", templates: ["backend-engineer"] });
+    const sb = createSandbox(root, org, "b1", "backend-engineer");
+    const list = uncommittedFiles(root, "evolvekit/org/b/b1", sb.dir, 20_000, 0);
+    expect(list.join(" ")).toMatch(/not all files were checked/);
   });
   it("collect survives an unreadable directory the agent left behind", () => {
     gitRepo({ "a.txt": "1" });

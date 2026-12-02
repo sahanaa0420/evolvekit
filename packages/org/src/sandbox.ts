@@ -243,7 +243,7 @@ function readRegularCapped(path: string, cap: number): Buffer | "too-big" | unde
  * running git there on the host would execute it. The branch's tree is read from the trusted repository and
  * compared by git blob hash computed here. Symlinks are skipped (never followed); the walk is capped.
  */
-function uncommittedFiles(
+export function uncommittedFiles(
   repo: string,
   branch: string,
   dir: string,
@@ -258,6 +258,7 @@ function uncommittedFiles(
   const out: string[] = [];
   let seen = 0;
   let hashed = 0;
+  let overBudget = false;
   const visit = (d: string): void => {
     let ents;
     try {
@@ -273,9 +274,10 @@ function uncommittedFiles(
       if (ent.isDirectory()) visit(abs);
       else if (ent.isFile()) {
         const rel = relative(dir, abs).split(sep).join("/");
-        if (hashed > byteBudget) {
-          // Over the hashing budget: only new files can still be told apart cheaply.
+        if (hashed >= byteBudget) {
+          // Over the hashing budget: new files can still be told apart cheaply; changed ones cannot (fail closed).
           if (!tree.has(rel)) out.push(rel);
+          else overBudget = true;
           continue;
         }
         const buf = readRegularCapped(abs, 50 * 1024 * 1024);
@@ -288,7 +290,9 @@ function uncommittedFiles(
     }
   };
   visit(dir);
-  return out.sort();
+  out.sort();
+  if (overBudget || seen > cap) out.push("(not all files were checked: over the hashing budget; inspect the sandbox)");
+  return out;
 }
 
 /** Brings a clone-sandbox branch home as an ordinary local branch (a fetch: nothing from the clone is executed). */

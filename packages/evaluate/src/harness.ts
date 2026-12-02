@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SCHEMA_VERSION, type Evaluation, type TrialRecord } from "@evolvekit/protocol";
@@ -56,6 +56,14 @@ function prepareWorkdir(task: Task, arm: "baseline" | "treatment", skill: Stored
   return dir;
 }
 
+const lstatOrUndefined = (p: string) => {
+  try {
+    return lstatSync(p);
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * Runs the verifier on a private COPY of the workdir with protected files restored: anything the agent left
  * running in the workdir cannot touch what is checked. A copy or restore the agent made impossible fails the trial.
@@ -68,6 +76,17 @@ async function verify(task: Task, workdir: string): Promise<{ passed: boolean; o
       cpSync(workdir, dir, { recursive: true, verbatimSymlinks: true });
       for (const p of task.protect) {
         const full = join(dir, p);
+        // Every folder on the way must be a real folder inside the copy: through a symlink the restore would land
+        // (and the checker be read) outside it, where the agent's leftovers can still change it.
+        let cur = dir;
+        for (const part of dirname(p)
+          .split("/")
+          .filter((x) => x && x !== ".")) {
+          cur = join(cur, part);
+          if (existsSync(cur) || lstatOrUndefined(cur)) {
+            if (lstatSync(cur).isSymbolicLink()) throw new Error(`${p}: ${part}/ is a symlink`);
+          }
+        }
         rmSync(full, { recursive: true, force: true });
         mkdirSync(dirname(full), { recursive: true });
         writeFileSync(full, task.files[p]!);
