@@ -437,5 +437,5 @@ describe("resume run (ADR-0014)", () => {
       canResume: false,
       reason: expect.stringMatching(/still running/),
     });
-  });
+  }, 20_000); // four real (fake-host) agent launches: ~2 s here, over 5 s on a busy CI runner
 });
