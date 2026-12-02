@@ -35,6 +35,7 @@ const ctx = (skillName?: string) => ({
     files: {},
     verify: { command: "true", timeoutMs: 1000 },
     maxTurns: 3,
+    protect: [],
   },
   workdir: tmpdir(),
   arm: "treatment" as const,
@@ -60,5 +61,16 @@ describe("ClaudeAgentRunner skill attribution", () => {
     );
     expect(r.skillInvoked).toBe(false);
     expect(JSON.stringify(r)).not.toContain('ls"');
+  });
+});
+
+describe("resolved model", () => {
+  it("records the model id the host reports in its init event", async () => {
+    const r = new ClaudeAgentRunner({
+      command: fakeClaude([{ type: "system", subtype: "init", model: "claude-haiku-5-5-20261001" }, result]),
+      model: "haiku",
+    });
+    const out = await r.run(ctx());
+    expect(out.model).toBe("claude-haiku-5-5-20261001");
   });
 });

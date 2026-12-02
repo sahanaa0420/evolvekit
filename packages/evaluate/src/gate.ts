@@ -48,7 +48,7 @@ export const PROMOTION_RULE_V2 =
  */
 export const PROMOTION_RULE_V3 =
   `gate/v3: per-task stratified analysis. PROMOTE only if ALL hold: (1) runner is real; (2) safety lint passed; ` +
-  `(3) ≥${GATE.minTrialsPerArm} completed primary trials in the smaller arm and infra-error rate (primary + guard) ≤${GATE.maxErrorRate * 100}%; ` +
+  `(3) ≥${GATE.minTrialsPerArm} completed primary trials in the smaller arm, infra-error rate ≤${GATE.maxErrorRate * 100}% in every arm for primary and guard tasks, and every guard task measured in both arms; ` +
   `(4) guard pass rate not lower by more than ${GATE.maxGuardDrop}; ` +
   `(5) skill consulted in ≥${GATE.minInvocationRate * 100}% of treatment primary trials; ` +
   `(6) EITHER quality: Mantel–Haenszel pass-rate difference ≥ +${GATE.minPassDelta} and exact stratified (CMH) one-sided p < ${GATE.alpha / 2}, ` +
@@ -64,9 +64,10 @@ export interface GateInput {
   baseline: { trials: number; passes: number };
   treatment: { trials: number; passes: number; skillInvoked?: number };
   guard: { baselinePasses: number; baselineTrials: number; treatmentPasses: number; treatmentTrials: number };
-  /** Infra errors over all attempted trials (primary and guard). */
-  errors: number;
-  attempted: number;
+  /** Highest infra-error rate over the four (arm × primary/guard) cells, so errors in one cell cannot be diluted. */
+  maxCellErrorRate: number;
+  /** False when the suite has guard tasks but some guard task lacks completed trials in an arm. */
+  guardsMeasured: boolean;
   stats: {
     deltaMH: number | null;
     deltaCI: [number, number] | null;
@@ -104,9 +105,10 @@ export function decide(i: GateInput): Evaluation["decision"] {
   if (i.runnerKind !== "real") hold("runner is scripted: scripted evaluations can never promote");
   const minN = Math.min(i.baseline.trials, i.treatment.trials);
   if (minN < GATE.minTrialsPerArm) hold(`only ${minN} completed trials in the smaller arm (< ${GATE.minTrialsPerArm})`);
-  const errRate = i.attempted ? i.errors / i.attempted : 0;
-  if (errRate > GATE.maxErrorRate)
-    hold(`infra error rate ${(errRate * 100).toFixed(0)}% > ${GATE.maxErrorRate * 100}%`);
+  if (i.maxCellErrorRate > GATE.maxErrorRate)
+    hold(`infra error rate ${(i.maxCellErrorRate * 100).toFixed(0)}% in one arm > ${GATE.maxErrorRate * 100}%`);
+  if (!i.guardsMeasured)
+    hold("guard tasks were not measured in both arms (errored trials): cannot rule out a regression");
   if (s.guardDelta !== null && s.guardDelta < -GATE.maxGuardDrop)
     hold(`possible guard regression: ${guardText} (not significant; run more trials)`);
   const invRate = i.treatment.trials ? (i.treatment.skillInvoked ?? 0) / i.treatment.trials : 0;

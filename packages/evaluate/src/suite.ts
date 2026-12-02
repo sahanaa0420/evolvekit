@@ -15,6 +15,8 @@ export const Task = z.object({
   /** Shell command run in the project after the agent finishes; exit 0 = pass. */
   verify: z.object({ command: z.string().min(1), timeoutMs: z.number().int().positive().default(60_000) }),
   maxTurns: z.number().int().positive().default(25),
+  /** Files (keys of `files`) rewritten from the suite before `verify` runs, so the agent cannot rig the check. */
+  protect: z.array(z.string()).default([]),
 });
 export type Task = z.infer<typeof Task>;
 
@@ -33,6 +35,8 @@ export function parseSuite(raw: unknown): Suite {
     ids.add(t.id);
     for (const p of Object.keys(t.files))
       if (p.startsWith("/") || p.split("/").includes("..")) throw new Error(`task ${t.id}: unsafe file path "${p}"`);
+    for (const p of t.protect)
+      if (!(p in t.files)) throw new Error(`task ${t.id}: protect lists "${p}", which is not one of the task's files`);
   }
   if (!s.tasks.some((t) => t.kind === "primary")) throw new Error("suite needs at least one primary task");
   return s;

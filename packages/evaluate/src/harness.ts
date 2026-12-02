@@ -54,6 +54,12 @@ function prepareWorkdir(task: Task, arm: "baseline" | "treatment", skill: Stored
 }
 
 function verify(task: Task, workdir: string): Promise<{ passed: boolean; output: string }> {
+  for (const p of task.protect) {
+    const full = join(workdir, p);
+    rmSync(full, { recursive: true, force: true });
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, task.files[p]!);
+  }
   return new Promise((resolve) => {
     execFile(
       "sh",
@@ -97,6 +103,8 @@ export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
   const order = shuffle(jobs, prng(o.seed ?? 1));
 
   const records: TrialRecord[] = [];
+  let spentUsd = 0;
+  let sawCost = false;
   if (safetyPassed) {
     await pool(order, o.concurrency ?? 2, async ({ task, arm, trial }) => {
       let outcome: RunnerOutcome | undefined;
@@ -110,6 +118,10 @@ export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
           workdir,
           ...(arm === "treatment" ? { skillName: skill.skill.name } : {}),
         });
+        if (outcome.costUsd !== null) {
+          spentUsd += outcome.costUsd;
+          sawCost = true;
+        }
         if (!outcome.error) break;
       }
       const out = outcome!;
@@ -127,6 +139,7 @@ export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
         toolNames: out.toolNames,
         ...(v ? { verifierOutput: v.output } : {}),
         ...(out.error ? { error: out.error } : {}),
+        ...(out.model ? { model: out.model } : {}),
       };
       records.push(rec);
       o.onTrial?.(rec);
@@ -143,6 +156,10 @@ export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
     seed: o.seed ?? 1,
   });
 
+  const models = records.map((r) => r.model).filter((m): m is string => !!m);
+  const resolvedModel = models
+    .sort((a, b) => models.filter((m) => m === b).length - models.filter((m) => m === a).length)
+    .at(0);
   const ev: Evaluation = {
     schemaVersion: SCHEMA_VERSION,
     kind: "evaluation",
@@ -151,7 +168,12 @@ export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
     subject: { kind: "skill", id: skill.skill.id, contentHash: skill.skill.contentHash },
     harness: {
       ...HARNESS,
-      runner: { kind: runner.kind, name: runner.name, ...(runner.model ? { model: runner.model } : {}) },
+      runner: {
+        kind: runner.kind,
+        name: runner.name,
+        ...(runner.model ? { model: runner.model } : {}),
+        ...(resolvedModel ? { resolvedModel } : {}),
+      },
     },
     suite: {
       name: suite.name,
@@ -164,6 +186,7 @@ export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
     treatment,
     guard,
     stats,
+    spentUsd: sawCost ? spentUsd : null,
     trials: records,
     decision,
   };
@@ -270,7 +293,13 @@ export function analyze(i: AnalyzeInput): Pick<Evaluation, "baseline" | "treatme
     reverseFisherP: fisherOneSided(baseline.passes, baseline.trials, treatment.passes, treatment.trials),
     turnsP: permutationLowerStratified(turnsGroups, 20_000, i.seed ?? 1),
   };
-  const errors = i.records.filter((r) => r.error).length;
+  const cellRates = (["baseline", "treatment"] as const).flatMap((arm) =>
+    (["primary", "guard"] as const).map((kind) => {
+      const all = i.records.filter((r) => r.arm === arm && i.kinds[r.taskId] === kind);
+      return all.length ? all.filter((r) => r.error).length / all.length : 0;
+    }),
+  );
+  const guardIds = Object.keys(i.kinds).filter((id) => i.kinds[id] === "guard");
   const decision = decide({
     runnerKind: i.runnerKind,
     safetyPassed: i.safetyPassed,
@@ -278,8 +307,8 @@ export function analyze(i: AnalyzeInput): Pick<Evaluation, "baseline" | "treatme
     baseline,
     treatment,
     guard,
-    errors,
-    attempted: i.records.length,
+    maxCellErrorRate: Math.max(0, ...cellRates),
+    guardsMeasured: gs.length === guardIds.length && gs.every((x) => x.tN > 0 && x.bN > 0),
     stats,
   });
   return { baseline, treatment, guard, stats, decision };

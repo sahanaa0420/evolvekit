@@ -44,8 +44,8 @@ const base = (o: Partial<GateInput> = {}): GateInput => ({
   baseline: { trials: 10, passes: 4 },
   treatment: { trials: 10, passes: 9, skillInvoked: 9 },
   guard: { baselinePasses: 4, baselineTrials: 4, treatmentPasses: 4, treatmentTrials: 4 },
-  errors: 0,
-  attempted: 28,
+  maxCellErrorRate: 0,
+  guardsMeasured: true,
   stats: {
     deltaMH: 0.5,
     deltaCI: [0.1, 0.8],
@@ -99,13 +99,18 @@ describe("promotion gate gate/v3 (pre-registered rule)", () => {
     expect(decide(base({ stats: st({ stratifiedP: 0.03 }) })).verdict).toBe("hold"));
   it("quality needs a practically meaningful effect", () =>
     expect(decide(base({ stats: st({ deltaMH: 0.1, stratifiedP: 0.001 }) })).verdict).toBe("hold"));
+  it("fails closed when guard tasks exist but were not measured in both arms", () => {
+    const d = decide(base({ guardsMeasured: false, stats: st({ guardDelta: null, guardReverseP: null }) }));
+    expect(d.verdict).toBe("hold");
+    expect(d.reasons.join(" ")).toMatch(/guard tasks were not measured/);
+  });
   it("holds when the skill was not invoked (no attribution)", () =>
     expect(decide(base({ treatment: { trials: 10, passes: 9, skillInvoked: 1 } })).verdict).toBe("hold"));
   it("holds with too few trials or too many infra errors", () => {
     expect(decide(base({ treatment: { trials: GATE.minTrialsPerArm - 1, passes: 5, skillInvoked: 5 } })).verdict).toBe(
       "hold",
     );
-    expect(decide(base({ errors: 5 })).verdict).toBe("hold");
+    expect(decide(base({ maxCellErrorRate: 0.5 })).verdict).toBe("hold");
   });
   it("accepts a significant efficiency win at equal pass rate", () => {
     const s = st({
@@ -119,6 +124,34 @@ describe("promotion gate gate/v3 (pre-registered rule)", () => {
     expect(decide(base({ stats: s })).verdict).toBe("promote");
     expect(decide(base({ stats: { ...s, costRelativeChange: 0.5 } })).verdict).toBe("hold");
     expect(decide(base({ stats: { ...s, turnsP: 0.04 } })).verdict).toBe("hold");
+  });
+});
+
+describe("analyze: errors cannot hide a failed arm", () => {
+  const rec = (taskId: string, arm: "baseline" | "treatment", passed: boolean, error?: string) => ({
+    taskId,
+    arm,
+    trial: 0,
+    passed,
+    turns: 1,
+    ...(error ? { error } : {}),
+  });
+  const primaries = (n: number) =>
+    Array.from({ length: n }, (_, k) => [rec("p", "baseline", k % 2 === 0), rec("p", "treatment", true)]).flat();
+  const kinds = { p: "primary", g: "guard" } as const;
+  const run = (records: ReturnType<typeof rec>[]) =>
+    analyze({ records, kinds, runnerKind: "real", safetyPassed: true, safetyFindings: [], skillInvoked: 1000 });
+  it("every treatment guard trial errored → hold, even when the pooled error rate is tiny", () => {
+    const records = [
+      ...primaries(60),
+      rec("g", "baseline", true),
+      rec("g", "baseline", true),
+      rec("g", "treatment", false, "crash"),
+      rec("g", "treatment", false, "crash"),
+    ];
+    const a = run(records);
+    expect(a.decision.verdict).toBe("hold");
+    expect(a.decision.reasons.join(" ")).toMatch(/guard tasks were not measured|error rate/);
   });
 });
 
@@ -244,4 +277,49 @@ describe("harness (scripted runner: plumbing only, evidence of nothing about a r
     expect(ev.baseline.trials + ev.treatment.trials).toBeGreaterThan(0);
     expect(ev.trials.every((t) => !t.error)).toBe(true);
   });
+  it("spentUsd counts every attempt, including retried and guard trials", async () => {
+    const { root, skill } = await setup();
+    let n = 0;
+    const runner = new ScriptedRunner(({ task, workdir }) => {
+      if (task.id === "g1") writeFileSync(join(workdir, "g.txt"), "1");
+      else writeFileSync(join(workdir, "ok.txt"), "1");
+      // first attempt of every trial is an infra error that still cost money
+      return n++ % 2 === 0 ? { error: "flaky", costUsd: 0.5 } : { costUsd: 0.25 };
+    });
+    const ev = await runEvaluation({ root, skill, suite, runner, trialsPerArm: 2, concurrency: 1 });
+    // 2 tasks × 2 trials × 2 arms = 8 trials, each = one failed 0.5 attempt + one 0.25 attempt
+    expect(ev.spentUsd).toBeCloseTo(8 * 0.75, 10);
+  });
+  it("restores protected verifier files before verifying, so the agent cannot rig the check", async () => {
+    const { root, skill } = await setup();
+    const rigged = parseSuite({
+      name: "rig",
+      tasks: [
+        {
+          id: "p1",
+          kind: "primary",
+          prompt: "make ok.txt",
+          files: { "check.sh": "test -f ok.txt" },
+          protect: ["check.sh"],
+          verify: { command: "sh check.sh" },
+        },
+      ],
+    });
+    // The "agent" never makes ok.txt, it rewrites the checker to always pass.
+    const runner = new ScriptedRunner(({ workdir }) => {
+      writeFileSync(join(workdir, "check.sh"), "exit 0");
+      return {};
+    });
+    const ev = await runEvaluation({ root, skill, suite: rigged, runner, trialsPerArm: 1, concurrency: 1 });
+    expect(ev.trials.every((t) => !t.passed)).toBe(true);
+  });
+  it("refuses a protected path that is not one of the task's files", () =>
+    expect(() =>
+      parseSuite({
+        name: "x",
+        tasks: [
+          { id: "p", kind: "primary", prompt: "x", files: {}, protect: ["nope.sh"], verify: { command: "true" } },
+        ],
+      }),
+    ).toThrow(/protect/));
 });

@@ -19,6 +19,8 @@ export interface RunnerOutcome {
   toolNames: string[];
   /** Infrastructure failure (timeout, crash, auth). Not a task failure. */
   error?: string;
+  /** Model id the host reported running (may differ from the alias requested). */
+  model?: string;
 }
 
 export interface Runner {
@@ -97,6 +99,7 @@ export class ClaudeAgentRunner implements Runner {
       const toolNames: string[] = [];
       let skillInvoked = false;
       let skillTool = false;
+      let model: string | undefined;
       let result:
         | { num_turns?: number; total_cost_usd?: number; duration_ms?: number; is_error?: boolean; subtype?: string }
         | undefined;
@@ -117,6 +120,8 @@ export class ClaudeAgentRunner implements Runner {
             if (b.name === "Skill" && input.includes(ctx.skillName)) skillInvoked = skillTool = true;
             else if (input.includes(`skills/${ctx.skillName}`)) skillInvoked = true; // read the installed skill file directly
           }
+        } else if (j.type === "system" && j["subtype"] === "init" && typeof j["model"] === "string") {
+          model = j["model"];
         } else if (j.type === "result") {
           result = j as typeof result;
         }
@@ -156,6 +161,7 @@ export class ClaudeAgentRunner implements Runner {
           skillInvoked,
           skillTool,
           toolNames,
+          ...(model ? { model } : {}),
           ...(infra ? { error: `claude reported error (${result.subtype ?? "unknown"})` } : {}),
         });
       });

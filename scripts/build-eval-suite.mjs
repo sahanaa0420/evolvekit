@@ -5,11 +5,15 @@ import { writeFileSync } from "node:fs";
 import { VERIFY_OP, makeProject } from "./demo-project.mjs";
 
 const conv = "Follow this repository's conventions.";
+// The checker and the existing tests are restored before verifying, so an agent cannot pass by editing them.
+const protectedFiles = (files) =>
+  [".ci/check.mjs", ...Object.keys(files).filter((p) => p.startsWith("test/"))].filter((p) => p in files);
 const primary = (id, op, desc, ops, a, b, expected, extra = "") => ({
   id,
   kind: "primary",
   prompt: `Add a \`${op}\` operation to the ledger (${desc}). \`node src/cli.mjs ${op} ${a} ${b}\` should print ${expected}. ${conv}`,
   files: makeProject({ ops }),
+  protect: protectedFiles(makeProject({ ops })),
   verify: { command: VERIFY_OP(op, a, b, expected) + extra, timeoutMs: 60000 },
   maxTurns: 25,
 });
@@ -44,6 +48,7 @@ const tasks = [
     maxTurns: 15,
   },
 ];
+for (const t of tasks) if (t.kind === "guard") t.protect = protectedFiles(t.files);
 const suite = {
   name: "acme-ledger-heldout-v1",
   description:
