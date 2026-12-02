@@ -1,10 +1,14 @@
 import {
+  closeSync,
+  constants,
   copyFileSync,
   existsSync,
+  fstatSync,
   lstatSync,
   mkdirSync,
-  readFileSync,
+  openSync,
   readdirSync,
+  readSync,
   realpathSync,
   rmSync,
 } from "node:fs";
@@ -193,6 +197,34 @@ export function removeSandbox(root: string, org: Org, agentId: string, deleteBra
 }
 
 /**
+ * Reads a regular file without following symlinks or blocking on FIFOs, checking type and size on the SAME open
+ * descriptor that is read (a running agent cannot swap the path in between). undefined = not a regular file.
+ */
+function readRegularCapped(path: string, cap: number): Buffer | "too-big" | undefined {
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch {
+    return undefined;
+  }
+  try {
+    const st = fstatSync(fd);
+    if (!st.isFile()) return undefined;
+    if (st.size > cap) return "too-big";
+    const buf = Buffer.alloc(st.size);
+    let off = 0;
+    while (off < st.size) {
+      const n = readSync(fd, buf, off, st.size - off, off);
+      if (n === 0) break;
+      off += n;
+    }
+    return buf.subarray(0, off);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
  * Files in the sandbox that differ from the collected branch (new or changed, not yet committed).
  * Git is NEVER run inside the sandbox: the agent controls a clone's .git/config (core.fsmonitor, hooks…), and
  * running git there on the host would execute it. The branch's tree is read from the trusted repository and
@@ -213,13 +245,10 @@ function uncommittedFiles(repo: string, branch: string, dir: string, cap = 20_00
       if (ent.isDirectory()) visit(abs);
       else if (ent.isFile()) {
         const rel = relative(dir, abs).split(sep).join("/");
-        const st = lstatSync(abs);
-        if (st.size > 50 * 1024 * 1024) {
-          if (!tree.has(rel)) out.push(rel);
-          continue;
-        }
-        const buf = readFileSync(abs);
-        const sha = createHash("sha1").update(`blob ${buf.length}\0`).update(buf).digest("hex");
+        const buf = readRegularCapped(abs, 50 * 1024 * 1024);
+        if (buf === undefined) continue; // swapped for a link, FIFO or device since the listing: skip
+        const sha =
+          buf === "too-big" ? "" : createHash("sha1").update(`blob ${buf.length}\0`).update(buf).digest("hex");
         if (tree.get(rel) !== sha) out.push(rel);
       }
     }

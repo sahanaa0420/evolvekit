@@ -448,6 +448,10 @@ describe("sandboxes", () => {
     const c = collectBranch(root, org, "f1");
     expect(existsSync(marker)).toBe(false);
     expect(c.uncommitted.sort()).toEqual(["hook.sh", "work.txt"]);
+    // a FIFO or a link to a device must not hang or be read by the host
+    execFileSync("mkfifo", [join(sb.dir, "pipe")]);
+    symlinkSync("/dev/zero", join(sb.dir, "zero"));
+    expect(collectBranch(root, org, "f1").uncommitted.sort()).toEqual(["hook.sh", "work.txt"]);
   });
   it("copy: excludes .git, .agentlearn, node_modules, symlinks and secrets; leaves the original alone", () => {
     gitRepo({ "a.txt": "1", ".env": "X=1", "node_modules/x/i.js": "x" });
