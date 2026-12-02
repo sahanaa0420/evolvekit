@@ -191,6 +191,8 @@ export const TrialRecord = z.object({
   toolNames: z.array(z.string()).default([]),
   verifierOutput: z.string().optional(),
   error: z.string().optional(),
+  /** Model id the host reported for this trial. */
+  model: z.string().optional(),
 });
 export type TrialRecord = z.infer<typeof TrialRecord>;
 
@@ -204,7 +206,14 @@ export const Evaluation = z.object({
     name: z.string(),
     version: z.string(),
     /** `real` runners drive an actual agent; `scripted` runners exist for unit tests and can never promote. */
-    runner: z.object({ kind: z.enum(["real", "scripted"]), name: z.string(), model: z.string().optional() }),
+    runner: z.object({
+      kind: z.enum(["real", "scripted"]),
+      name: z.string(),
+      /** The model as requested (an alias such as `haiku`). */
+      model: z.string().optional(),
+      /** The model id the host reported actually running. */
+      resolvedModel: z.string().optional(),
+    }),
   }),
   suite: z.object({
     name: z.string(),
@@ -215,7 +224,15 @@ export const Evaluation = z.object({
   safety: z.object({ passed: z.boolean(), findings: z.array(z.string()) }),
   baseline: ArmStats,
   treatment: ArmStats,
-  guard: z.object({ baselinePasses: z.number().int(), treatmentPasses: z.number().int(), trials: z.number().int() }),
+  guard: z.object({
+    baselinePasses: z.number().int(),
+    treatmentPasses: z.number().int(),
+    /** The smaller arm's guard trials (v1/v2 compared raw counts over this). */
+    trials: z.number().int(),
+    /** gate/v3: each arm's completed guard trials, so rates are compared. */
+    baselineTrials: z.number().int().optional(),
+    treatmentTrials: z.number().int().optional(),
+  }),
   stats: z.object({
     passRateDelta: z.number().nullable(),
     turnsRelativeChange: z.number().nullable(),
@@ -224,9 +241,23 @@ export const Evaluation = z.object({
     fisherP: z.number().nullable(),
     /** Fisher with roles swapped: small means the skill made things significantly worse. */
     reverseFisherP: z.number().nullable().optional(),
-    /** One-sided permutation test that mean turns are lower with the skill. */
+    /** One-sided permutation test that mean turns are lower with the skill (within-task under gate/v3). */
     turnsP: z.number().nullable().optional(),
+    /** gate/v3 (absent on older records). */
+    method: z.string().optional(),
+    /** Mantel–Haenszel pass-rate difference across tasks. */
+    deltaMH: z.number().nullable().optional(),
+    /** 95% Newcombe hybrid-score interval for the pass-rate difference. */
+    deltaCI: z.tuple([z.number(), z.number()]).nullable().optional(),
+    /** Exact stratified (CMH) one-sided p: the skill helps / hurts. */
+    stratifiedP: z.number().nullable().optional(),
+    reverseStratifiedP: z.number().nullable().optional(),
+    /** Guard pass rate with − without the skill, and the exact stratified p that it is worse. */
+    guardDelta: z.number().nullable().optional(),
+    guardReverseP: z.number().nullable().optional(),
   }),
+  /** Total model spend of the evaluation, including retried, errored and guard trials. */
+  spentUsd: z.number().nullable().optional(),
   trials: z.array(TrialRecord),
   decision: z.object({
     verdict: z.enum(["promote", "hold", "reject"]),

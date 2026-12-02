@@ -21,4 +21,4 @@ These are documented design limits, listed in [`docs/orgs.md`](docs/orgs.md) and
 - Redaction is pattern-based.
 - Branches collected from agents are untrusted code; review before merging.
 
-A bypass of any of these beyond what the docs describe *is* in scope.
+A bypass of any of these beyond what the docs describe _is_ in scope.

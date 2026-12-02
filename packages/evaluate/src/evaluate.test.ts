@@ -12,9 +12,12 @@ import {
   fisherOneSided,
   parseSuite,
   permutationLower,
+  PROMOTION_RULE_V3,
+  analyze,
   runEvaluation,
   type GateInput,
 } from "./index.js";
+import type { TrialRecord } from "@evolvekit/protocol";
 
 describe("stats", () => {
   it("fisher matches hand-computed values", () => {
@@ -40,32 +43,62 @@ const base = (o: Partial<GateInput> = {}): GateInput => ({
   safetyFindings: [],
   baseline: { trials: 10, passes: 4 },
   treatment: { trials: 10, passes: 9, skillInvoked: 9 },
-  guard: { baselinePasses: 4, treatmentPasses: 4, trials: 4 },
+  guard: { baselinePasses: 4, baselineTrials: 4, treatmentPasses: 4, treatmentTrials: 4 },
   errors: 0,
-  totalPrimaryTrialsAttempted: 20,
+  attempted: 28,
   stats: {
-    passRateDelta: 0.5,
-    fisherP: 0.02,
-    reverseFisherP: 0.99,
+    deltaMH: 0.5,
+    deltaCI: [0.1, 0.8],
+    stratifiedP: 0.01,
+    reverseStratifiedP: 0.99,
+    guardDelta: 0,
+    guardReverseP: 1,
     turnsRelativeChange: -0.1,
     turnsP: 0.3,
     costRelativeChange: 0,
   },
   ...o,
 });
+const st = (s: Partial<GateInput["stats"]>) => ({ ...base().stats, ...s });
 
-describe("promotion gate (pre-registered rule)", () => {
-  it("promotes a real, safe, significant, attributed win", () => expect(decide(base()).verdict).toBe("promote"));
+describe("promotion gate gate/v3 (pre-registered rule)", () => {
+  it("promotes a real, safe, significant, attributed win and records the v3 rule", () => {
+    const d = decide(base());
+    expect(d.verdict).toBe("promote");
+    expect(d.rule).toBe(PROMOTION_RULE_V3);
+    expect(d.reasons.join(" ")).toMatch(/95% CI \[0\.100, 0\.800\]/);
+  });
   it("never promotes on a scripted runner", () =>
     expect(decide(base({ runnerKind: "scripted" })).verdict).toBe("hold"));
   it("rejects on safety failure", () =>
     expect(decide(base({ safetyPassed: false, safetyFindings: ["x"] })).verdict).toBe("reject"));
-  it("rejects on guard regression", () =>
-    expect(decide(base({ guard: { baselinePasses: 4, treatmentPasses: 3, trials: 4 } })).verdict).toBe("reject"));
-  it("rejects when significantly worse", () =>
-    expect(decide(base({ stats: { ...base().stats, reverseFisherP: 0.01 } })).verdict).toBe("reject"));
-  it("holds on insignificant improvement", () =>
-    expect(decide(base({ stats: { ...base().stats, fisherP: 0.2 } })).verdict).toBe("hold"));
+  it("rejects only a SIGNIFICANT guard regression", () =>
+    expect(decide(base({ stats: st({ guardDelta: -0.5, guardReverseP: 0.01 }) })).verdict).toBe("reject"));
+  it("guard uses rates when arms differ in n: 10/10 vs 10/12 holds, never rejects", () => {
+    const d = decide(
+      base({
+        guard: { baselinePasses: 10, baselineTrials: 10, treatmentPasses: 10, treatmentTrials: 12 },
+        stats: st({ guardDelta: 10 / 12 - 1, guardReverseP: 0.3 }),
+      }),
+    );
+    expect(d.verdict).toBe("hold");
+    expect(d.reasons.join(" ")).toMatch(/possible guard regression/);
+  });
+  it("a one-trial guard wobble (12/12 vs 11/12) neither rejects nor holds", () =>
+    expect(
+      decide(
+        base({
+          guard: { baselinePasses: 12, baselineTrials: 12, treatmentPasses: 11, treatmentTrials: 12 },
+          stats: st({ guardDelta: -1 / 12, guardReverseP: 0.5 }),
+        }),
+      ).verdict,
+    ).toBe("promote"));
+  it("rejects when the primary tasks are significantly worse", () =>
+    expect(decide(base({ stats: st({ reverseStratifiedP: 0.01 }) })).verdict).toBe("reject"));
+  it("quality needs p < alpha/2 (Bonferroni over the two routes)", () =>
+    expect(decide(base({ stats: st({ stratifiedP: 0.03 }) })).verdict).toBe("hold"));
+  it("quality needs a practically meaningful effect", () =>
+    expect(decide(base({ stats: st({ deltaMH: 0.1, stratifiedP: 0.001 }) })).verdict).toBe("hold"));
   it("holds when the skill was not invoked (no attribution)", () =>
     expect(decide(base({ treatment: { trials: 10, passes: 9, skillInvoked: 1 } })).verdict).toBe("hold"));
   it("holds with too few trials or too many infra errors", () => {
@@ -75,16 +108,42 @@ describe("promotion gate (pre-registered rule)", () => {
     expect(decide(base({ errors: 5 })).verdict).toBe("hold");
   });
   it("accepts a significant efficiency win at equal pass rate", () => {
-    const s = {
-      passRateDelta: 0,
-      fisherP: 0.6,
-      reverseFisherP: 0.6,
+    const s = st({
+      deltaMH: 0,
+      stratifiedP: 0.6,
+      reverseStratifiedP: 0.6,
       turnsRelativeChange: -0.4,
       turnsP: 0.001,
       costRelativeChange: -0.2,
-    };
+    });
     expect(decide(base({ stats: s })).verdict).toBe("promote");
     expect(decide(base({ stats: { ...s, costRelativeChange: 0.5 } })).verdict).toBe("hold");
+    expect(decide(base({ stats: { ...s, turnsP: 0.04 } })).verdict).toBe("hold");
+  });
+});
+
+describe("re-analysis of a recorded real run", () => {
+  it("run B2 (haiku, 0/18 → 17/18) still promotes under gate/v3, with an interval", () => {
+    const run = JSON.parse(
+      readFileSync(new URL("../../../fixtures/demo/run2-trials.json", import.meta.url), "utf8"),
+    ) as {
+      kinds: Record<string, "primary" | "guard">;
+      trials: TrialRecord[];
+      aggregates: { treatmentSkillInvoked: number };
+    };
+    const a = analyze({
+      records: run.trials,
+      kinds: run.kinds,
+      runnerKind: "real",
+      safetyPassed: true,
+      safetyFindings: [],
+      skillInvoked: run.aggregates.treatmentSkillInvoked,
+    });
+    expect([a.baseline.passes, a.baseline.trials, a.treatment.passes, a.treatment.trials]).toEqual([0, 18, 17, 18]);
+    expect(a.stats.deltaMH).toBeCloseTo(17 / 18, 10);
+    expect(a.stats.stratifiedP).toBeLessThan(1e-6);
+    expect(a.stats.deltaCI![0]).toBeCloseTo(0.6766, 3); // Newcombe lower bound: 17/18 − 0/18
+    expect(a.decision.verdict).toBe("promote");
   });
 });
 

@@ -72,7 +72,7 @@ describe("promotion ladder", () => {
       field: "validation",
       from: "candidate",
       to: "validated",
-      actor: "gate:v2",
+      actor: "gate:v3",
       evaluationId: ev.id,
     });
   });
@@ -120,7 +120,7 @@ describe("promotion ladder", () => {
     expect(s.skill.trust).toBe("trusted");
     expect(s.skill.validation.reviewedBy).toBe("sahana");
     expect(listPromotions(root).map((p) => `${p.field}:${p.to}:${p.actor}`)).toEqual([
-      "validation:validated:gate:v2",
+      "validation:validated:gate:v3",
       "trust:reviewed:human:sahana",
       "trust:trusted:human:sahana",
     ]);

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make EvolveKit the obvious, rigorous, host-agnostic way to give any coding agent learned skills that are *proven* to help, and make a GenAI research engineer able to see it work in under a minute.
+**Goal:** Make EvolveKit the obvious, rigorous, host-agnostic way to give any coding agent learned skills that are _proven_ to help, and make a GenAI research engineer able to see it work in under a minute.
 
 **Architecture:** Keep the existing pipeline (observe → reflect → forge → evaluate → promote → reuse). Fix its statistics and integrity (gate/v3), fix mining correctness, then open it up: generic trajectory ingest in, Agent Skills (`.agents/skills`) + MCP out, a zero-cost `evolve demo`, publish-ready packages, and a README that leads with the thesis and the numbers.
 
@@ -35,12 +35,13 @@
 **Files:** Modify `packages/evaluate/src/stats.ts`, `gate.ts`, `harness.ts`, `packages/protocol/src/index.ts`; Test `packages/evaluate/src/stats.test.ts` (new), `evaluate.test.ts`.
 
 **Interfaces — Produces:**
+
 - `type Stratum = { tPass: number; tN: number; bPass: number; bN: number }`
 - `exactStratifiedP(strata: Stratum[], tail: "greater" | "less"): number | null` — exact conditional (CMH) test: per stratum X_t ~ Hypergeometric(N=tN+bN, K=tPass+bPass, n=tN); convolve pmfs; P(ΣX ≥ obs) or ≤. Strata with tN=0 or bN=0 are dropped.
 - `mhRiskDifference(strata: Stratum[]): number | null` — Σ w(pt−pb)/Σw, w = tN·bN/(tN+bN).
 - `newcombeInterval(tPass, tN, bPass, bN, z = 1.959964): [number, number] | null` — hybrid Wilson score (Newcombe 1998, method 10).
 - `permutationLowerStratified(groups: { t: number[]; b: number[] }[], iterations, seed): number | null` — labels permuted within each task.
-- `simulatePower(o: { tasks: number; trialsPerArm: number; baseRate: number; effect: number; reps?: number; seed?: number }): number` — Monte-Carlo power of the *actual* v3 quality rule.
+- `simulatePower(o: { tasks: number; trialsPerArm: number; baseRate: number; effect: number; reps?: number; seed?: number }): number` — Monte-Carlo power of the _actual_ v3 quality rule.
 - Protocol `Evaluation.stats` gains optional `method`, `deltaMH`, `deltaCI: [number, number]`, `stratifiedP`, `reverseStratifiedP`, `guardDelta`, `guardP`; `Evaluation.spentUsd?`; `harness.runner.resolvedModel?`; `TrialRecord.model?`.
 
 **gate/v3 rule (record verbatim as `PROMOTION_RULE_V3`):** REJECT if safety fails; guard tasks significantly worse (exact stratified, one-sided, p < α); or primary significantly worse (p < α). HOLD if scripted runner; < 6 completed trials in the smaller arm; infra errors (primary + guard) > 10 %; skill consulted < 50 %; observed guard pass-rate drop > 0.10 (not significant: "possible regression"); or no benefit. PROMOTE on quality (exact stratified p < α/2 and Δ_MH ≥ 0.15) or efficiency (Δ_MH ≥ 0, turns −25 % with stratified permutation p < α/2, cost ≤ +10 %). α = 0.05; α/2 = Bonferroni over the two routes. Report Δ with its 95 % Newcombe interval.

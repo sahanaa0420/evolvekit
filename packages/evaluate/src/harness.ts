@@ -8,7 +8,17 @@ import { sortableId } from "@evolvekit/trajectory";
 import { lintSkill, readPolicyTexts } from "@evolvekit/skillforge";
 import { decide, GATE } from "./gate.js";
 import type { Runner, RunnerOutcome } from "./runner.js";
-import { fisherOneSided, mean, permutationLower, prng, shuffle } from "./stats.js";
+import {
+  exactStratifiedP,
+  fisherOneSided,
+  mean,
+  mhRiskDifference,
+  newcombeInterval,
+  permutationLowerStratified,
+  prng,
+  shuffle,
+  type Stratum,
+} from "./stats.js";
 import type { Suite, Task } from "./suite.js";
 
 export const HARNESS = { name: "evolvekit-eval", version: "0.1.0" } as const;
@@ -123,70 +133,14 @@ export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
     });
   }
   records.sort((a, b) => a.taskId.localeCompare(b.taskId) || a.arm.localeCompare(b.arm) || a.trial - b.trial);
-
-  const kindOf = new Map(suite.tasks.map((t) => [t.id, t.kind] as const));
-  const sel = (arm: "baseline" | "treatment", kind: "primary" | "guard") =>
-    records.filter((r) => r.arm === arm && kindOf.get(r.taskId) === kind && !r.error);
-  const nums = (rs: TrialRecord[], f: (r: TrialRecord) => number | null) =>
-    rs.map(f).filter((x): x is number => x !== null);
-  const arm = (a: "baseline" | "treatment") => {
-    const rs = sel(a, "primary");
-    return {
-      trials: rs.length,
-      passes: rs.filter((r) => r.passed).length,
-      meanTurns: mean(nums(rs, (r) => r.turns)),
-      meanCostUsd: mean(nums(rs, (r) => r.costUsd)),
-      meanDurationMs: mean(nums(rs, (r) => r.durationMs)),
-      ...(a === "treatment"
-        ? { skillInvoked: rs.filter((r) => r.skillInvoked).length, skillTool: rs.filter((r) => r.skillTool).length }
-        : {}),
-    };
-  };
-  const baseline = arm("baseline");
-  const treatment = arm("treatment");
-  const gB = sel("baseline", "guard");
-  const gT = sel("treatment", "guard");
-  const guard = {
-    baselinePasses: gB.filter((r) => r.passed).length,
-    treatmentPasses: gT.filter((r) => r.passed).length,
-    trials: Math.min(gB.length, gT.length),
-  };
-
-  const rate = (a: { passes: number; trials: number }) => (a.trials ? a.passes / a.trials : null);
-  const rb = rate(baseline);
-  const rt = rate(treatment);
-  const rel = (t: number | null, b: number | null) => (t !== null && b !== null && b > 0 ? (t - b) / b : null);
-  const turnsRel = rel(treatment.meanTurns, baseline.meanTurns);
-  const costRel = rel(treatment.meanCostUsd, baseline.meanCostUsd);
-  const fisherP = fisherOneSided(treatment.passes, treatment.trials, baseline.passes, baseline.trials);
-  // Reverse test: is the treatment significantly WORSE? (swap roles)
-  const reverseFisherP = fisherOneSided(baseline.passes, baseline.trials, treatment.passes, treatment.trials);
-  const turnsP = permutationLower(
-    nums(sel("treatment", "primary"), (r) => r.turns),
-    nums(sel("baseline", "primary"), (r) => r.turns),
-    20_000,
-    o.seed ?? 1,
-  );
-  const errors = records.filter((r) => r.error && kindOf.get(r.taskId) === "primary").length;
-  const passRateDelta = rt !== null && rb !== null ? rt - rb : null;
-
-  const decision = decide({
+  const kinds = Object.fromEntries(suite.tasks.map((t) => [t.id, t.kind] as const));
+  const { baseline, treatment, guard, stats, decision } = analyze({
+    records,
+    kinds,
     runnerKind: runner.kind,
     safetyPassed,
     safetyFindings: findings,
-    baseline,
-    treatment,
-    guard,
-    errors,
-    totalPrimaryTrialsAttempted: records.filter((r) => kindOf.get(r.taskId) === "primary").length,
-    stats: {
-      passRateDelta,
-      fisherP,
-      reverseFisherP,
-      turnsRelativeChange: turnsRel,
-      turnsP,
-      costRelativeChange: costRel,
-    },
+    seed: o.seed ?? 1,
   });
 
   const ev: Evaluation = {
@@ -209,14 +163,7 @@ export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
     baseline,
     treatment,
     guard,
-    stats: {
-      passRateDelta,
-      turnsRelativeChange: turnsRel,
-      costRelativeChange: costRel,
-      fisherP,
-      reverseFisherP,
-      turnsP,
-    },
+    stats,
     trials: records,
     decision,
   };
@@ -225,3 +172,115 @@ export async function runEvaluation(o: EvalOptions): Promise<Evaluation> {
 }
 
 export { readSkill, GATE };
+
+type Rec = Pick<TrialRecord, "taskId" | "arm" | "passed" | "turns"> & Partial<TrialRecord>;
+
+export interface AnalyzeInput {
+  records: Rec[];
+  kinds: Record<string, "primary" | "guard">;
+  runnerKind: "real" | "scripted";
+  safetyPassed: boolean;
+  safetyFindings: string[];
+  seed?: number;
+  /** Use when per-trial skill use was not recorded (re-analysis of an old log): the aggregate count. */
+  skillInvoked?: number;
+}
+
+/** The statistics and the gate/v3 verdict for a set of trials. Used by `runEvaluation` and to re-analyse recorded runs. */
+export function analyze(i: AnalyzeInput): Pick<Evaluation, "baseline" | "treatment" | "guard" | "stats" | "decision"> {
+  const sel = (arm: "baseline" | "treatment", kind: "primary" | "guard") =>
+    i.records.filter((r) => r.arm === arm && i.kinds[r.taskId] === kind && !r.error);
+  const nums = (rs: Rec[], f: (r: Rec) => number | null | undefined) =>
+    rs.map(f).filter((x): x is number => typeof x === "number");
+  const armStats = (a: "baseline" | "treatment") => {
+    const rs = sel(a, "primary");
+    return {
+      trials: rs.length,
+      passes: rs.filter((r) => r.passed).length,
+      meanTurns: mean(nums(rs, (r) => r.turns)),
+      meanCostUsd: mean(nums(rs, (r) => r.costUsd)),
+      meanDurationMs: mean(nums(rs, (r) => r.durationMs)),
+      ...(a === "treatment"
+        ? {
+            skillInvoked: i.skillInvoked ?? rs.filter((r) => r.skillInvoked).length,
+            skillTool: rs.filter((r) => r.skillTool).length,
+          }
+        : {}),
+    };
+  };
+  const strata = (kind: "primary" | "guard"): Stratum[] =>
+    Object.keys(i.kinds)
+      .filter((id) => i.kinds[id] === kind)
+      .map((id) => {
+        const t = sel("treatment", kind).filter((r) => r.taskId === id);
+        const b = sel("baseline", kind).filter((r) => r.taskId === id);
+        return {
+          tPass: t.filter((r) => r.passed).length,
+          tN: t.length,
+          bPass: b.filter((r) => r.passed).length,
+          bN: b.length,
+        };
+      });
+  const baseline = armStats("baseline");
+  const treatment = armStats("treatment");
+  const gB = sel("baseline", "guard");
+  const gT = sel("treatment", "guard");
+  const guard = {
+    baselinePasses: gB.filter((r) => r.passed).length,
+    treatmentPasses: gT.filter((r) => r.passed).length,
+    trials: Math.min(gB.length, gT.length),
+    baselineTrials: gB.length,
+    treatmentTrials: gT.length,
+  };
+  const ps = strata("primary");
+  const gs = strata("guard");
+  const rel = (t: number | null, b: number | null) => (t !== null && b !== null && b > 0 ? (t - b) / b : null);
+  const turnsGroups = Object.keys(i.kinds)
+    .filter((id) => i.kinds[id] === "primary")
+    .map((id) => ({
+      t: nums(
+        sel("treatment", "primary").filter((r) => r.taskId === id),
+        (r) => r.turns,
+      ),
+      b: nums(
+        sel("baseline", "primary").filter((r) => r.taskId === id),
+        (r) => r.turns,
+      ),
+    }));
+  const rate = (p: number, n: number) => (n ? p / n : null);
+  const rb = rate(baseline.passes, baseline.trials);
+  const rt = rate(treatment.passes, treatment.trials);
+  const gRate = (p: number, n: number) => (n ? p / n : null);
+  const gb = gRate(guard.baselinePasses, guard.baselineTrials);
+  const gt = gRate(guard.treatmentPasses, guard.treatmentTrials);
+  const stats = {
+    method:
+      "gate/v3: exact stratified (CMH) test, Mantel–Haenszel difference, Newcombe 95% CI, within-task permutation",
+    passRateDelta: rt !== null && rb !== null ? rt - rb : null,
+    deltaMH: mhRiskDifference(ps),
+    deltaCI: newcombeInterval(treatment.passes, treatment.trials, baseline.passes, baseline.trials),
+    stratifiedP: exactStratifiedP(ps, "greater"),
+    reverseStratifiedP: exactStratifiedP(ps, "less"),
+    guardDelta: gt !== null && gb !== null ? gt - gb : null,
+    guardReverseP: exactStratifiedP(gs, "less"),
+    turnsRelativeChange: rel(treatment.meanTurns, baseline.meanTurns),
+    costRelativeChange: rel(treatment.meanCostUsd, baseline.meanCostUsd),
+    // Kept for continuity with v1/v2 records (pooled, unstratified).
+    fisherP: fisherOneSided(treatment.passes, treatment.trials, baseline.passes, baseline.trials),
+    reverseFisherP: fisherOneSided(baseline.passes, baseline.trials, treatment.passes, treatment.trials),
+    turnsP: permutationLowerStratified(turnsGroups, 20_000, i.seed ?? 1),
+  };
+  const errors = i.records.filter((r) => r.error).length;
+  const decision = decide({
+    runnerKind: i.runnerKind,
+    safetyPassed: i.safetyPassed,
+    safetyFindings: i.safetyFindings,
+    baseline,
+    treatment,
+    guard,
+    errors,
+    attempted: i.records.length,
+    stats,
+  });
+  return { baseline, treatment, guard, stats, decision };
+}

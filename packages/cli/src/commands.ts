@@ -295,13 +295,18 @@ import type { Evaluation } from "@evolvekit/protocol";
 
 export function formatEvaluation(ev: Evaluation): string {
   const f = (x: number | null | undefined, d = 3) => (x === null || x === undefined ? "n/a" : x.toFixed(d));
+  const p = (x: number | null | undefined) =>
+    x === null || x === undefined ? "n/a" : x !== 0 && x < 0.0001 ? x.toExponential(1) : x.toFixed(4);
   const rate = (a: { passes: number; trials: number }) => `${a.passes}/${a.trials}`;
   return [
     `evaluation ${ev.id}  runner=${ev.harness.runner.kind}:${ev.harness.runner.name}${ev.harness.runner.model ? "/" + ev.harness.runner.model : ""}`,
     `  baseline  pass ${rate(ev.baseline)}  mean turns ${f(ev.baseline.meanTurns, 1)}  mean cost $${f(ev.baseline.meanCostUsd, 4)}`,
     `  treatment pass ${rate(ev.treatment)}  mean turns ${f(ev.treatment.meanTurns, 1)}  mean cost $${f(ev.treatment.meanCostUsd, 4)}  skill consulted ${ev.treatment.skillInvoked ?? 0}/${ev.treatment.trials}${ev.treatment.skillTool === undefined ? "" : ` (Skill tool ${ev.treatment.skillTool})`}`,
-    `  guard     baseline ${ev.guard.baselinePasses}/${ev.guard.trials}  treatment ${ev.guard.treatmentPasses}/${ev.guard.trials}`,
-    `  pass-rate delta ${f(ev.stats.passRateDelta)}  Fisher p=${f(ev.stats.fisherP, 4)}  turns change ${f(ev.stats.turnsRelativeChange)} (p=${f(ev.stats.turnsP, 4)})`,
+    `  guard     baseline ${ev.guard.baselinePasses}/${ev.guard.baselineTrials ?? ev.guard.trials}  treatment ${ev.guard.treatmentPasses}/${ev.guard.treatmentTrials ?? ev.guard.trials}`,
+    ev.stats.deltaMH === undefined
+      ? `  pass-rate delta ${f(ev.stats.passRateDelta)}  Fisher p=${f(ev.stats.fisherP, 4)}  turns change ${f(ev.stats.turnsRelativeChange)} (p=${f(ev.stats.turnsP, 4)})`
+      : `  pass-rate difference ${f(ev.stats.deltaMH)}${ev.stats.deltaCI ? ` (95% CI ${f(ev.stats.deltaCI[0])} to ${f(ev.stats.deltaCI[1])})` : ""}  exact stratified p=${p(ev.stats.stratifiedP)}  turns change ${f(ev.stats.turnsRelativeChange)} (p=${p(ev.stats.turnsP)})`,
+    ...(typeof ev.spentUsd === "number" ? [`  spent $${ev.spentUsd.toFixed(4)} in total (all attempts)`] : []),
     `  VERDICT: ${ev.decision.verdict.toUpperCase()}`,
     ...ev.decision.reasons.map((r) => `    - ${r}`),
   ].join("\n");

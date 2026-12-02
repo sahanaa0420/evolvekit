@@ -23,7 +23,7 @@ Adding a package: copy the `package.json` and `tsconfig.json` of an existing one
 
 - **Tests with every change.** A bug fix starts with a test that fails without it.
 - **No model calls in tests.** Use the `mock` provider or the stand-in agents in `tests/` and `packages/org/src/*.test.ts`. A test that needs a real model is skipped by default.
-- **Report results honestly.** Anything that claims an improvement states n, cost, model, and what did *not* work. See [`docs/evidence/`](docs/evidence/) for the standard.
+- **Report results honestly.** Anything that claims an improvement states n, cost, model, and what did _not_ work. See [`docs/evidence/`](docs/evidence/) for the standard.
 - **Security-relevant changes** (policy, guard, sandbox, redaction) need a test that tries the bypass. Report vulnerabilities privately: [SECURITY.md](SECURITY.md).
 - **Paths:** compare with `realpathSync` when one side comes from git, `process.cwd()` or a symlink (macOS `/var` → `/private/var`).
 - Formatting is Prettier; `pnpm format` fixes it.
