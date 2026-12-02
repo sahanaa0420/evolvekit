@@ -96,6 +96,8 @@ export const Lesson = z.object({
   fingerprint: z.string().min(8),
   title: z.string().min(1).max(200),
   body: z.string().min(1),
+  /** A model's rephrasing (reflect --provider). Kept apart from `body`, which is the evidence. */
+  suggestion: z.string().max(2000).optional(),
   trigger: z.string().optional(),
   tier: PrecedenceTier.default("learned"),
   scope: Scope,

@@ -54,6 +54,20 @@ describe("ClaudeCliProvider (argument/isolation contract, fake binary)", () => {
     expect(Number(readFileSync(join(f.d, "hastoken"), "utf8").trim())).toBeGreaterThanOrEqual(1);
   });
 
+  it("createProvider('claude') defaults to haiku with a per-call budget cap; EVOLVE_CLAUDE_MODEL overrides", async () => {
+    const f = fakeClaude("ok");
+    await createProvider("claude", { EVOLVEKIT_CLAUDE: f.bin }).complete({ system: "s", prompt: "p" });
+    let argv = readFileSync(join(f.d, "argv"), "utf8").split("\n");
+    expect(argv[argv.indexOf("--model") + 1]).toBe("haiku");
+    expect(Number(argv[argv.indexOf("--max-budget-usd") + 1])).toBeLessThanOrEqual(0.05);
+    await createProvider("claude", { EVOLVEKIT_CLAUDE: f.bin, EVOLVE_CLAUDE_MODEL: "sonnet" }).complete({
+      system: "s",
+      prompt: "p",
+    });
+    argv = readFileSync(join(f.d, "argv"), "utf8").split("\n");
+    expect(argv[argv.indexOf("--model") + 1]).toBe("sonnet");
+  });
+
   it("surfaces is_error without leaking more than a short excerpt", async () => {
     const d = tmp();
     const bin = join(d, "claude");

@@ -32,11 +32,14 @@ describe("fixture: pnpm-failure", () => {
 });
 
 describe("fixture: test-regression", () => {
-  it("links failing and passing test runs", async () => {
+  it("links failing and passing test runs to the edit that fixed them, not to the rerun's flags", async () => {
     const { lessons } = await scenario("test-regression");
-    const l = bySource(lessons, "failure-success")[0];
+    // The agent fixed date.test.ts and reran with `-- --run`: the flag was not the fix.
+    expect(bySource(lessons, "failure-success")).toHaveLength(0);
+    const l = bySource(lessons, "fix-procedure")[0];
     expect(l?.trigger).toBe("Bash:pnpm test");
     expect(l?.body).toContain("parseDate is not a function");
+    expect(l?.scope.paths).toEqual(["/repo/demo/src/date.test.ts"]);
   });
 });
 
@@ -47,7 +50,9 @@ describe("fixture: user-correction", () => {
     expect(c).toHaveLength(1);
     expect(c[0]!.body).toContain("always use pnpm");
     expect(c[0]!.confidence).toBe(0.7);
-    expect(c[0]!.provenance.evidence).toHaveLength(2);
+    // the agent's last action (what was corrected), its final message, and the correction itself
+    expect(c[0]!.provenance.evidence).toHaveLength(3);
+    expect(c[0]!.body).toMatch(/^After the agent ran `/);
   });
   it("does not treat the first prompt of a session as a correction", async () => {
     const { lessons } = await scenario("pnpm-failure");
@@ -95,7 +100,8 @@ describe("cross-session", () => {
     await run(t.dir, ["reflect", "--provider", "mock"]);
     const [l] = JSON.parse((await run(t.dir, ["lessons", "--json"])).out) as Lesson[];
     expect(l!.provenance.source).toBe("reflex.heuristic:failure-success+model:mock");
-    expect(l!.body).toContain("Suggested rule (mock)");
+    expect(l!.suggestion).toBeTruthy();
+    expect(l!.body).not.toContain("mock");
     expect((await run(t.dir, ["reflect", "--provider", "nope"])).code).toBe(2);
   });
 });

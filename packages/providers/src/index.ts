@@ -200,8 +200,13 @@ export function createProvider(name: string, env: NodeJS.ProcessEnv = process.en
     case "mock":
       return new MockProvider();
     case "claude":
+      // Lesson refinement is short text work: the cheapest model, with a hard cap per call.
       return new RedactingProvider(
-        new ClaudeCliProvider({ ...(env["EVOLVE_CLAUDE_MODEL"] ? { model: env["EVOLVE_CLAUDE_MODEL"] } : {}) }),
+        new ClaudeCliProvider({
+          model: env["EVOLVE_CLAUDE_MODEL"] ?? "haiku",
+          maxBudgetUsd: 0.05,
+          ...(env["EVOLVEKIT_CLAUDE"] ? { command: env["EVOLVEKIT_CLAUDE"] } : {}),
+        }),
       );
     case "openai": {
       const baseUrl = env["EVOLVE_OPENAI_BASE_URL"] ?? "https://api.openai.com/v1";

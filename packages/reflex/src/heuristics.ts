@@ -213,6 +213,17 @@ export function failureThenSuccess(events: TrajectoryEvent[], now: Date, window 
       .slice(i + 1)
       .find((s) => s.ok && s.result.sessionId === f.result.sessionId && isFixFor(f, s) && s.index - f.index <= window);
     if (!fix || fix.action === f.action) return; // identical retry = flaky, not a lesson
+    // Files changed in between: the fix was the edit (fix-procedure covers that), not this command variant.
+    if (
+      uses.some(
+        (u) =>
+          u.index > f.index &&
+          u.index < fix.index &&
+          u.result.sessionId === f.result.sessionId &&
+          EDIT_TOOLS.has(u.toolName),
+      )
+    )
+      return;
     const key = `${f.family}|${errorSignature(f.error)}|${fix.action}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -244,12 +255,23 @@ export function userCorrections(events: TrajectoryEvent[], now: Date): Lesson[] 
   const out: Lesson[] = [];
   const actedIn = new Set<string>();
   let lastStop: TrajectoryEvent | undefined;
+  /** The agent's most recent visible action per session: what a correction is about. */
+  const lastAction = new Map<string, { event: TrajectoryEvent; text: string }>();
   for (const e of events) {
     if (e.type === "tool.call" || e.type === "agent.stop") actedIn.add(e.sessionId);
     if (e.type === "agent.stop") lastStop = e;
+    if (e.type === "tool.call") {
+      const d = e.data as { toolName?: string; input?: ToolCallInput };
+      const path = d.input?.file_path ?? d.input?.path;
+      lastAction.set(e.sessionId, {
+        event: e,
+        text: d.input?.command ?? `${d.toolName ?? "tool"}${path ? ` ${path}` : ""}`,
+      });
+    }
     if (e.type !== "user.prompt" || !actedIn.has(e.sessionId)) continue;
     const text = String((e.data as { text?: string }).text ?? "").trim();
     if (!CORRECTION_FOR_TEST.test(text)) continue;
+    const act = lastAction.get(e.sessionId);
     const norm = text.toLowerCase().replace(/\s+/g, " ");
     out.push(
       lesson(
@@ -257,11 +279,13 @@ export function userCorrections(events: TrajectoryEvent[], now: Date): Lesson[] 
         norm,
         {
           title: `User correction: ${short(text.split("\n")[0] ?? text, 120)}`,
-          body: `The user corrected the agent: "${short(text, 600)}"\nApply this preference in future work in this project.`,
+          body: `${act ? `After the agent ran \`${short(act.text, 200)}\`, the user` : "The user"} corrected it: "${short(text, 600)}"\nApply this preference in future work in this project.`,
           confidence: 0.7,
           scope: { level: "project" },
         },
-        [lastStop?.sessionId === e.sessionId ? lastStop : undefined, e].filter((x): x is TrajectoryEvent => !!x),
+        [act?.event, lastStop?.sessionId === e.sessionId ? lastStop : undefined, e].filter(
+          (x): x is TrajectoryEvent => !!x,
+        ),
         now,
       ),
     );

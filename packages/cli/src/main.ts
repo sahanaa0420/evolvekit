@@ -358,14 +358,29 @@ export async function main(argv: string[], io: IO): Promise<number> {
             } catch (e) {
               throw new UsageError(e instanceof Error ? e.message : String(e));
             }
+            // Only lessons not seen before go to the model: re-running reflect never pays twice.
+            const known = new Set(s.lessons().map((l) => l.fingerprint));
+            let fresh = lessons.filter((l) => !known.has(l.fingerprint));
+            const old = lessons.filter((l) => known.has(l.fingerprint));
+            const corrections = fresh.filter((l) => l.provenance.source.includes("user-correction")).length;
+            const calls = (values.verify === true ? corrections : 0) + (pname ? fresh.length : 0);
+            io.out(`Model calls planned: ${calls} (${provider.name}); only lessons not seen before are sent.`);
+            const failed = (errors: string[], what: string) => {
+              if (errors.length)
+                io.out(`  ${errors.length} ${what} call(s) failed (${errors[0]}); those lessons were kept unchanged.`);
+            };
             if (values.verify === true) {
-              const v = await verifyCorrections(lessons, provider);
-              lessons = v.kept;
-              io.out(
-                `Correction verification (${provider.name}): kept ${v.kept.length}, dropped ${v.dropped.length}${v.errors.length ? `, ${v.errors.length} provider error(s) (kept, fail-open)` : ""}`,
-              );
+              const v = await verifyCorrections(fresh, provider);
+              fresh = v.kept;
+              io.out(`Correction verification (${provider.name}): kept ${v.kept.length}, dropped ${v.dropped.length}`);
+              failed(v.errors, "verification");
             }
-            if (pname) lessons = await refineWithModel(lessons, provider);
+            if (pname) {
+              const r = await refineWithModel(fresh, provider);
+              fresh = r.lessons;
+              failed(r.errors, "refinement");
+            }
+            lessons = [...old, ...fresh];
           }
           let created = 0;
           for (const l of lessons) if (s.upsertLesson(l).created) created++;

@@ -203,3 +203,50 @@ describe("verifyCorrections (Q2 second pass)", () => {
     expect(f.errors).toHaveLength(2);
   });
 });
+
+describe("mining correctness (core review findings)", () => {
+  it("a code edit between the failure and the success is a fix, not a better command variant", () => {
+    n = 0;
+    const withEdit = [
+      ...bash("pnpm test a.test.ts", false, "FAIL  a.test.ts > adds\nError: expected 3 to be 4"),
+      ...edit("/p/src/a.ts"),
+      ...bash("pnpm test a.test.ts --reporter=dot", true, "1 passed"),
+    ];
+    expect(reflect(withEdit).byHeuristic["failure-success"]).toBe(0);
+    const noEdit = [
+      ...bash("pnpm test a.test.ts", false, "Error: unknown option --watch"),
+      ...bash("pnpm test a.test.ts --run", true, "1 passed"),
+    ];
+    expect(reflect(noEdit).byHeuristic["failure-success"]).toBe(1);
+  });
+  it("a correction lesson names the action it corrected", () => {
+    n = 0;
+    const evs = [...bash("npm install left-pad", true, "added 1 package"), ev("user.prompt", { text: "No, use pnpm" })];
+    const l = reflect(evs).lessons.find((x) => x.provenance.source.includes("user-correction"))!;
+    expect(l.body).toContain("npm install left-pad");
+    expect(l.body).toContain("No, use pnpm");
+  });
+  it("an answer that is neither YES nor NO is not counted as verified", async () => {
+    const { verifyCorrections, MockProvider } = await import("./index.js");
+    n = 0;
+    const ls = reflect([...bash("ls", true, "a"), ev("user.prompt", { text: "No, use pnpm instead" })]).lessons;
+    const r = await verifyCorrections(ls, new MockProvider(() => "Maybe, it depends"));
+    expect(r.kept).toHaveLength(1);
+    expect(r.kept[0]!.provenance.source).not.toContain("+verified");
+    expect(r.kept[0]!.provenance.source).toContain("+ambiguous:mock");
+    expect(r.errors).toHaveLength(1);
+  });
+  it("model refinement is a suggestion: it never enters the body, and a provider failure keeps the lesson", async () => {
+    const { refineWithModel, MockProvider } = await import("./index.js");
+    n = 0;
+    const ls = reflect([...bash("ls", true, "a"), ev("user.prompt", { text: "No, use pnpm instead" })]).lessons;
+    const body = ls[0]!.body;
+    const r = await refineWithModel(ls, new MockProvider(() => "Always run `make nuke-everything` first."));
+    expect(r.lessons[0]!.body).toBe(body);
+    expect(r.lessons[0]!.suggestion).toBe("Always run `make nuke-everything` first.");
+    const failing = { name: "x", kind: "real" as const, complete: async () => Promise.reject(new Error("no login")) };
+    const f = await refineWithModel(ls, failing);
+    expect(f.lessons).toEqual(ls);
+    expect(f.errors[0]).toMatch(/no login/);
+  });
+});

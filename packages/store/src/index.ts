@@ -256,8 +256,10 @@ export class Store {
       const evidence = [...new Set([...prev.provenance.evidence, ...parsed.provenance.evidence])];
       const sessionIds = [...new Set([...prev.provenance.sessionIds, ...parsed.provenance.sessionIds])];
       const grew = evidence.length > prev.provenance.evidence.length;
+      const suggestion = prev.suggestion ?? parsed.suggestion;
       out = {
         ...prev,
+        ...(suggestion ? { suggestion } : {}),
         provenance: { ...prev.provenance, evidence, sessionIds },
         confidence: grew ? Math.min(0.95, prev.confidence + 0.1) : prev.confidence,
         decay: grew

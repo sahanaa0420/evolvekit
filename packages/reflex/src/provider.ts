@@ -7,20 +7,30 @@ const SYSTEM =
   "Rewrite the lesson as one imperative sentence a coding agent can follow. Do not add facts not present in the evidence.";
 
 /**
- * Optional model pass: proposes a clearer phrasing as `trigger`-independent body note.
- * Heuristic evidence/ids are preserved; provenance records the model.
+ * Optional model pass: a clearer one-sentence phrasing, stored as `suggestion` and never mixed into `body`
+ * (the body is the evidence that skill synthesis grounds against, so model text must not ground itself).
+ * A provider failure keeps the lesson as it was and is reported in `errors`.
  */
-export async function refineWithModel(lessons: Lesson[], provider: ModelProvider): Promise<Lesson[]> {
+export async function refineWithModel(
+  lessons: Lesson[],
+  provider: ModelProvider,
+): Promise<{ lessons: Lesson[]; errors: string[] }> {
   const out: Lesson[] = [];
+  const errors: string[] = [];
   for (const l of lessons) {
-    const { text } = await provider.complete({ system: SYSTEM, prompt: `${l.title}\n${l.body}` });
-    out.push({
-      ...l,
-      body: `${l.body}\n\nSuggested rule (${provider.name}): ${text.trim()}`,
-      provenance: { ...l.provenance, source: `${l.provenance.source}+model:${provider.name}` },
-    });
+    try {
+      const { text } = await provider.complete({ system: SYSTEM, prompt: `${l.title}\n${l.body}` });
+      out.push({
+        ...l,
+        suggestion: text.trim().slice(0, 2000),
+        provenance: { ...l.provenance, source: `${l.provenance.source}+model:${provider.name}` },
+      });
+    } catch (err) {
+      errors.push(String(err instanceof Error ? err.message : err).slice(0, 200));
+      out.push(l);
+    }
   }
-  return out;
+  return { lessons: out, errors };
 }
 
 const VERIFY_SYSTEM =
@@ -48,11 +58,12 @@ export async function verifyCorrections(
       const yes = /^\s*yes\b/i.test(text);
       const no = /^\s*no\b/i.test(text);
       if (no && !yes) dropped.push(l);
-      else
-        kept.push({
-          ...l,
-          provenance: { ...l.provenance, source: `${l.provenance.source}+verified:${provider.name}` },
-        });
+      else {
+        // Neither YES nor NO: keep it (never silently drop data) but do not call it verified.
+        if (!yes) errors.push(`ambiguous answer from ${provider.name}: ${text.trim().slice(0, 60)}`);
+        const tag = yes ? "verified" : "ambiguous";
+        kept.push({ ...l, provenance: { ...l.provenance, source: `${l.provenance.source}+${tag}:${provider.name}` } });
+      }
     } catch (err) {
       errors.push(String(err).slice(0, 200));
       kept.push(l);
