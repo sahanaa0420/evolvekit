@@ -40,7 +40,7 @@ import { DemoError, buildDemo, demoReport } from "./demo.js";
 import { OrgError, orgCommand } from "./org.js";
 import { projectEvents } from "@evolvekit/org";
 
-export const VERSION = "0.3.0";
+export const VERSION = "0.3.1";
 
 export interface IO {
   out: (s: string) => void;

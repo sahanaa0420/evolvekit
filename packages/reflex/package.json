@@ -1,6 +1,6 @@
 {
   "name": "@evolvekit/reflex",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "EvolveKit lesson mining from agent trajectories (heuristics plus optional model pass)",
   "license": "Apache-2.0",
   "type": "module",

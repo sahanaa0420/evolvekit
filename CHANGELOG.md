@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 (2026-12-02)
+
+- The repository lives at [github.com/sahanaa0420/evolvekit](https://github.com/sahanaa0420/evolvekit); the package's
+  links point there. No code changes.
+
 ## 0.3.0 (2026-12-02)
 
 - **No dependencies.** The store uses Node's built-in SQLite (`node:sqlite`) instead of better-sqlite3, so
