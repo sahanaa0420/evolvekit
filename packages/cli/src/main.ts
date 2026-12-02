@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
@@ -34,6 +35,7 @@ import { createProvider } from "@evolvekit/providers";
 import { buildInjection, sessionStartOutput } from "@evolvekit/reuse";
 import { learnCommand } from "./commands.js";
 import { serveMcp } from "./mcp.js";
+import { DemoError, buildDemo, demoReport } from "./demo.js";
 import { OrgError, orgCommand } from "./org.js";
 import { projectEvents } from "@evolvekit/org";
 
@@ -52,6 +54,7 @@ const HELP = `evolve ${VERSION} — EvolveKit: portable, local-first agent learn
 
 Usage: evolve <command> [options]
 
+  demo [--dir D] [--no-ui]  a ready-made project with a real promoted skill, then the dashboard (no model, no cost)
   init                     create .agentlearn/ in the current project
   status                   counts, attachment state
   trajectories [--limit N] list recorded sessions
@@ -87,6 +90,37 @@ function requireRoot(io: IO): string {
   const r = findRoot(io.cwd);
   if (!r) throw new UsageError(`No ${AGENTLEARN_DIR}/ found from ${io.cwd}. Run \`evolve init\`.`);
   return r;
+}
+
+/** Starts the local dashboard and blocks until Ctrl-C. */
+async function dashboard(io: IO, port: unknown, projects: string[], cwd: string | undefined): Promise<void> {
+  const portArg = typeof port === "string" ? Number(port) : 8770;
+  if (!Number.isInteger(portArg) || portArg < 0 || portArg > 65535) throw new UsageError("--port must be 0-65535.");
+  const { startUi } = await import("@evolvekit/ui");
+  let ui;
+  try {
+    ui = await startUi({
+      cliPath: io.binPath ?? fileURLToPath(new URL("./bin.js", import.meta.url)),
+      port: portArg,
+      projects,
+      ...(cwd ? { cwd } : {}),
+    });
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    throw new UsageError(
+      code === "EADDRINUSE"
+        ? `Port ${portArg} is in use. Try --port ${portArg + 1}`
+        : `Could not start the UI: ${(e as Error).message}`,
+    );
+  }
+  io.out(`EvolveKit UI → ${ui.url}  (local only, 127.0.0.1; Ctrl-C to stop)`);
+  for (const p of ui.projects.list())
+    io.out(`  project: ${p.root}${p.initialized ? "" : "  (not set up yet — onboarding in the UI)"}`);
+  await new Promise<void>((done) => {
+    process.once("SIGINT", done);
+    process.once("SIGTERM", done);
+  });
+  await ui.close();
 }
 
 class UsageError extends Error {}
@@ -203,6 +237,8 @@ export async function main(argv: string[], io: IO): Promise<number> {
       branches: { type: "boolean" },
       "include-unmerged": { type: "boolean" },
       port: { type: "string" },
+      dir: { type: "string" },
+      "no-ui": { type: "boolean" },
       project: { type: "string", multiple: true },
       org: { type: "string" },
       type: { type: "string" },
@@ -415,6 +451,24 @@ export async function main(argv: string[], io: IO): Promise<number> {
           );
         return 0;
       }
+      case "demo": {
+        const dir = resolve(io.cwd, typeof values.dir === "string" ? values.dir : join(tmpdir(), "evolvekit-demo"));
+        let d;
+        try {
+          d = await buildDemo(dir);
+        } catch (e) {
+          if (e instanceof DemoError) throw new UsageError(e.message);
+          throw e;
+        }
+        for (const l of demoReport(d)) io.out(l);
+        io.out("Try next:");
+        io.out(`  cd ${dir} && evolve skills && evolve evaluations`);
+        io.out(`  evolve mcp --project ${dir}      # serve the validated skill to any MCP client`);
+        io.out("  cd <your project> && evolve init && evolve attach claude   # start learning for real");
+        if (values["no-ui"] === true) return 0;
+        await dashboard(io, values.port, [dir], dir);
+        return 0;
+      }
       case "mcp": {
         // stdout carries only JSON-RPC: every message here goes to stderr.
         const p0 = Array.isArray(values.project) ? values.project[0] : undefined;
@@ -520,37 +574,11 @@ export async function main(argv: string[], io: IO): Promise<number> {
         );
       }
       case "ui": {
-        const portArg = typeof values.port === "string" ? Number(values.port) : 8770;
-        if (!Number.isInteger(portArg) || portArg < 0 || portArg > 65535)
-          throw new UsageError("--port must be 0-65535.");
         const projects = Array.isArray(values.project)
-          ? values.project.filter((x): x is string => typeof x === "string")
+          ? values.project.filter((x): x is string => typeof x === "string").map((p) => resolve(io.cwd, p))
           : [];
-        const { startUi } = await import("@evolvekit/ui");
-        let ui;
-        try {
-          ui = await startUi({
-            cliPath: io.binPath ?? fileURLToPath(new URL("./bin.js", import.meta.url)),
-            port: portArg,
-            projects: projects.map((p) => resolve(io.cwd, p)),
-            cwd: io.cwd,
-          });
-        } catch (e) {
-          const code = (e as NodeJS.ErrnoException).code;
-          throw new UsageError(
-            code === "EADDRINUSE"
-              ? `Port ${portArg} is in use. Try: evolve ui --port ${portArg + 1}`
-              : `Could not start the UI: ${(e as Error).message}`,
-          );
-        }
-        io.out(`EvolveKit UI → ${ui.url}  (local only, 127.0.0.1; Ctrl-C to stop)`);
-        for (const p of ui.projects.list())
-          io.out(`  project: ${p.root}${p.initialized ? "" : "  (not set up yet — onboarding in the UI)"}`);
-        await new Promise<void>((done) => {
-          process.once("SIGINT", done);
-          process.once("SIGTERM", done);
-        });
-        await ui.close();
+        // With --project, the current folder is only added when it is itself a set-up project.
+        await dashboard(io, values.port, projects, projects.length && !findRoot(io.cwd) ? undefined : io.cwd);
         return 0;
       }
       default: {

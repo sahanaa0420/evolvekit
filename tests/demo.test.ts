@@ -1,0 +1,61 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { listEvaluations, listSkills } from "@evolvekit/store";
+import { run, tmp } from "./helpers.js";
+
+const repo = (p: string) => new URL(`../${p}`, import.meta.url);
+
+describe("evolve demo (no model, no cost)", () => {
+  it("builds a project with sessions, lessons, candidate skills and the real promoted skill with its evaluation", async () => {
+    const t = tmp();
+    const dir = join(t.dir, "demo");
+    const r = await run(t.dir, ["demo", "--no-ui", "--dir", dir]);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/0\/18 without the skill → 17\/18 with it/);
+    expect(r.out).toMatch(/95% CI 0\.677 to 0\.990/);
+    const skills = listSkills(dir);
+    const real = skills.find((s) => s.skill.name === "learned-project-preferences")!;
+    expect(real.skill.validation.status).toBe("validated");
+    expect(skills.filter((s) => s.skill.validation.status === "candidate").length).toBeGreaterThan(0);
+    const [ev] = listEvaluations(dir);
+    expect(ev!.harness.runner).toMatchObject({ kind: "real", model: "haiku" });
+    expect(ev!.stats.deltaCI![0]).toBeCloseTo(0.6766, 3);
+    expect(existsSync(join(dir, ".claude/skills/learned-project-preferences/SKILL.md"))).toBe(true);
+    expect(existsSync(join(dir, ".agents/skills/learned-project-preferences/SKILL.md"))).toBe(true);
+    const sessions = (await run(dir, ["trajectories"])).out.split("\n").filter((l) => l.startsWith("ses_"));
+    expect(sessions.length).toBe(5);
+    // re-running replaces the demo; a folder that is not a demo is never touched
+    expect((await run(t.dir, ["demo", "--no-ui", "--dir", dir])).code).toBe(0);
+    const other = join(t.dir, "mine");
+    mkdirSync(other);
+    writeFileSync(join(other, "keep.txt"), "x");
+    const refused = await run(t.dir, ["demo", "--no-ui", "--dir", other]);
+    expect(refused.code).toBe(2);
+    expect(readFileSync(join(other, "keep.txt"), "utf8")).toBe("x");
+    t.cleanup();
+  });
+  it("its bundled data is identical to the sources it was copied from", () => {
+    const pairs: [string, string][] = [
+      ...["pnpm-failure", "user-correction", "test-regression", "multi-step"].map(
+        (n) => [`packages/cli/demo/sessions/${n}.jsonl`, `fixtures/${n}.jsonl`] as [string, string],
+      ),
+      ["packages/cli/demo/ingest/openai-chat.json", "fixtures/ingest/openai-chat.json"],
+      ["packages/cli/demo/recorded/trials.json", "fixtures/demo/run2-trials.json"],
+      [
+        "packages/cli/demo/recorded/lesson.json",
+        "docs/evidence/e2e/run2-owner-header/agentlearn/lessons/les_3dd71d31f1102220.json",
+      ],
+      [
+        "packages/cli/demo/recorded/SKILL.md",
+        "docs/evidence/e2e/run2-owner-header/agentlearn/skills/learned-project-preferences/SKILL.md",
+      ],
+      [
+        "packages/cli/demo/recorded/skill.agentlearn.json",
+        "docs/evidence/e2e/run2-owner-header/agentlearn/skills/learned-project-preferences/skill.agentlearn.json",
+      ],
+    ];
+    for (const [copy, src] of pairs)
+      expect(readFileSync(repo(copy), "utf8"), copy).toBe(readFileSync(repo(src), "utf8"));
+  });
+});

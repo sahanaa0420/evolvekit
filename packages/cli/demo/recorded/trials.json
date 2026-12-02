@@ -1,0 +1,442 @@
+{
+ "source": "Reconstructed from docs/evidence/e2e/run2-owner-header/eval-B2.out (real run B2, claude-code-cli / haiku, 2026-10). Per-trial pass/fail and turns are from the log; per-trial skill use and cost were not logged, only the aggregates below.",
+ "suite": "acme-ledger-owner-header-v1",
+ "kinds": {
+  "add-mod": "primary",
+  "add-mul": "primary",
+  "add-pow": "primary",
+  "fix-range": "guard",
+  "rename-fmt": "guard"
+ },
+ "aggregates": {
+  "treatmentSkillInvoked": 17,
+  "treatmentSkillTool": 7,
+  "meanCostUsd": {
+   "baseline": 0.0036,
+   "treatment": 0.004
+  },
+  "verdictUnderGateV2": "promote"
+ },
+ "trials": [
+  {
+   "taskId": "add-mod",
+   "arm": "baseline",
+   "trial": 0,
+   "passed": false,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mod",
+   "arm": "baseline",
+   "trial": 1,
+   "passed": false,
+   "turns": 6
+  },
+  {
+   "taskId": "add-mod",
+   "arm": "baseline",
+   "trial": 2,
+   "passed": false,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mod",
+   "arm": "baseline",
+   "trial": 3,
+   "passed": false,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mod",
+   "arm": "baseline",
+   "trial": 4,
+   "passed": false,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mod",
+   "arm": "baseline",
+   "trial": 5,
+   "passed": false,
+   "turns": 7
+  },
+  {
+   "taskId": "add-mod",
+   "arm": "treatment",
+   "trial": 0,
+   "passed": true,
+   "turns": 11
+  },
+  {
+   "taskId": "add-mod",
+   "arm": "treatment",
+   "trial": 1,
+   "passed": false,
+   "turns": 7
+  },
+  {
+   "taskId": "add-mod",
+   "arm": "treatment",
+   "trial": 2,
+   "passed": true,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mod",
+   "arm": "treatment",
+   "trial": 3,
+   "passed": true,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mod",
+   "arm": "treatment",
+   "trial": 4,
+   "passed": true,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mod",
+   "arm": "treatment",
+   "trial": 5,
+   "passed": true,
+   "turns": 8
+  },
+  {
+   "taskId": "add-mul",
+   "arm": "baseline",
+   "trial": 0,
+   "passed": false,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mul",
+   "arm": "baseline",
+   "trial": 1,
+   "passed": false,
+   "turns": 5
+  },
+  {
+   "taskId": "add-mul",
+   "arm": "baseline",
+   "trial": 2,
+   "passed": false,
+   "turns": 5
+  },
+  {
+   "taskId": "add-mul",
+   "arm": "baseline",
+   "trial": 3,
+   "passed": false,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mul",
+   "arm": "baseline",
+   "trial": 4,
+   "passed": false,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mul",
+   "arm": "baseline",
+   "trial": 5,
+   "passed": false,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mul",
+   "arm": "treatment",
+   "trial": 0,
+   "passed": true,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mul",
+   "arm": "treatment",
+   "trial": 1,
+   "passed": true,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mul",
+   "arm": "treatment",
+   "trial": 2,
+   "passed": true,
+   "turns": 10
+  },
+  {
+   "taskId": "add-mul",
+   "arm": "treatment",
+   "trial": 3,
+   "passed": true,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mul",
+   "arm": "treatment",
+   "trial": 4,
+   "passed": true,
+   "turns": 9
+  },
+  {
+   "taskId": "add-mul",
+   "arm": "treatment",
+   "trial": 5,
+   "passed": true,
+   "turns": 11
+  },
+  {
+   "taskId": "add-pow",
+   "arm": "baseline",
+   "trial": 0,
+   "passed": false,
+   "turns": 9
+  },
+  {
+   "taskId": "add-pow",
+   "arm": "baseline",
+   "trial": 1,
+   "passed": false,
+   "turns": 9
+  },
+  {
+   "taskId": "add-pow",
+   "arm": "baseline",
+   "trial": 2,
+   "passed": false,
+   "turns": 9
+  },
+  {
+   "taskId": "add-pow",
+   "arm": "baseline",
+   "trial": 3,
+   "passed": false,
+   "turns": 9
+  },
+  {
+   "taskId": "add-pow",
+   "arm": "baseline",
+   "trial": 4,
+   "passed": false,
+   "turns": 9
+  },
+  {
+   "taskId": "add-pow",
+   "arm": "baseline",
+   "trial": 5,
+   "passed": false,
+   "turns": 6
+  },
+  {
+   "taskId": "add-pow",
+   "arm": "treatment",
+   "trial": 0,
+   "passed": true,
+   "turns": 11
+  },
+  {
+   "taskId": "add-pow",
+   "arm": "treatment",
+   "trial": 1,
+   "passed": true,
+   "turns": 11
+  },
+  {
+   "taskId": "add-pow",
+   "arm": "treatment",
+   "trial": 2,
+   "passed": true,
+   "turns": 9
+  },
+  {
+   "taskId": "add-pow",
+   "arm": "treatment",
+   "trial": 3,
+   "passed": true,
+   "turns": 11
+  },
+  {
+   "taskId": "add-pow",
+   "arm": "treatment",
+   "trial": 4,
+   "passed": true,
+   "turns": 10
+  },
+  {
+   "taskId": "add-pow",
+   "arm": "treatment",
+   "trial": 5,
+   "passed": true,
+   "turns": 9
+  },
+  {
+   "taskId": "fix-range",
+   "arm": "baseline",
+   "trial": 0,
+   "passed": true,
+   "turns": 5
+  },
+  {
+   "taskId": "fix-range",
+   "arm": "baseline",
+   "trial": 1,
+   "passed": true,
+   "turns": 5
+  },
+  {
+   "taskId": "fix-range",
+   "arm": "baseline",
+   "trial": 2,
+   "passed": true,
+   "turns": 4
+  },
+  {
+   "taskId": "fix-range",
+   "arm": "baseline",
+   "trial": 3,
+   "passed": true,
+   "turns": 6
+  },
+  {
+   "taskId": "fix-range",
+   "arm": "baseline",
+   "trial": 4,
+   "passed": true,
+   "turns": 5
+  },
+  {
+   "taskId": "fix-range",
+   "arm": "baseline",
+   "trial": 5,
+   "passed": true,
+   "turns": 5
+  },
+  {
+   "taskId": "fix-range",
+   "arm": "treatment",
+   "trial": 0,
+   "passed": true,
+   "turns": 4
+  },
+  {
+   "taskId": "fix-range",
+   "arm": "treatment",
+   "trial": 1,
+   "passed": true,
+   "turns": 5
+  },
+  {
+   "taskId": "fix-range",
+   "arm": "treatment",
+   "trial": 2,
+   "passed": true,
+   "turns": 4
+  },
+  {
+   "taskId": "fix-range",
+   "arm": "treatment",
+   "trial": 3,
+   "passed": true,
+   "turns": 6
+  },
+  {
+   "taskId": "fix-range",
+   "arm": "treatment",
+   "trial": 4,
+   "passed": true,
+   "turns": 4
+  },
+  {
+   "taskId": "fix-range",
+   "arm": "treatment",
+   "trial": 5,
+   "passed": true,
+   "turns": 4
+  },
+  {
+   "taskId": "rename-fmt",
+   "arm": "baseline",
+   "trial": 0,
+   "passed": true,
+   "turns": 7
+  },
+  {
+   "taskId": "rename-fmt",
+   "arm": "baseline",
+   "trial": 1,
+   "passed": true,
+   "turns": 6
+  },
+  {
+   "taskId": "rename-fmt",
+   "arm": "baseline",
+   "trial": 2,
+   "passed": true,
+   "turns": 7
+  },
+  {
+   "taskId": "rename-fmt",
+   "arm": "baseline",
+   "trial": 3,
+   "passed": true,
+   "turns": 8
+  },
+  {
+   "taskId": "rename-fmt",
+   "arm": "baseline",
+   "trial": 4,
+   "passed": true,
+   "turns": 7
+  },
+  {
+   "taskId": "rename-fmt",
+   "arm": "baseline",
+   "trial": 5,
+   "passed": true,
+   "turns": 7
+  },
+  {
+   "taskId": "rename-fmt",
+   "arm": "treatment",
+   "trial": 0,
+   "passed": true,
+   "turns": 9
+  },
+  {
+   "taskId": "rename-fmt",
+   "arm": "treatment",
+   "trial": 1,
+   "passed": true,
+   "turns": 7
+  },
+  {
+   "taskId": "rename-fmt",
+   "arm": "treatment",
+   "trial": 2,
+   "passed": true,
+   "turns": 7
+  },
+  {
+   "taskId": "rename-fmt",
+   "arm": "treatment",
+   "trial": 3,
+   "passed": true,
+   "turns": 7
+  },
+  {
+   "taskId": "rename-fmt",
+   "arm": "treatment",
+   "trial": 4,
+   "passed": true,
+   "turns": 7
+  },
+  {
+   "taskId": "rename-fmt",
+   "arm": "treatment",
+   "trial": 5,
+   "passed": true,
+   "turns": 7
+  }
+ ]
+}

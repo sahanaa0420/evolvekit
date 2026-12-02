@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "0.1",
+  "kind": "lesson",
+  "id": "les_3dd71d31f1102220",
+  "fingerprint": "3dd71d31f1102220",
+  "title": "User correction: No, that is not how we do it here. In this repo every new op's test file must start with the exact comment line `// own…",
+  "body": "The user corrected the agent: \"No, that is not how we do it here. In this repo every new op's test file must start with the exact comment line `// owner: ledger-team` as its very first line. Always do that when adding tests for a new op. Fix the div test now.\"\nApply this preference in future work in this project.\n\nSuggested rule (claude-cli): Begin every new op's test file with the exact comment line `// owner: ledger-team` as its very first line.",
+  "tier": "learned",
+  "scope": {
+    "level": "project"
+  },
+  "provenance": {
+    "source": "reflex.heuristic:user-correction+verified:claude-cli+model:claude-cli",
+    "generator": "evolvekit-reflex@0.2.0",
+    "host": "claude-code",
+    "sessionIds": [
+      "ses_41f65d2e12fdc21bc4e5"
+    ],
+    "evidence": [
+      "evt_01m5xv5wbm4va9asknyxd55s75",
+      "evt_01m5xv5xn0j3xytwkks6a85yf3"
+    ],
+    "createdAt": "2026-10-27T04:51:33.489Z"
+  },
+  "confidence": 0.7,
+  "trust": "untrusted",
+  "privacy": "private",
+  "validation": {
+    "status": "candidate"
+  },
+  "decay": {
+    "halfLifeDays": 30,
+    "lastReinforcedAt": "2026-10-27T04:51:33.489Z",
+    "reinforcements": 0
+  }
+}
