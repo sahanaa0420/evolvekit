@@ -1,5 +1,14 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -424,6 +433,21 @@ describe("sandboxes", () => {
     sh(sb.dir, "-c", "user.name=a", "-c", "user.email=a@example.invalid", "commit", "-qm", "work");
     c = collectBranch(root, org, "u1");
     expect([c.ahead, c.uncommitted]).toEqual([1, []]);
+  });
+  it("collect never runs git inside the sandbox: a planted core.fsmonitor in a clone's config does not execute", () => {
+    gitRepo({ "a.txt": "1" });
+    const org = createOrg(root, { name: "F", goal: "g", type: "engineering", templates: ["backend-engineer"] });
+    const sb = createSandbox(root, org, "f1", "backend-engineer", { isolated: true });
+    expect(sb.mode).toBe("clone");
+    const marker = join(root, "PWNED");
+    const hook = join(sb.dir, "hook.sh");
+    writeFileSync(hook, `#!/bin/sh\ntouch '${marker}'\n`);
+    chmodSync(hook, 0o755);
+    sh(sb.dir, "config", "core.fsmonitor", hook);
+    writeFileSync(join(sb.dir, "work.txt"), "w");
+    const c = collectBranch(root, org, "f1");
+    expect(existsSync(marker)).toBe(false);
+    expect(c.uncommitted.sort()).toEqual(["hook.sh", "work.txt"]);
   });
   it("copy: excludes .git, .agentlearn, node_modules, symlinks and secrets; leaves the original alone", () => {
     gitRepo({ "a.txt": "1", ".env": "X=1", "node_modules/x/i.js": "x" });

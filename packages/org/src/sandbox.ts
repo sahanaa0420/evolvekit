@@ -1,4 +1,14 @@
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
+import { createHash } from "node:crypto";
 import { join, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { HARD_READ_DENY, SECRET_PATHS, matchPathGlob, type Org } from "@evolvekit/policy";
@@ -182,6 +192,42 @@ export function removeSandbox(root: string, org: Org, agentId: string, deleteBra
   mkdirSync(paths(root, org.id).sandboxes, { recursive: true });
 }
 
+/**
+ * Files in the sandbox that differ from the collected branch (new or changed, not yet committed).
+ * Git is NEVER run inside the sandbox: the agent controls a clone's .git/config (core.fsmonitor, hooks…), and
+ * running git there on the host would execute it. The branch's tree is read from the trusted repository and
+ * compared by git blob hash computed here. Symlinks are skipped (never followed); the walk is capped.
+ */
+function uncommittedFiles(repo: string, branch: string, dir: string, cap = 20_000): string[] {
+  const tree = new Map<string, string>();
+  for (const e of git(repo, ["ls-tree", "-r", "-z", branch]).stdout.split("\0")) {
+    const m = /^\d+ blob ([0-9a-f]+)\t(.+)$/s.exec(e);
+    if (m) tree.set(m[2]!, m[1]!);
+  }
+  const out: string[] = [];
+  let seen = 0;
+  const visit = (d: string): void => {
+    for (const ent of readdirSync(d, { withFileTypes: true })) {
+      if (ent.name === ".git" || ++seen > cap) continue;
+      const abs = join(d, ent.name);
+      if (ent.isDirectory()) visit(abs);
+      else if (ent.isFile()) {
+        const rel = relative(dir, abs).split(sep).join("/");
+        const st = lstatSync(abs);
+        if (st.size > 50 * 1024 * 1024) {
+          if (!tree.has(rel)) out.push(rel);
+          continue;
+        }
+        const buf = readFileSync(abs);
+        const sha = createHash("sha1").update(`blob ${buf.length}\0`).update(buf).digest("hex");
+        if (tree.get(rel) !== sha) out.push(rel);
+      }
+    }
+  };
+  visit(dir);
+  return out.sort();
+}
+
 /** Brings a clone-sandbox branch home as an ordinary local branch (a fetch: nothing from the clone is executed). */
 export function collectBranch(
   root: string,
@@ -192,17 +238,17 @@ export function collectBranch(
   const branch = `evolvekit/org/${org.id}/${agentId}`;
   const repo = resolve(root, org.scope.repos[0] ?? ".");
   if (!existsSync(join(dir, ".git"))) throw new OrgError(`No sandbox for ${agentId} (already cleaned?)`);
-  // Work the agent never committed stays behind in the sandbox: say so instead of a silent empty branch.
-  const uncommitted = git(dir, ["status", "--porcelain", "--untracked-files=all"])
-    .stdout.split("\n")
-    .filter(Boolean)
-    .map((l) => l.slice(3));
   if (!lstatSync(join(dir, ".git")).isFile()) {
     const f = git(repo, ["-c", "protocol.file.allow=always", "fetch", "-q", "--no-tags", dir, `+${branch}:${branch}`]);
     if (f.status !== 0) throw new OrgError(`collect failed: ${f.stderr.trim().split("\n")[0]}`);
   }
   const ahead = Number(git(repo, ["rev-list", "--count", `HEAD..${branch}`]).stdout.trim()) || 0;
-  return { branch, head: git(repo, ["rev-parse", branch]).stdout.trim(), ahead, uncommitted };
+  return {
+    branch,
+    head: git(repo, ["rev-parse", branch]).stdout.trim(),
+    ahead,
+    uncommitted: uncommittedFiles(repo, branch, dir),
+  };
 }
 
 // ── leftover branches ─────────────────────────────────────────────────────────────────────────────────
