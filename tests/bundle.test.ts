@@ -36,7 +36,7 @@ describe("the published evolvekit package", () => {
       bin: Record<string, string>;
     };
     expect(Object.keys(pkg.dependencies)).toEqual(["better-sqlite3"]);
-    expect(pkg.bin).toEqual({ evolve: "./dist/bin.js", evolvekit: "./dist/bin.js" });
+    expect(pkg.bin).toEqual({ evolve: "dist/bin.js", evolvekit: "dist/bin.js" }); // npm's own normal form: no warning on publish
   });
 
   it("ships the bundle, the demo data and the dashboard assets", () => {
