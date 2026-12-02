@@ -299,6 +299,7 @@ A complete example: [fixtures/demo/suite-owner.json](../fixtures/demo/suite-owne
 | `evolve forge [--provider P]`                                     | Lessons → candidate skills (safety-linted).                                                                        |
 | `evolve skills [--json]`                                          | List skills with status and trust.                                                                                 |
 | `evolve eval <skill> --suite F …`                                 | A/B evaluation. `--plan`, `--trials N`, `--model M`, `--max-budget-usd B`, `--concurrency N`, `--seed S`, `--yes`. |
+| `evolve evaluations [--json]`                                     | List evaluations with their verdicts.                                                                              |
 | `evolve promote <skill>`                                          | Apply the latest verdict.                                                                                          |
 | `evolve review\|trust <skill> --by NAME`                          | Human sign-off.                                                                                                    |
 | `evolve demote <skill>`, `evolve decay`                           | Demote one skill; demote skills whose lessons faded. Both uninstall.                                               |

@@ -71,6 +71,7 @@ Usage: evolve <command> [options]
   eval <skill> --suite F   A/B evaluate a skill with real agent runs (gate/v3); refuses to spend without --yes
                            [--trials N] [--model M] [--max-budget-usd B per session] [--concurrency N] [--seed S]
                            --plan [--baseline-rate P] [--effect D]: statistical power and cost, runs nothing
+  evaluations [--json]     list evaluations with their verdicts
   promote <skill>          apply the latest evaluation verdict (candidate → validated)
   review|trust <skill> --by NAME   human-only: validated → reviewed → trusted
   demote <skill> | decay   demote a skill / demote decayed skills
