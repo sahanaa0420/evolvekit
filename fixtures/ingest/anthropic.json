@@ -1,0 +1,36 @@
+[
+  {
+    "role": "user",
+    "content": [{ "type": "text", "text": "Fix the failing date test." }]
+  },
+  {
+    "role": "assistant",
+    "content": [
+      { "type": "thinking", "thinking": "THINKING-MUST-NOT-BE-RECORDED", "signature": "x" },
+      { "type": "tool_use", "id": "tu_1", "name": "bash", "input": { "command": "pnpm test" } }
+    ]
+  },
+  {
+    "role": "user",
+    "content": [{ "type": "tool_result", "tool_use_id": "tu_1", "is_error": true, "content": "Error: parseDate is not a function" }]
+  },
+  {
+    "role": "assistant",
+    "content": [
+      { "type": "tool_use", "id": "tu_2", "name": "str_replace_based_edit_tool", "input": { "command": "str_replace", "path": "src/date.ts", "old_str": "a", "new_str": "b" } }
+    ]
+  },
+  {
+    "role": "user",
+    "content": [{ "type": "tool_result", "tool_use_id": "tu_2", "content": "The file src/date.ts has been edited." }]
+  },
+  {
+    "role": "assistant",
+    "content": [{ "type": "tool_use", "id": "tu_3", "name": "bash", "input": { "command": "pnpm test" } }]
+  },
+  {
+    "role": "user",
+    "content": [{ "type": "tool_result", "tool_use_id": "tu_3", "content": [{ "type": "text", "text": "4 passed" }] }]
+  },
+  { "role": "assistant", "content": [{ "type": "text", "text": "Fixed." }] }
+]

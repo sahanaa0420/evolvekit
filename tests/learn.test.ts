@@ -157,3 +157,28 @@ describe("lessons → skills → reuse through the real CLI", () => {
     t.cleanup();
   });
 });
+
+describe("evolve ingest: any agent's transcript feeds the same pipeline", () => {
+  it("ingests, redacts secrets, refuses duplicates, and reflect finds the lessons", async () => {
+    const t = tmp();
+    await run(t.dir, ["init"]);
+    const f = (n: string) => fileURLToPath(new URL(`../fixtures/ingest/${n}`, import.meta.url));
+    const r = await run(t.dir, ["ingest", f("openai-chat.json"), f("anthropic.json"), f("openai-responses.jsonl")]);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/3 conversation\(s\)/);
+    expect((await run(t.dir, ["ingest", f("anthropic.json")])).out).toMatch(/already ingested/);
+    const all = (await run(t.dir, ["trajectories"])).out;
+    expect(all.split("\n").filter((l) => l.startsWith("ses_"))).toHaveLength(3);
+    const s = Store.open(t.dir);
+    const evs = s.sessions().flatMap((x) => s.events(x.id));
+    s.close();
+    expect(JSON.stringify(evs)).not.toMatch(/sk-ant-api03-A{20}/);
+    await run(t.dir, ["reflect"]);
+    const ls = JSON.parse((await run(t.dir, ["lessons", "--json"])).out) as { provenance: { source: string } }[];
+    const src = ls.map((l) => l.provenance.source.split("+")[0]);
+    expect(src).toContain("reflex.heuristic:failure-success");
+    expect(src).toContain("reflex.heuristic:fix-procedure");
+    expect(src).toContain("reflex.heuristic:user-correction");
+    t.cleanup();
+  });
+});

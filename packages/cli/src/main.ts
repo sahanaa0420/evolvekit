@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -10,9 +10,9 @@ import {
   decayedConfidence,
   isCompatibleSchemaVersion,
 } from "@evolvekit/protocol";
-import type { TrajectoryEvent } from "@evolvekit/trajectory";
+import { sessionIdFor, type TrajectoryEvent } from "@evolvekit/trajectory";
 import { Store, findRoot, initAgentLearn } from "@evolvekit/store";
-import { Observer } from "@evolvekit/observer";
+import { Observer, parseConversations, toObservations } from "@evolvekit/observer";
 import {
   attachClaude,
   claudeAttachStatus,
@@ -76,6 +76,7 @@ Usage: evolve <command> [options]
                            (templates|create|list|show|validate|start|stop|kill|resume|resume-run|approvals|approve|reject|audit|learn|collect|clean|board|doctor; see: evolve org)
   trace list [--json] | export <org/agent|session-id> [--format json|html] [--out F]   per-run traces, redacted
   ui [--port 8770] [--project DIR]...   local web dashboard on 127.0.0.1 (auto-detects .agentlearn from here)
+  ingest <file>… [--host N] import transcripts from any agent framework (OpenAI chat/responses, Anthropic messages)
   reindex                  rebuild SQLite index from JSONL
   hook claude|codex        (internal) read one hook payload from stdin
 `;
@@ -410,6 +411,43 @@ export async function main(argv: string[], io: IO): Promise<number> {
           io.out(
             `${l.id}  [${l.validation.status}] conf=${l.confidence.toFixed(2)} (eff ${decayedConfidence(l).toFixed(2)})  ${l.title}\n    source=${l.provenance.source} scope=${l.scope.level}${l.org ? ` org=${l.org.id}/${l.org.role}` : ""} evidence=${l.provenance.evidence.join(",")}`,
           );
+        return 0;
+      }
+      case "ingest": {
+        if (!positionals.length) throw new UsageError("Usage: evolve ingest <file.json|file.jsonl>… [--host NAME]");
+        const host = typeof values.host === "string" ? values.host : "agent";
+        const s = Store.open(requireRoot(io));
+        let convs = 0;
+        let events = 0;
+        let dup = 0;
+        try {
+          for (const f of positionals) {
+            const path = resolve(io.cwd, f);
+            if (!existsSync(path)) throw new UsageError(`No such file: ${f}`);
+            let list;
+            try {
+              list = parseConversations(readFileSync(path, "utf8"));
+            } catch (e) {
+              throw new UsageError(`${f}: ${e instanceof Error ? e.message : String(e)}`);
+            }
+            const observer = new Observer(s);
+            list.forEach((c, index) => {
+              const obs = toObservations(c, { host, source: basename(path), index });
+              if (s.events(sessionIdFor(host, obs[0]!.hostSessionId)).length) {
+                dup++;
+                return;
+              }
+              for (const o of obs) observer.observe(o);
+              convs++;
+              events += obs.length;
+            });
+          }
+        } finally {
+          s.close();
+        }
+        io.out(
+          `Ingested ${convs} conversation(s), ${events} events (host "${host}")${dup ? `; ${dup} already ingested, skipped` : ""}. Next: evolve reflect`,
+        );
         return 0;
       }
       case "reindex": {
