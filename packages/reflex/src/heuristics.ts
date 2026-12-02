@@ -288,7 +288,11 @@ export function userCorrections(events: TrajectoryEvent[], now: Date): Lesson[] 
     const act = lastAction.get(e.sessionId);
     lastAction.delete(e.sessionId);
     if (!actedIn.has(e.sessionId)) continue;
-    const text = String((e.data as { text?: string }).text ?? "").trim();
+    // Quote bars, bullets and quotes pasted in front ("▎ No, …", "> No, …", "- Don't …") are not part of what was said.
+    const text = String((e.data as { text?: string }).text ?? "")
+      .trim()
+      .replace(/^[\s>▎▍▌▏│|*•·\-–—"'“”‘’]+/u, "")
+      .trim();
     if (!CORRECTION_FOR_TEST.test(text)) continue;
     const norm = text.toLowerCase().replace(/\s+/g, " ");
     // Only the command family goes into the text: the full command (which may carry --force or rm -rf, and would

@@ -269,6 +269,20 @@ describe("corrections record what they were about", () => {
     expect(l.scope.paths).toEqual(["src/api/client.ts"]);
     expect(l.trigger).toBeUndefined();
   });
+  it("a correction pasted with a quote bar, bullet or quotes in front is still recognised", () => {
+    for (const text of [
+      "▎ No, always validate query parameters",
+      "> No, use pnpm",
+      "- Don't use npm",
+      '"Never use npm here"',
+    ]) {
+      n = 0;
+      const evs = [...bash("npm install left-pad", true, "ok"), ev("user.prompt", { text })];
+      const l = reflect(evs).lessons.find((x) => x.provenance.source.includes("user-correction"));
+      expect(l, text).toBeDefined();
+      expect(l!.title).not.toMatch(/User correction: [▎>\-"]/);
+    }
+  });
   it("names only the command family, so a correction after a dangerous command survives the safety lint", () => {
     n = 0;
     const evs = [

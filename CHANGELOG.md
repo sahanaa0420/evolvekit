@@ -5,6 +5,8 @@
 - **Fix: a cloned project recorded nothing.** git does not keep empty folders, so a clone of a repo with
   `.agentlearn/` committed had the manifest but no data folders, and every hook failed silently (it could not write
   its session, nor its own error log). The store now recreates the folders whenever it opens.
+- **Fix: a correction pasted with a quote bar, bullet or quotes in front** (`▎ No, …`, `> No, …`, `- Don't …`) was not
+  recognised. Those leading marks are now ignored.
 - `evolve claude` explains that Claude Code runs on its own and is recorded by the hooks; any other unknown command
   gets a one-line pointer to `evolve --help` instead of the whole help text.
 
