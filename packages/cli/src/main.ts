@@ -650,7 +650,13 @@ export async function main(argv: string[], io: IO): Promise<number> {
           root: () => requireRoot(io),
         });
         if (handled !== undefined) return handled;
-        throw new UsageError(`Unknown command "${cmd}".\n\n${HELP}`);
+        if (cmd === "claude" || cmd === "codex")
+          throw new UsageError(
+            `"${cmd}" is the agent itself, not an evolve command: run \`${cmd}\` on its own in your project.\n` +
+              `EvolveKit records it in the background through the hooks that \`evolve attach ${cmd}\` installed ` +
+              `(check with \`evolve status\`).`,
+          );
+        throw new UsageError(`Unknown command "${cmd}". Run \`evolve --help\` for the list of commands.`);
       }
     }
   } catch (err) {

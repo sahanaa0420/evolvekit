@@ -77,6 +77,24 @@ describe("evolve CLI", () => {
   });
 });
 
+describe("unknown commands", () => {
+  it("`evolve claude` explains that Claude Code runs on its own and is recorded by the hooks", async () => {
+    for (const host of ["claude", "codex"]) {
+      const r = await run(process.cwd(), [host]);
+      expect(r.code).toBe(2);
+      expect(r.err).toMatch(new RegExp(`run \`${host}\` on its own`));
+      expect(r.err).toMatch(new RegExp(`evolve attach ${host}`));
+      expect(r.err).not.toMatch(/Usage: evolve <command>/); // no wall of help text
+    }
+  });
+  it("an unknown command gets a short pointer to --help, not the whole help text", async () => {
+    const r = await run(process.cwd(), ["frobnicate"]);
+    expect(r.code).toBe(2);
+    expect(r.err).toMatch(/Unknown command "frobnicate"\. Run `evolve --help`/);
+    expect(r.err).not.toMatch(/Usage: evolve <command>/);
+  });
+});
+
 describe("hooks as real processes", () => {
   it("print nothing on stdout or stderr (hosts can show hook output) and still record the event", async () => {
     // Guards the node:sqlite "experimental feature" warning that Node 22 prints when the module loads.
