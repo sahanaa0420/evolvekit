@@ -1,6 +1,6 @@
 {
   "name": "@evolvekit/skillforge",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "EvolveKit: lessons to Agent Skills (SKILL.md) with a safety lint",
   "license": "Apache-2.0",
   "type": "module",

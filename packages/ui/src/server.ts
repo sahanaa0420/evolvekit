@@ -134,7 +134,7 @@ export function startUi(opts: UiOptions): Promise<RunningUi> {
     const seg = path.split("/").slice(2).map(decodeURIComponent);
     const json = (v: unknown, status = 200) => send(res, status, redactDeep(v));
 
-    if (method === "GET" && seg[0] === "health") return json({ ok: true, version: "0.3.2" });
+    if (method === "GET" && seg[0] === "health") return json({ ok: true, version: "0.3.3" });
     if (seg[0] === "fs") {
       // Folder names are private to this machine: the picker needs the session token even for reads.
       if (req.headers["x-evolvekit-token"] !== token) throw new HttpError(403, "Missing or wrong session token.");

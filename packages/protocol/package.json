@@ -1,6 +1,6 @@
 {
   "name": "@evolvekit/protocol",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "EvolveKit .agentlearn protocol: zod schemas for lessons, skills, evaluations and promotions",
   "license": "Apache-2.0",
   "type": "module",

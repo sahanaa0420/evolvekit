@@ -1,6 +1,6 @@
 {
   "name": "@evolvekit/ui",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "EvolveKit local dashboard (node:http, no dependencies, 127.0.0.1 only)",
   "license": "Apache-2.0",
   "type": "module",

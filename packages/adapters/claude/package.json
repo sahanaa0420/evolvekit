@@ -1,6 +1,6 @@
 {
   "name": "@evolvekit/adapter-claude",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "EvolveKit Claude Code hooks adapter",
   "license": "Apache-2.0",
   "type": "module",

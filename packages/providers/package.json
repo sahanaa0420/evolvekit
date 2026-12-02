@@ -1,6 +1,6 @@
 {
   "name": "@evolvekit/providers",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "EvolveKit model providers: Claude CLI, OpenAI-compatible, mock",
   "license": "Apache-2.0",
   "type": "module",
