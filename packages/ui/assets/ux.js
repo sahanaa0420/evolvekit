@@ -3,15 +3,30 @@
    Everything here talks to the same local API and the same cost/approval gates as the rest of the dashboard. */
 "use strict";
 
+/* ───────── icons: one drawn set, 16px, 1.5 stroke (never emoji) ───────── */
+const ICONS={menu:"M2.5 4.5h11M2.5 8h11M2.5 11.5h11",check:"M3 8.5l3.2 3L13 4.5",pause:"M5.5 3.5v9M10.5 3.5v9",stop:["M4.5 4.5h7v7h-7z","M4.5 4.5h7v7h-7z"],
+  search:"M7 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM10.6 10.6L14 14",flask:"M6 2.5h4M6.8 2.5v4.2L3.6 12.4a1 1 0 0 0 .9 1.6h7a1 1 0 0 0 .9-1.6L9.2 6.7V2.5M5 10h6",
+  compass:"M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM10.5 5.5L9 9l-3.5 1.5L7 7z",home:"M2.5 7.5L8 3l5.5 4.5v6h-11zM6.5 13.5v-4h3v4",up:"M8 13V3.5M4.5 7L8 3.5 11.5 7",
+  folder:"M2 4.5h4.2l1.5 1.5H14v6.5H2z",lock:"M4.5 7.5h7v6h-7zM6 7.5V5.5a2 2 0 0 1 4 0v2",shield:"M8 2l5 2v4c0 3-2.2 5.2-5 6.2C5.2 13.2 3 11 3 8V4zM6 8.2l1.5 1.5 3-3.2",
+  gauge:"M2.5 11.5a5.5 5.5 0 0 1 11 0M8 11.5l2.6-3.2",tool:"M10 2.5a3 3 0 0 0 3.5 3.8L8 11.8a1.6 1.6 0 1 1-2.3-2.3L11.2 4A3 3 0 0 0 10 2.5z",msg:"M2.5 3.5h11v7.5H8l-3 2.5V11H2.5z",
+  play:["M5 3.5l7 4.5-7 4.5z","M5 3.5l7 4.5-7 4.5z"],users:"M6 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM1.8 13.5a4.2 4.2 0 0 1 8.4 0M10.5 2.8a2.4 2.4 0 0 1 0 4.6M12 9.8a4 4 0 0 1 2.2 3.7",
+  chevron:"M6 4l4 4-4 4",left:"M13 8H3.5M7 4.5L3.5 8 7 11.5",
+  sun:"M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M3.6 12.4l1-1M11.4 4.6l1-1M8 10.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2z",
+  moon:"M13 9.6A5.5 5.5 0 1 1 6.4 3a4.3 4.3 0 0 0 6.6 6.6z",auto:["M8 13.5a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11z","M8 2.5a5.5 5.5 0 0 1 0 11z"]};
+function ico(name,cls){const NS="http://www.w3.org/2000/svg",s=document.createElementNS(NS,"svg"),d=ICONS[name]||"",[st,fl]=Array.isArray(d)?d:[d];
+  for(const[k,v]of Object.entries({viewBox:"0 0 16 16",class:"svg"+(cls?" "+cls:""),"aria-hidden":"true",fill:"none",stroke:"currentColor","stroke-width":"1.5","stroke-linecap":"round","stroke-linejoin":"round"}))s.setAttribute(k,v);
+  const p=document.createElementNS(NS,"path");p.setAttribute("d",st);s.append(p);
+  if(fl){const q=document.createElementNS(NS,"path");q.setAttribute("d",fl);q.setAttribute("fill","currentColor");q.setAttribute("stroke","none");s.append(q)}return s}
+
 /* ───────── theme ───────── */
 const THEMES=["auto","light","dark"];
 const themeGet=()=>{const t=localStorage.getItem("evk.theme");return THEMES.includes(t)?t:"auto"};
 function themeApply(t){const r=document.documentElement;if(t==="auto")r.removeAttribute("data-theme");else r.dataset.theme=t;localStorage.setItem("evk.theme",t);
-  const b=document.getElementById("theme");if(b){const next=THEMES[(THEMES.indexOf(t)+1)%3];b.textContent=t==="dark"?"🌙":t==="light"?"☀️":"🌗";b.setAttribute("aria-label",`Theme: ${t}. Switch to ${next}.`);b.title=`Theme: ${t} (click for ${next})`}}
+  const b=document.getElementById("theme");if(b){const next=THEMES[(THEMES.indexOf(t)+1)%3];b.replaceChildren(ico(t==="dark"?"moon":t==="light"?"sun":"auto"));b.setAttribute("aria-label",`Theme: ${t}. Switch to ${next}.`);b.title=`Theme: ${t} (click for ${next})`}}
 
 /* ───────── small building blocks ───────── */
 function help(text){const b=h("button",{class:"help",type:"button","aria-label":"What is this? "+text,onclick:e=>{e.stopPropagation();b.classList.toggle("open")},onblur:()=>b.classList.remove("open"),onkeydown:e=>{if(e.key==="Escape")b.classList.remove("open")}},"?",h("span",{class:"tipbox","aria-hidden":"true"},text));return b}
-function emptyState(icon,title,text,...actions){return h("div",{class:"card state"},h("div",{class:"ico","aria-hidden":"true"},icon),h("h2",null,title),text&&h("p",null,text),actions.length>0&&h("div",{class:"row",style:"justify-content:center;margin-top:8px"},actions))}
+function emptyState(icon,title,text,...actions){return h("div",{class:"card state"},h("div",{class:"ico","aria-hidden":"true"},typeof icon==="string"?ico(icon,"lgx"):icon),h("h2",null,title),text&&h("p",null,text),actions.length>0&&h("div",{class:"row",style:"justify-content:center;margin-top:8px"},actions))}
 function skeleton(){return h("div",{role:"status","aria-label":"Loading"},h("div",{class:"skel",style:"height:28px;width:40%;margin-bottom:12px"}),h("div",{class:"skel",style:"height:16px;width:70%;margin-bottom:20px"}),h("div",{class:"grid g4"},[1,2,3,4].map(()=>h("div",{class:"skel",style:"height:84px"}))))}
 function errorBox(e,retry){const f=friendly(e&&e.message||String(e),e&&e.status);
   return h("div",{class:"errbox",role:"alert"},h("h2",null,f.title),h("p",null,f.text),f.tips.length>0&&h("div",null,h("b",null,"What to try"),h("ul",null,f.tips.map(t=>h("li",null,t)))),h("div",{class:"row"},retry&&h("button",{class:"pri",onclick:retry},"Try again"),h("a",{href:"#/start"},"Back to Start")))}
@@ -74,7 +89,7 @@ const APPROVAL_WHY={push:"Pushing shares code outside this machine, so a person 
 const approvalPlain=a=>APPROVAL_PLAIN[a.approvalClass]||a.approvalClass;
 function waitingLine(a){
   if(a.approvalClass==="team-change")return `Proposed by the coach (supervisor). Approving applies exactly this change to the team; no role's permissions change.`;
-  if(a.holdingSeconds>0)return `⏸ ${a.agent} is paused on this right now (about ${a.holdingSeconds}s of waiting left). Approve and it continues; reject and it is told no.`;
+  if(a.holdingSeconds>0)return `${a.agent} is paused on this right now (about ${a.holdingSeconds}s of waiting left). Approve and it continues; reject and it is told no.`;
   if(a.agentStatus==="running"||a.agentStatus==="starting")return `${a.agent} is still working but is not paused on this; it will be allowed once if it asks again.`;
   return `${a.agent} has stopped (${a.agentStatus}). After you approve, press “Resume run” to continue it.`;
 }
@@ -114,7 +129,7 @@ function ago(iso){const s=Math.max(0,Math.round((Date.now()-Date.parse(iso))/100
 async function inboxPoll(){
   if(document.hidden)return;
   try{const r=await api("/api/inbox");const prevIds=(state.inbox&&state.inbox.pending||[]).map(a=>a.id).join();const prev=new Set(prevIds.split(",").filter(Boolean));const first=!state.inbox;state.inbox=r;
-    if(!first)for(const a of r.pending)if(!prev.has(a.id))notify(`⏸ ${a.agent} is waiting for you: it wants to ${approvalPlain(a).toLowerCase()}.`,"warn",{link:"#/inbox",linkText:"Review it",sticky:true});
+    if(!first)for(const a of r.pending)if(!prev.has(a.id))notify(`${a.agent} is waiting for you: it wants to ${approvalPlain(a).toLowerCase()}.`,"warn",{link:"#/inbox",linkText:"Review it",sticky:true});
     badgeUpdate();
     const nav=document.querySelector("#nav-inbox");if(nav&&nav.getAttribute("aria-current")==="page"&&!first&&prevIds!==r.pending.map(a=>a.id).join())route(true);
   }catch{}
@@ -128,7 +143,7 @@ async function vInbox(){
   return h("div",null,h("h1",null,"Approvals inbox"),
    h("p",{class:"sub"},"Some actions are never done on an agent's own say-so: pushing code, deleting, deploying, installing packages. An agent that wants one asks here and waits. Only you can say yes, by typing your own name."),
    pending.length?h("div",{class:"grid",id:"inbox-list"},pending.map(a=>approvalCard(a,{showProject:true,onDone:()=>setTimeout(inboxPoll,300)})))
-    :emptyState("✅","Nothing is waiting for you","When an agent wants to do something risky it will appear here, and the bell in the top bar will light up.",h("a",{class:"badge b-acc",href:"#/start",style:"font-size:13px;padding:5px 14px"},"Give a team a task")),
+    :emptyState("check","Nothing is waiting for you","When an agent wants to do something risky it will appear here, and the bell in the top bar will light up.",h("a",{class:"badge b-acc",href:"#/start",style:"font-size:13px;padding:5px 14px"},"Give a team a task")),
    recent.length>0&&h("details",{style:"margin-top:16px"},h("summary",{class:"mut"},`Recently decided (${recent.length})`),recent.map(a=>h("div",{style:"padding:6px 0;border-top:1px solid var(--line)"},h("span",{class:"badge "+(a.status==="approved"||a.status==="consumed"?"b-ok":a.status==="rejected"?"b-bad":"")},a.status)," ",h("b",null,a.agent)," ",h("span",{class:"mono"},oneLine(a.resource,90))," ",h("span",{class:"mut"},a.resolvedBy?"by "+a.resolvedBy:""),a.canResume&&h("a",{style:"margin-left:8px",class:"badge b-acc",href:`#/orgs/${a.org.id}`},"Open run to resume")))))
 }
 
@@ -146,11 +161,11 @@ async function pickFolder(){
       const typed=h("input",{"aria-label":"Paste a folder path",placeholder:"…or paste a folder path and press Enter",onkeydown:e=>{if(e.key==="Enter"&&typed.value.trim())load(typed.value.trim())}});
       body.replaceChildren(
        h("p",{class:"mut"},"Pick the folder of the project you want help with. EvolveKit only lists folder names; it reads nothing until you choose."),
-       h("nav",{"aria-label":"Folder path",class:"row",style:"gap:4px"},h("button",{class:"sm ghost",onclick:()=>load(r.home)},"🏠 Home"),h("button",{class:"sm ghost",disabled:!r.parent,onclick:()=>load(r.parent)},"↑ Up"),
+       h("nav",{"aria-label":"Folder path",class:"row",style:"gap:4px"},h("button",{class:"sm ghost",onclick:()=>load(r.home)},ico("home"),"Home"),h("button",{class:"sm ghost",disabled:!r.parent,onclick:()=>load(r.parent)},ico("up"),"Up"),
          segs.slice(-3).map((s,i,a)=>h("button",{class:"sm ghost",onclick:()=>load("/"+segs.slice(0,segs.length-a.length+i+1).join("/"))},"/"+s))),
        h("div",{class:"card",style:"padding:0;max-height:300px;overflow:auto;margin:8px 0",role:"list"},
          r.entries.length?r.entries.map(e=>h("div",{role:"listitem",style:"display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:2px 8px"},
-           h("button",{class:"ghost",style:"flex:1;text-align:left;font-weight:500",onclick:()=>load(e.path),"aria-label":"Open folder "+e.name},"📁 "+e.name),
+           h("button",{class:"ghost",style:"flex:1;text-align:left;font-weight:500",onclick:()=>load(e.path),"aria-label":"Open folder "+e.name},ico("folder"),e.name),
            e.hasProject&&h("span",{class:"badge b-ok"},"EvolveKit project"),e.isGit&&h("span",{class:"badge b-info"},"git repo"),
            h("button",{class:"sm",onclick:()=>finish(e.path),"aria-label":"Use "+e.name},"Use"))):h("div",{class:"empty"},"No sub-folders here.")),
        r.truncated&&h("div",{class:"mut"},"Only the first 300 folders are shown; paste a path below to go further."),typed,
@@ -174,10 +189,10 @@ const ob=(()=>{try{return JSON.parse(sessionStorage.getItem("evk.ob")||"{}")}cat
 const obSave=()=>{try{sessionStorage.setItem("evk.ob",JSON.stringify({team:ob.team,task:ob.task,org:ob.org,agent:ob.agent,pid:ob.pid,cap:ob.cap}))}catch{}};
 const OB_STEPS=["Project","Team","Task","Watch"];
 const OB_EXAMPLES=["Add a README section that explains how to run the tests","Find and list every TODO in the code, grouped by file","Write a small function that reverses a string, with a test"];
-function stepper(cur){return h("ol",{class:"stepper","aria-label":"First run steps"},OB_STEPS.map((l,i)=>h("li",{class:i<cur?"done":"","aria-current":i===cur?"step":null},h("b",null,i<cur?"✓":String(i+1)),l)))}
+function stepper(cur){return h("ol",{class:"stepper","aria-label":"First run steps"},OB_STEPS.map((l,i)=>h("li",{class:i<cur?"done":"","aria-current":i===cur?"step":null},h("b",null,i<cur?ico("check"):String(i+1)),l)))}
 function startHero(){return h("div",{class:"hero"},h("h1",null,"Let an AI team work on your project — safely"),
   h("p",null,"Pick a folder, pick a small team, tell it what to do, and watch it work. It works in its own copy, risky actions wait for your OK, and you set the spending limit before anything runs."),
-  h("div",{class:"row mut"},h("span",null,"🔒 Runs on this computer"),h("span",null,"✋ You approve anything risky"),h("span",null,"💸 Spending cap shown first")))}
+  h("div",{class:"row mut"},h("span",{class:"row",style:"gap:6px"},ico("lock"),"Runs on this computer"),h("span",{class:"row",style:"gap:6px"},ico("shield"),"You approve anything risky"),h("span",{class:"row",style:"gap:6px"},ico("gauge"),"Spending cap shown first")))}
 async function vStart(){
   const st=state.status,have=!!state.pid;
   if(ob.pid&&ob.pid!==state.pid){ob.team=ob.org=ob.agent=null;ob.pid=state.pid}
@@ -249,12 +264,12 @@ function startWatch(info){
      h("div",{class:"card runpanel",id:"watch"},h("div",{class:"status-line","aria-live":"polite"},ps.busy&&h("span",{class:"spin","aria-hidden":"true"}),h("span",{class:"badge "+ps.cls,id:"watch-status",style:"font-size:15px;padding:4px 14px"},ps.text),h("span",{class:"mut"},a?`${a.id} · ${spent?money(spent):"$0"} of ${money(capUsd)} limit`:"")),
        a&&h("div",{class:"bar",role:"progressbar","aria-label":"Share of the spending limit used","aria-valuemin":"0","aria-valuemax":"100","aria-valuenow":String(Math.round(Math.min(100,spent/(capUsd||1)*100)))},h("i",{style:`width:${Math.min(100,spent/(capUsd||1)*100)}%`})),
        h("div",null,h("b",null,"Task: "),ob.task||(a?a.task:"")),
-       a&&a.feed.length>0&&h("div",null,h("b",null,"What it is doing"),h("div",{class:"feed",id:"watch-feed",role:"log"},a.feed.slice(-12).map(f=>h("div",null,(f.kind==="tool"?"⚙ ":"💬 ")+oneLine(f.text,160))))),
+       a&&a.feed.length>0&&h("div",null,h("b",null,"What it is doing"),h("div",{class:"feed",id:"watch-feed",role:"log"},a.feed.slice(-12).map(f=>h("div",null,ico(f.kind==="tool"?"tool":"msg"),oneLine(f.text,160))))),
        !a&&h("div",{class:"mut"},"The agent is being set up in its own copy of your project…"),
        a&&a.error&&h("div",{class:"note bad"},h("b",null,"It stopped with an error: "),a.error,h("ul",null,friendly(a.error).tips.map(t=>h("li",null,t)))),
        live&&h("div",{class:"row"},h("button",{onclick:()=>orgAction(ob.org,"stop").catch(()=>{})},"Stop after this"),h("button",{class:"danger",onclick:()=>killDialog(ob.org,d)},"Stop everything now"))),
      pend.length>0&&h("div",{class:"card",style:"margin-top:14px"},h("h2",null,"It is waiting for you"),h("div",{class:"grid"},pend.map(p=>approvalCard(p,{onDone:()=>setTimeout(draw,400)})))),
-     finished&&h("div",{class:"card",style:"margin-top:14px",id:"watch-done"},h("h2",null,a.status==="done"?"✓ Done":"Run ended"),
+     finished&&h("div",{class:"card",style:"margin-top:14px",id:"watch-done"},h("h2",{class:"row",style:"gap:8px"},a.status==="done"?[ico("check"),"Done"]:"Run ended"),
        a.summary&&h("div",null,h("b",null,"What the agent said"),h("pre",null,a.summary)),
        a.status==="done"&&a.branch||a.sandbox&&a.sandbox.branch?h("div",{class:"note ok"},h("b",null,"Its work is on a separate branch: "),h("code",null,(a.branch||a.sandbox.branch)),". Nothing in your project was changed. Review it with ",h("code",null,`git diff HEAD...${a.branch||a.sandbox.branch}`),a.sandbox&&a.sandbox.mode==="clone"?[" — first bring it into your project: ",h("button",{class:"sm",id:"watch-collect",title:"A git fetch only: it adds the branch to your repository and merges nothing.",onclick:async e=>{e.target.setAttribute("aria-busy","true");try{await orgAction(ob.org,"collect",{agent:a.id})}catch{}e.target.removeAttribute("aria-busy")}},"Bring it into my project (review only)")]:"."):a.sandbox&&a.sandbox.mode==="copy"?h("div",{class:"note"},"It worked in a plain copy of your folder, so your own files were not changed."):null,
        h("p",{class:"mut"},"Real cost: ",h("b",null,a.costUsd!=null?money(a.costUsd):"measuring…"),a.costKind&&a.costKind!=="actual"?` (${a.costKind})`:"",". Total spent by this team: "+money(d.spend.actualUsd)+" of $"+d.org.budget.orgUsd+"."),
@@ -282,13 +297,13 @@ function explainRows(d){
   const on=b=>h("span",{class:"badge "+(b?"b-ok":"")},b?"on":"off");
   const nFault=cl.agent_fault||0,nNot=(cl.environment||0)+(cl.harness||0)+(cl.infeasible||0),nOk=cl.success||0;
   return h("div",{class:"explain",id:"vce-explain"},
-   h("div",null,h("h3",null,"🔍 Reviewer ",on(c.verify.critic.enabled),help("Technically: an independent critic (a second model call with no tools) that only sees the task and the change, never the author's reasoning.")),
+   h("div",null,h("h3",null,ico("search"),"Reviewer ",on(c.verify.critic.enabled),help("Technically: an independent critic (a second model call with no tools) that only sees the task and the change, never the author's reasoning.")),
      h("p",null,"A second AI that did not write the change reads it and says “accept” or “fix these things” before the task counts as done."),
      h("div",{class:"res"},t.n?`So far: looked at ${t.n} change(s) — accepted ${t.accept}, asked for fixes ${t.revise}${t.error?`, ${t.error} could not be judged`:""}. Cost ${money(t.usd)}.`:c.verify.critic.enabled?"Nothing reviewed yet.":"Off: a task counts as done when the agent finishes without an error.")),
-   h("div",null,h("h3",null,"🧪 Failure sorting ",on(c.curation.enabled),help("Technically: curation. Rules (no model call) put each failed run in a class: agent fault, environment, harness, flaky, infeasible, judge noise.")),
+   h("div",null,h("h3",null,ico("flask"),"Failure sorting ",on(c.curation.enabled),help("Technically: curation. Rules (no model call) put each failed run in a class: agent fault, environment, harness, flaky, infeasible, judge noise.")),
      h("p",null,"When a task fails, EvolveKit sorts out whose fault it was, so only real mistakes are learned from, and shows the agent a few similar past successes."),
      h("div",{class:"res"},Object.keys(cl).length?`So far: ${nOk} succeeded, ${nFault} were the agent's own mistake, ${nNot} were not its fault (broken setup or an impossible task).`:c.curation.enabled?"Nothing sorted yet.":"Off: every failure is treated the same.")),
-   h("div",null,h("h3",null,"🧭 Coach ",on(sv.enabled),help("Technically: the supervisor. It watches one score, detects a plateau, and only PROPOSES a team change into the approval queue.")),
+   h("div",null,h("h3",null,ico("compass"),"Coach ",on(sv.enabled),help("Technically: the supervisor. It watches one score, detects a plateau, and only PROPOSES a team change into the approval queue.")),
      h("p",null,"Watches one score (like “tasks done”). If it stops improving, the coach suggests a change to the team. It can never widen permissions and nothing happens until you approve."),
      h("div",{class:"res"},sv.enabled?plainPlateau(v.plateau,sv):"Off: the team stays as you built it.")))
 }
@@ -313,7 +328,7 @@ function vceConfirm(id,d,pr,go){
 function agentVceNote(a,v){
   const r=v.reviews.filter(x=>x.agent===a.id),c=v.curation.find(x=>x.agent===a.id);if(!r.length&&!c)return null;
   const last=r[0];
-  return h("div",{class:"mut",style:"margin:4px 0"},last&&h("span",null,"🔍 Reviewer: ",last.verdict==="accept"?"accepted this change":last.verdict==="revise"?"asked for fixes"+(last.issues[0]?` — “${oneLine(last.issues[0].text,90)}”`:""):"could not decide"," "),c&&h("span",null,"🧪 Sorted as: ",c.class.replace("_"," ")," (",c.actionable?"the agent's own mistake":"not the agent's fault",")"))
+  return h("div",{class:"mut",style:"margin:4px 0"},last&&h("span",null,ico("search")," Reviewer: ",last.verdict==="accept"?"accepted this change":last.verdict==="revise"?"asked for fixes"+(last.issues[0]?` — “${oneLine(last.issues[0].text,90)}”`:""):"could not decide"," "),c&&h("span",null,ico("flask")," Sorted as: ",c.class.replace("_"," ")," (",c.actionable?"the agent's own mistake":"not the agent's fault",")"))
 }
 function branchesCard(id,d){
   const b=d.branches;if(!b||!b.total)return null;
@@ -326,11 +341,10 @@ function branchesCard(id,d){
 
 /* ───────── page chrome: nav, top bar, announcements, accessibility fixes ───────── */
 const NAV=[
-  ["Start",[["start","Start here","🚀"]]],
-  ["Work",[["orgs","Teams"],["inbox","Approvals"],["traces","Runs"]]],
-  ["Learning",[["lessons","Lessons"],["skills","Skills"],["evaluations","Tests"],["trajectories","Sessions"]]],
-  ["Project",[["overview","Overview & setup"],["audit","Audit log"]]]];
-const VIEW_TITLES={start:"Start here",orgs:"Teams",inbox:"Approvals",traces:"Runs",lessons:"Lessons",skills:"Skills",evaluations:"Tests",trajectories:"Sessions",overview:"Overview & setup",audit:"Audit log"};
+  ["Learn",[["overview","Overview"],["trajectories","Sessions"],["lessons","Lessons"],["skills","Skills"],["evaluations","Tests"]]],
+  ["Teams",[["start","Start a run"],["orgs","Teams"],["traces","Runs"],["inbox","Approvals"]]],
+  ["Project",[["audit","Audit log"]]]];
+const VIEW_TITLES={start:"Start a run",orgs:"Teams",inbox:"Approvals",traces:"Runs",lessons:"Lessons",skills:"Skills",evaluations:"Tests",trajectories:"Sessions",overview:"Overview",audit:"Audit log"};
 function buildNav(counts){
   const cur=location.hash.replace(/^#\//,"").split("/")[0]||"start";const pend=(state.inbox&&state.inbox.pending||[]).length;const frag=[];
   for(const[g,items]of NAV){frag.push(h("div",{class:"group",role:"presentation"},g));

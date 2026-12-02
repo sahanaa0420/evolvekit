@@ -49,6 +49,9 @@ describe("design tokens meet WCAG AA", () => {
     ["acc", "panel", 4.5],
     ["acc", "acc2", 4.5],
     ["on-acc", "acc", 4.5],
+    ["arm0", "panel", 3], // the "without the skill" arm of the staff is a non-text graphic: 3:1
+    ["on-sig", "warn", 4.5], // the rail's pending count
+    ["on-sig", "bad", 4.5], // the bell count
     ["ok", "okbg", 4.5],
     ["ok", "panel", 4.5],
     ["warn", "warnbg", 4.5],

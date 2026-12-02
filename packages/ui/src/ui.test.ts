@@ -178,6 +178,8 @@ describe("local-only hardening", () => {
     expect(html).not.toMatch(/(?:src|href)=["']https?:/i);
     expect(html).not.toMatch(/cdn\.|googleapis|unpkg|jsdelivr/i);
     expect(r.headers.get("content-security-policy")).toMatch(/default-src 'none'/);
+    // the display face is embedded in the page; fonts may come only from data: URLs, never the network
+    expect(r.headers.get("content-security-policy")).toMatch(/font-src data:(;|$)/);
     expect(ctx.ui.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
     expect((ctx.ui.server.address() as { address: string }).address).toBe("127.0.0.1");
   });

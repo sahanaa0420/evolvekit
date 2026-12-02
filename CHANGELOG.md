@@ -2,6 +2,14 @@
 
 ## 0.3.2 (2026-12-02)
 
+- **Redesigned dashboard** (`evolve ui`, `evolve demo`). A quieter, denser look for reading evidence: ink rail,
+  hairlines, tracked labels, one drawn icon set instead of emoji, colour only where it means something, light and dark
+  both first-class. Lifecycle states are shown as fills with their word (dotted candidate, hatched validated,
+  cross-hatched reviewed, solid trusted). A test result now reads as one shape: both arms per task mirrored about a
+  centre line at one scale, the difference and its 95% interval on a −1…+1 track with the promote threshold, and the
+  candidate → validated → reviewed → trusted ladder with the next sign-off. Navigation puts Learn first and Teams
+  second. Routes, element ids and the HTTP API are unchanged.
+- `evolve <command> --help` prints the help and runs nothing (`evolve ui --help` used to start the server).
 - **Fix: a cloned project recorded nothing.** git does not keep empty folders, so a clone of a repo with
   `.agentlearn/` committed had the manifest but no data folders, and every hook failed silently (it could not write
   its session, nor its own error log). The store now recreates the folders whenever it opens.

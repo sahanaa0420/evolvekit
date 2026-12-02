@@ -49,5 +49,9 @@ const notices = [...roots]
 writeFileSync(
   here("THIRD_PARTY_LICENSES.md"),
   "# Third-party licenses\n\n`dist/bin.js` bundles these packages. Their licenses follow.\n\n" +
-    notices.map((n) => `## ${n.name} ${n.version} (${n.license})\n\n\`\`\`text\n${n.text.trim()}\n\`\`\`\n`).join("\n"),
+    notices
+      .map((n) => `## ${n.name} ${n.version} (${n.license})\n\n\`\`\`text\n${n.text.trim()}\n\`\`\`\n`)
+      .join("\n") +
+    // the dashboard stylesheet embeds a font, which ships under its own license
+    `\n## Antonio font (OFL-1.1)\n\n\`assets/ux.css\` embeds a latin subset of it.\n\n\`\`\`text\n${readFileSync(here("../ui/assets/FONT-LICENSE-Antonio.txt"), "utf8").trim()}\n\`\`\`\n`,
 );

@@ -57,7 +57,7 @@ The demo replays sample sessions through the real pipeline and adds the skill, l
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/evaluation-dark.png">
-  <img src="docs/assets/screens/evaluation-light.png" alt="Dashboard: the gate's decision for a skill, 0/18 → 17/18 with a 95% interval">
+  <img src="docs/assets/screens/evaluation-light.png" alt="Dashboard test result: PROMOTE; both arms of every task mirrored on one staff, 0/18 without the skill and 17/18 with it; the 95% interval against the promote threshold; the sign-off ladder">
 </picture>
 
 ## Use it on your project

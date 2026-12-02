@@ -8,3 +8,7 @@ packages/evolvekit/demo/
 packages/evolvekit/assets/
 packages/evolvekit/LICENSE
 packages/evolvekit/THIRD_PARTY_LICENSES.md
+
+# design-tool working files (the direction brief in surfaces/ is kept)
+packages/ui/.impeccable/reference/
+packages/ui/.impeccable/review/

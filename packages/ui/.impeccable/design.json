@@ -1,0 +1,1117 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T16:18:02.466Z",
+  "title": "Design System: EvolveKit dashboard",
+  "extensions": {
+    "colorMeta": {
+      "bg": {
+        "role": "neutral",
+        "displayName": "Score Paper",
+        "canonical": "oklch(98.5% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Sheet",
+        "canonical": "oklch(100% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "Score Ink",
+        "canonical": "oklch(17.8% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "mut": {
+        "role": "neutral",
+        "displayName": "Pencil",
+        "canonical": "oklch(46.4% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(89.4% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "line2": {
+        "role": "neutral",
+        "displayName": "Stave Line",
+        "canonical": "oklch(78.3% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "arm0": {
+        "role": "neutral",
+        "displayName": "Muted Arm",
+        "canonical": "oklch(58.6% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "on-sig": {
+        "role": "neutral",
+        "displayName": "Text on Signal",
+        "canonical": "oklch(100% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "band": {
+        "role": "neutral",
+        "displayName": "Beat Band",
+        "canonical": "oklch(94.3% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "code": {
+        "role": "neutral",
+        "displayName": "Code Ground",
+        "canonical": "oklch(95.5% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "ok": {
+        "role": "secondary",
+        "displayName": "Promote Green",
+        "canonical": "oklch(45.8% 0.105 153.8)",
+        "tonalRamp": [
+          "oklch(15% 0.054 153.8)",
+          "oklch(26.4% 0.082 153.8)",
+          "oklch(37.9% 0.099 153.8)",
+          "oklch(49.3% 0.105 153.8)",
+          "oklch(60.7% 0.1 153.8)",
+          "oklch(72.1% 0.085 153.8)",
+          "oklch(83.6% 0.058 153.8)",
+          "oklch(95% 0.02 153.8)"
+        ]
+      },
+      "okbg": {
+        "role": "secondary",
+        "displayName": "Promote Tint",
+        "canonical": "oklch(96.5% 0.012 157)",
+        "tonalRamp": [
+          "oklch(15% 0.006 157)",
+          "oklch(26.4% 0.01 157)",
+          "oklch(37.9% 0.012 157)",
+          "oklch(49.3% 0.012 157)",
+          "oklch(60.7% 0.012 157)",
+          "oklch(72.1% 0.01 157)",
+          "oklch(83.6% 0.007 157)",
+          "oklch(95% 0.002 157)"
+        ]
+      },
+      "warn": {
+        "role": "secondary",
+        "displayName": "Hold Amber",
+        "canonical": "oklch(47.9% 0.112 59.9)",
+        "tonalRamp": [
+          "oklch(15% 0.057 59.9)",
+          "oklch(26.4% 0.087 59.9)",
+          "oklch(37.9% 0.106 59.9)",
+          "oklch(49.3% 0.112 59.9)",
+          "oklch(60.7% 0.107 59.9)",
+          "oklch(72.1% 0.09 59.9)",
+          "oklch(83.6% 0.062 59.9)",
+          "oklch(95% 0.021 59.9)"
+        ]
+      },
+      "warnbg": {
+        "role": "secondary",
+        "displayName": "Hold Tint",
+        "canonical": "oklch(96.6% 0.022 83.3)",
+        "tonalRamp": [
+          "oklch(15% 0.011 83.3)",
+          "oklch(26.4% 0.017 83.3)",
+          "oklch(37.9% 0.02 83.3)",
+          "oklch(49.3% 0.022 83.3)",
+          "oklch(60.7% 0.021 83.3)",
+          "oklch(72.1% 0.017 83.3)",
+          "oklch(83.6% 0.012 83.3)",
+          "oklch(95% 0.004 83.3)"
+        ]
+      },
+      "bad": {
+        "role": "secondary",
+        "displayName": "Reject Red",
+        "canonical": "oklch(47.3% 0.162 29.2)",
+        "tonalRamp": [
+          "oklch(15% 0.083 29.2)",
+          "oklch(26.4% 0.126 29.2)",
+          "oklch(37.9% 0.152 29.2)",
+          "oklch(49.3% 0.162 29.2)",
+          "oklch(60.7% 0.155 29.2)",
+          "oklch(72.1% 0.13 29.2)",
+          "oklch(83.6% 0.089 29.2)",
+          "oklch(95% 0.031 29.2)"
+        ]
+      },
+      "badbg": {
+        "role": "secondary",
+        "displayName": "Reject Tint",
+        "canonical": "oklch(95.9% 0.014 28)",
+        "tonalRamp": [
+          "oklch(15% 0.007 28)",
+          "oklch(26.4% 0.011 28)",
+          "oklch(37.9% 0.014 28)",
+          "oklch(49.3% 0.014 28)",
+          "oklch(60.7% 0.014 28)",
+          "oklch(72.1% 0.012 28)",
+          "oklch(83.6% 0.008 28)",
+          "oklch(95% 0.003 28)"
+        ]
+      },
+      "info": {
+        "role": "tertiary",
+        "displayName": "Info Blue",
+        "canonical": "oklch(48.8% 0.217 264.4)",
+        "tonalRamp": [
+          "oklch(15% 0.111 264.4)",
+          "oklch(26.4% 0.169 264.4)",
+          "oklch(37.9% 0.204 264.4)",
+          "oklch(49.3% 0.217 264.4)",
+          "oklch(60.7% 0.207 264.4)",
+          "oklch(72.1% 0.175 264.4)",
+          "oklch(83.6% 0.119 264.4)",
+          "oklch(95% 0.041 264.4)"
+        ]
+      },
+      "infobg": {
+        "role": "tertiary",
+        "displayName": "Info Tint",
+        "canonical": "oklch(96.3% 0.012 259.8)",
+        "tonalRamp": [
+          "oklch(15% 0.006 259.8)",
+          "oklch(26.4% 0.009 259.8)",
+          "oklch(37.9% 0.011 259.8)",
+          "oklch(49.3% 0.012 259.8)",
+          "oklch(60.7% 0.011 259.8)",
+          "oklch(72.1% 0.01 259.8)",
+          "oklch(83.6% 0.007 259.8)",
+          "oklch(95% 0.002 259.8)"
+        ]
+      },
+      "focus": {
+        "role": "tertiary",
+        "displayName": "Focus Blue",
+        "canonical": "oklch(49.1% 0.201 264.7)",
+        "tonalRamp": [
+          "oklch(15% 0.102 264.7)",
+          "oklch(26.4% 0.156 264.7)",
+          "oklch(37.9% 0.189 264.7)",
+          "oklch(49.3% 0.201 264.7)",
+          "oklch(60.7% 0.192 264.7)",
+          "oklch(72.1% 0.161 264.7)",
+          "oklch(83.6% 0.11 264.7)",
+          "oklch(95% 0.038 264.7)"
+        ]
+      },
+      "scrim": {
+        "role": "neutral",
+        "displayName": "Scrim"
+      },
+      "rail": {
+        "role": "neutral",
+        "displayName": "Ink Rail",
+        "canonical": "oklch(17.8% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "rail-ink": {
+        "role": "neutral",
+        "displayName": "Rail Type",
+        "canonical": "oklch(96.1% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "rail-mut": {
+        "role": "neutral",
+        "displayName": "Rail Pencil",
+        "canonical": "oklch(72.5% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "rail-band": {
+        "role": "neutral",
+        "displayName": "Rail Band",
+        "canonical": "oklch(26.9% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "rail-line": {
+        "role": "neutral",
+        "displayName": "Rail Hairline",
+        "canonical": "oklch(34.8% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "rail-on": {
+        "role": "neutral",
+        "displayName": "Rail Active Block",
+        "canonical": "oklch(100% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "rail-on-ink": {
+        "role": "neutral",
+        "displayName": "Rail Active Type",
+        "canonical": "oklch(17.8% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "live-dot": {
+        "role": "secondary",
+        "displayName": "Live Dot",
+        "canonical": "oklch(69.6% 0.14 154.6)",
+        "tonalRamp": [
+          "oklch(15% 0.071 154.6)",
+          "oklch(26.4% 0.109 154.6)",
+          "oklch(37.9% 0.132 154.6)",
+          "oklch(49.3% 0.14 154.6)",
+          "oklch(60.7% 0.134 154.6)",
+          "oklch(72.1% 0.113 154.6)",
+          "oklch(83.6% 0.077 154.6)",
+          "oklch(95% 0.027 154.6)"
+        ]
+      },
+      "bg-dark": {
+        "role": "neutral",
+        "displayName": "Score Paper (dark)",
+        "canonical": "oklch(15.4% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "panel-dark": {
+        "role": "neutral",
+        "displayName": "Sheet (dark)",
+        "canonical": "oklch(19.1% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "ink-dark": {
+        "role": "primary",
+        "displayName": "Score Ink (dark)",
+        "canonical": "oklch(94.3% 0.003 106.5)",
+        "tonalRamp": [
+          "oklch(15% 0.001 106.5)",
+          "oklch(26.4% 0.002 106.5)",
+          "oklch(37.9% 0.003 106.5)",
+          "oklch(49.3% 0.003 106.5)",
+          "oklch(60.7% 0.003 106.5)",
+          "oklch(72.1% 0.002 106.5)",
+          "oklch(83.6% 0.001 106.5)",
+          "oklch(95% 0.001 106.5)"
+        ]
+      },
+      "mut-dark": {
+        "role": "neutral",
+        "displayName": "Pencil (dark)",
+        "canonical": "oklch(70.9% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Hairline (dark)",
+        "canonical": "oklch(28.9% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "line2-dark": {
+        "role": "neutral",
+        "displayName": "Stave Line (dark)",
+        "canonical": "oklch(39% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "arm0-dark": {
+        "role": "neutral",
+        "displayName": "Muted Arm (dark)",
+        "canonical": "oklch(51% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "on-sig-dark": {
+        "role": "neutral",
+        "displayName": "Text on Signal (dark)",
+        "canonical": "oklch(17.8% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "band-dark": {
+        "role": "neutral",
+        "displayName": "Beat Band (dark)",
+        "canonical": "oklch(25.2% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "code-dark": {
+        "role": "neutral",
+        "displayName": "Code Ground (dark)",
+        "canonical": "oklch(22.6% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "ok-dark": {
+        "role": "secondary",
+        "displayName": "Promote Green (dark)",
+        "canonical": "oklch(75.1% 0.115 155.8)",
+        "tonalRamp": [
+          "oklch(15% 0.059 155.8)",
+          "oklch(26.4% 0.09 155.8)",
+          "oklch(37.9% 0.109 155.8)",
+          "oklch(49.3% 0.115 155.8)",
+          "oklch(60.7% 0.11 155.8)",
+          "oklch(72.1% 0.093 155.8)",
+          "oklch(83.6% 0.063 155.8)",
+          "oklch(95% 0.022 155.8)"
+        ]
+      },
+      "okbg-dark": {
+        "role": "secondary",
+        "displayName": "Promote Tint (dark)",
+        "canonical": "oklch(23.5% 0.034 158.3)",
+        "tonalRamp": [
+          "oklch(15% 0.017 158.3)",
+          "oklch(26.4% 0.026 158.3)",
+          "oklch(37.9% 0.032 158.3)",
+          "oklch(49.3% 0.034 158.3)",
+          "oklch(60.7% 0.032 158.3)",
+          "oklch(72.1% 0.027 158.3)",
+          "oklch(83.6% 0.019 158.3)",
+          "oklch(95% 0.006 158.3)"
+        ]
+      },
+      "warn-dark": {
+        "role": "secondary",
+        "displayName": "Hold Amber (dark)",
+        "canonical": "oklch(78.6% 0.119 79.1)",
+        "tonalRamp": [
+          "oklch(15% 0.061 79.1)",
+          "oklch(26.4% 0.092 79.1)",
+          "oklch(37.9% 0.112 79.1)",
+          "oklch(49.3% 0.119 79.1)",
+          "oklch(60.7% 0.113 79.1)",
+          "oklch(72.1% 0.096 79.1)",
+          "oklch(83.6% 0.065 79.1)",
+          "oklch(95% 0.023 79.1)"
+        ]
+      },
+      "warnbg-dark": {
+        "role": "secondary",
+        "displayName": "Hold Tint (dark)",
+        "canonical": "oklch(23.7% 0.032 82.1)",
+        "tonalRamp": [
+          "oklch(15% 0.016 82.1)",
+          "oklch(26.4% 0.025 82.1)",
+          "oklch(37.9% 0.03 82.1)",
+          "oklch(49.3% 0.032 82.1)",
+          "oklch(60.7% 0.03 82.1)",
+          "oklch(72.1% 0.026 82.1)",
+          "oklch(83.6% 0.017 82.1)",
+          "oklch(95% 0.006 82.1)"
+        ]
+      },
+      "bad-dark": {
+        "role": "secondary",
+        "displayName": "Reject Red (dark)",
+        "canonical": "oklch(74% 0.126 27.6)",
+        "tonalRamp": [
+          "oklch(15% 0.065 27.6)",
+          "oklch(26.4% 0.098 27.6)",
+          "oklch(37.9% 0.119 27.6)",
+          "oklch(49.3% 0.126 27.6)",
+          "oklch(60.7% 0.121 27.6)",
+          "oklch(72.1% 0.102 27.6)",
+          "oklch(83.6% 0.069 27.6)",
+          "oklch(95% 0.024 27.6)"
+        ]
+      },
+      "badbg-dark": {
+        "role": "secondary",
+        "displayName": "Reject Tint (dark)",
+        "canonical": "oklch(22% 0.038 25.9)",
+        "tonalRamp": [
+          "oklch(15% 0.02 25.9)",
+          "oklch(26.4% 0.03 25.9)",
+          "oklch(37.9% 0.036 25.9)",
+          "oklch(49.3% 0.038 25.9)",
+          "oklch(60.7% 0.037 25.9)",
+          "oklch(72.1% 0.031 25.9)",
+          "oklch(83.6% 0.021 25.9)",
+          "oklch(95% 0.007 25.9)"
+        ]
+      },
+      "info-dark": {
+        "role": "tertiary",
+        "displayName": "Info Blue (dark)",
+        "canonical": "oklch(75.9% 0.102 261.9)",
+        "tonalRamp": [
+          "oklch(15% 0.052 261.9)",
+          "oklch(26.4% 0.079 261.9)",
+          "oklch(37.9% 0.096 261.9)",
+          "oklch(49.3% 0.102 261.9)",
+          "oklch(60.7% 0.097 261.9)",
+          "oklch(72.1% 0.082 261.9)",
+          "oklch(83.6% 0.056 261.9)",
+          "oklch(95% 0.019 261.9)"
+        ]
+      },
+      "infobg-dark": {
+        "role": "tertiary",
+        "displayName": "Info Tint (dark)",
+        "canonical": "oklch(23.1% 0.043 260.2)",
+        "tonalRamp": [
+          "oklch(15% 0.022 260.2)",
+          "oklch(26.4% 0.033 260.2)",
+          "oklch(37.9% 0.04 260.2)",
+          "oklch(49.3% 0.043 260.2)",
+          "oklch(60.7% 0.041 260.2)",
+          "oklch(72.1% 0.034 260.2)",
+          "oklch(83.6% 0.023 260.2)",
+          "oklch(95% 0.008 260.2)"
+        ]
+      },
+      "focus-dark": {
+        "role": "tertiary",
+        "displayName": "Focus Blue (dark)",
+        "canonical": "oklch(74.2% 0.132 267)",
+        "tonalRamp": [
+          "oklch(15% 0.067 267)",
+          "oklch(26.4% 0.103 267)",
+          "oklch(37.9% 0.124 267)",
+          "oklch(49.3% 0.132 267)",
+          "oklch(60.7% 0.126 267)",
+          "oklch(72.1% 0.106 267)",
+          "oklch(83.6% 0.072 267)",
+          "oklch(95% 0.025 267)"
+        ]
+      },
+      "scrim-dark": {
+        "role": "neutral",
+        "displayName": "Scrim (dark)"
+      },
+      "rail-dark": {
+        "role": "neutral",
+        "displayName": "Ink Rail (dark)",
+        "canonical": "oklch(11.5% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "rail-ink-dark": {
+        "role": "neutral",
+        "displayName": "Rail Type (dark)",
+        "canonical": "oklch(94.3% 0.003 106.5)",
+        "tonalRamp": [
+          "oklch(15% 0.001 106.5)",
+          "oklch(26.4% 0.002 106.5)",
+          "oklch(37.9% 0.003 106.5)",
+          "oklch(49.3% 0.003 106.5)",
+          "oklch(60.7% 0.003 106.5)",
+          "oklch(72.1% 0.002 106.5)",
+          "oklch(83.6% 0.001 106.5)",
+          "oklch(95% 0.001 106.5)"
+        ]
+      },
+      "rail-mut-dark": {
+        "role": "neutral",
+        "displayName": "Rail Pencil (dark)",
+        "canonical": "oklch(68.6% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "rail-band-dark": {
+        "role": "neutral",
+        "displayName": "Rail Band (dark)",
+        "canonical": "oklch(23.1% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "rail-line-dark": {
+        "role": "neutral",
+        "displayName": "Rail Hairline (dark)",
+        "canonical": "oklch(32.1% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "rail-on-dark": {
+        "role": "neutral",
+        "displayName": "Rail Active Block (dark)",
+        "canonical": "oklch(94.3% 0.003 106.5)",
+        "tonalRamp": [
+          "oklch(15% 0.001 106.5)",
+          "oklch(26.4% 0.002 106.5)",
+          "oklch(37.9% 0.003 106.5)",
+          "oklch(49.3% 0.003 106.5)",
+          "oklch(60.7% 0.003 106.5)",
+          "oklch(72.1% 0.002 106.5)",
+          "oklch(83.6% 0.001 106.5)",
+          "oklch(95% 0.001 106.5)"
+        ]
+      },
+      "rail-on-ink-dark": {
+        "role": "neutral",
+        "displayName": "Rail Active Type (dark)",
+        "canonical": "oklch(17.8% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(26.4% 0 0)",
+          "oklch(37.9% 0 0)",
+          "oklch(49.3% 0 0)",
+          "oklch(60.7% 0 0)",
+          "oklch(72.1% 0 0)",
+          "oklch(83.6% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page h1 only (Antonio as EvkDisplay); 19px on phones ≤480px."
+      },
+      "display-hero": {
+        "displayName": "Display hero",
+        "purpose": "The Start screen hero heading only; 22px at ≤900px."
+      },
+      "verdict": {
+        "displayName": "Verdict",
+        "purpose": "The gate's verdict word, uppercase, in its verdict colour."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "The four lifecycle counts in the Overview tally."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "EVOLVEKIT in the rail, uppercase."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "h2 section headings in the body face."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text; tabular numerals globally; subtitles capped at 72ch."
+      },
+      "body-lg": {
+        "displayName": "Body large",
+        "purpose": "Hero copy, empty-state titles, large buttons."
+      },
+      "body-sm": {
+        "displayName": "Body small",
+        "purpose": "Meta lines, figures, legends, by-lines, small buttons."
+      },
+      "badge": {
+        "displayName": "Badge",
+        "purpose": "Hairline badges and rail counts."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "11px tracked uppercase: h3 panel titles, table heads, dt, nav groups, staff headers, tally words; the functional floor."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Ids, task ids, paths, sign-off signatures, lesson bodies, code. Never prose."
+      }
+    },
+    "shadows": [
+      {
+        "name": "lift",
+        "value": "0 1px 2px rgba(0,0,0,.08),0 12px 32px rgba(0,0,0,.14)",
+        "purpose": "Floating layers only: toasts, popover, modals, jobs panel, mobile drawer (light)."
+      },
+      {
+        "name": "lift-dark",
+        "value": "0 1px 2px rgba(0,0,0,.5),0 14px 36px rgba(0,0,0,.6)",
+        "purpose": "The same lift in both dark token blocks."
+      },
+      {
+        "name": "top-bar-glass",
+        "value": "background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: saturate(1.2) blur(6px)",
+        "purpose": "Sticky top bar only, so scrolled content stays legible beneath it."
+      }
+    ],
+    "motion": [
+      {
+        "name": "arm-draw",
+        "value": "scaleX(0) → none, .7s cubic-bezier(.2,.7,.2,1), once",
+        "purpose": "Staff arms draw out from the axis on first render; off under prefers-reduced-motion."
+      },
+      {
+        "name": "arm-width",
+        "value": "width .5s cubic-bezier(.2,.8,.2,1)",
+        "purpose": "Staff arm width changes."
+      },
+      {
+        "name": "drawer",
+        "value": "transform .22s cubic-bezier(.2,.8,.2,1)",
+        "purpose": "Mobile rail drawer (≤900px)."
+      },
+      {
+        "name": "switch",
+        "value": "transform .18s cubic-bezier(.2,.8,.2,1)",
+        "purpose": "Switch thumb."
+      },
+      {
+        "name": "control",
+        "value": "background .12s, border-color .12s",
+        "purpose": "Button hover."
+      },
+      {
+        "name": "loading",
+        "value": "skeleton 1.4s linear infinite; spinner .8s linear infinite",
+        "purpose": "The only looping motion."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation and transition durations .01ms",
+        "purpose": "Global under prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "evgrid-stack",
+        "value": "1180px"
+      },
+      {
+        "name": "drawer",
+        "value": "900px"
+      },
+      {
+        "name": "rows-stack",
+        "value": "700px"
+      },
+      {
+        "name": "tally-2x2",
+        "value": "560px"
+      },
+      {
+        "name": "phone",
+        "value": "480px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one ink block per view: start, run, trust.",
+      "html": "<button class=\"ds-btn-pri\">Start the run</button>",
+      "css": ".ds-btn-pri{font:600 13.5px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif;min-height:32px;padding:4px 12px;border:1px solid var(--ink,#111111);border-radius:3px;background:var(--ink,#111111);color:var(--bg,#fafafa);cursor:pointer;transition:opacity .12s}.ds-btn-pri:hover{opacity:.86}.ds-btn-pri:focus-visible{outline:2px solid var(--focus,#2552d0);outline-offset:2px}"
+    },
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default control: sheet ground, stave-line border, beat band on hover.",
+      "html": "<button class=\"ds-btn\">Change…</button>",
+      "css": ".ds-btn{font:600 13.5px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif;min-height:32px;padding:4px 12px;border:1px solid var(--line2,#b8b8b8);border-radius:3px;background:var(--panel,#ffffff);color:var(--ink,#111111);cursor:pointer;transition:background .12s,border-color .12s}.ds-btn:hover{background:var(--band,#ececec)}.ds-btn:focus-visible{outline:2px solid var(--focus,#2552d0);outline-offset:2px}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Text field: sheet ground, stave-line border, 2px blue focus ring at 0 offset.",
+      "html": "<input class=\"ds-input\" placeholder=\"…or a path to your own suite .json\">",
+      "css": ".ds-input{font:13.5px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif;min-height:32px;padding:5px 9px;width:280px;border:1px solid var(--line2,#b8b8b8);border-radius:3px;background:var(--panel,#ffffff);color:var(--ink,#111111)}.ds-input::placeholder{color:var(--mut,#595959);opacity:1}.ds-input:focus{outline:none}.ds-input:focus-visible{outline:2px solid var(--focus,#2552d0);outline-offset:0}"
+    },
+    {
+      "name": "Rail navigation",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Ink rail with a double-hairline edge; the active item is inverted to a paper block.",
+      "html": "<nav class=\"ds-rail\"><div class=\"ds-grp\">Learn</div><a href=\"#\">Overview</a><a href=\"#\">Sessions<span>5</span></a><a href=\"#\" class=\"on\">Tests<span>1</span></a><div class=\"ds-grp\">Teams</div><a href=\"#\">Runs</a></nav>",
+      "css": ".ds-rail{position:relative;display:grid;gap:1px;width:236px;padding:12px 22px 12px 12px;background:var(--rail,#111111);font:500 13.5px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif}.ds-rail:after{content:\"\";position:absolute;top:0;bottom:0;right:4px;width:3px;border-left:1px solid var(--rail-line,#3a3a3a);border-right:1px solid var(--rail-line,#3a3a3a)}.ds-rail .ds-grp{font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.12em;color:var(--rail-mut,#a6a6a6);padding:16px 10px 4px}.ds-rail a{display:flex;justify-content:space-between;align-items:center;min-height:32px;padding:6px 10px;border-radius:2px;color:var(--rail-ink,#f2f2f2);text-decoration:none}.ds-rail a span{font-size:11.5px;color:var(--rail-mut,#a6a6a6)}.ds-rail a:hover{background:var(--rail-band,#262626)}.ds-rail a.on{background:var(--rail-on,#ffffff);color:var(--rail-on-ink,#111111);font-weight:650}.ds-rail a.on span{color:var(--rail-on-ink,#111111);opacity:.7}.ds-rail a:focus-visible{outline:2px solid var(--focus,#86a8ff);outline-offset:2px}"
+    },
+    {
+      "name": "Lifecycle fill badges",
+      "kind": "chip",
+      "refersTo": "badge-lifecycle",
+      "description": "Status as fill, always with its word: dotted, hatched, cross-hatched, solid; plus the failure square.",
+      "html": "<span class=\"ds-lf ds-cand\">candidate</span> <span class=\"ds-lf ds-val\">validated</span> <span class=\"ds-lf ds-rev\">reviewed</span> <span class=\"ds-lf ds-tru\">trusted</span> <span class=\"ds-lf ds-fail\">1 failed</span>",
+      "css": ".ds-lf{display:inline-flex;align-items:center;gap:6px;padding:1px 7px;border:1px solid var(--line2,#b8b8b8);border-radius:2px;background:var(--panel,#ffffff);color:var(--ink,#111111);font:600 11.5px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif;letter-spacing:.01em}.ds-lf:before{content:\"\";width:7px;height:11px;border:1px solid currentColor;flex:none}.ds-cand:before{background:radial-gradient(currentColor .9px,transparent 1.1px) 0 0/3px 3px}.ds-val:before{background:repeating-linear-gradient(-45deg,currentColor 0 1px,transparent 1px 3px)}.ds-rev:before{background:repeating-linear-gradient(45deg,currentColor 0 1px,transparent 1px 3px),repeating-linear-gradient(-45deg,currentColor 0 1px,transparent 1px 3px)}.ds-tru:before{background:currentColor}.ds-fail{background:none}.ds-fail:before{width:6px;height:6px;border:0;background:var(--bad,#a3271d)}"
+    },
+    {
+      "name": "Verdict badges",
+      "kind": "chip",
+      "refersTo": "badge-verdict-promote",
+      "description": "The gate's verdict as a tracked word in its colour on a hairline, never a filled pill.",
+      "html": "<span class=\"ds-vb ds-pro\">promote</span> <span class=\"ds-vb ds-hold\">hold</span> <span class=\"ds-vb ds-rej\">reject</span>",
+      "css": ".ds-vb{display:inline-flex;align-items:center;padding:1px 7px;border:1px solid;border-radius:2px;background:none;font:700 11px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}.ds-pro{color:var(--ok,#17683b);border-color:color-mix(in srgb,var(--ok,#17683b) 50%,var(--line,#dcdcdc))}.ds-hold{color:var(--warn,#8a4b00);border-color:color-mix(in srgb,var(--warn,#8a4b00) 50%,var(--line,#dcdcdc))}.ds-rej{color:var(--bad,#a3271d);border-color:color-mix(in srgb,var(--bad,#a3271d) 50%,var(--line,#dcdcdc))}"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "A hairline frame around one figure; flat, 4px corners, label-type title.",
+      "html": "<section class=\"ds-card\"><h3>Checks</h3><p>12/12 without, 12/12 with the skill</p></section>",
+      "css": ".ds-card{max-width:420px;padding:16px 18px;border:1px solid var(--line,#dcdcdc);border-radius:4px;background:var(--panel,#ffffff);color:var(--ink,#111111);font:13.5px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif}.ds-card h3{margin:0 0 10px;font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.12em;color:var(--mut,#595959)}.ds-card p{margin:0}"
+    },
+    {
+      "name": "Verdict line",
+      "kind": "custom",
+      "refersTo": "verdict-line",
+      "description": "The verdict word in display type and its colour, then the counts it rests on.",
+      "html": "<div class=\"ds-verdict\" role=\"status\"><span class=\"ds-word\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 8.5l3.2 3L13 4.5\"/></svg>Promote</span><p>0/18 without the skill, 17/18 with it. Guard tasks 12/12 and 12/12.</p></div>",
+      "css": ".ds-verdict{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:12px 16px;border:1px solid color-mix(in srgb,var(--ok,#17683b) 45%,var(--line,#dcdcdc));border-radius:4px;background:var(--panel,#ffffff);color:var(--ink,#111111);font:13.5px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif}.ds-word{display:inline-flex;align-items:center;gap:8px;font:700 20px/1.1 EvkDisplay,\"Antonio\",system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--ok,#17683b)}.ds-verdict p{margin:0;flex:1;min-width:min(100%,40ch)}"
+    },
+    {
+      "name": "The staff",
+      "kind": "custom",
+      "refersTo": "staff-arm-with",
+      "description": "Both arms of each task mirrored about a double-hairline axis at one scale; arms draw out once.",
+      "html": "<div class=\"ds-staff\" role=\"table\" aria-label=\"Pass rate per task, without the skill (left) and with it (right)\"><div class=\"h l\">Without the skill</div><div class=\"ax\"></div><div class=\"h r\">With the skill</div><div class=\"t\">add-mod</div><div class=\"c l\">0/6</div><div class=\"a l\"><i style=\"width:0%\"></i></div><div class=\"ax\"></div><div class=\"a r\"><i style=\"width:83%\"></i></div><div class=\"c\">5/6</div><div class=\"t g\">fix-range</div><div class=\"c l\">6/6</div><div class=\"a l\"><i style=\"width:100%\"></i></div><div class=\"ax\"></div><div class=\"a r\"><i style=\"width:100%\"></i></div><div class=\"c\">6/6</div></div>",
+      "css": ".ds-staff{display:grid;grid-template-columns:minmax(84px,auto) 64px 1fr 9px 1fr 64px;align-items:center;row-gap:8px;max-width:640px;color:var(--ink,#111111);font:13.5px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif;font-variant-numeric:tabular-nums}.ds-staff .h{font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.12em;color:var(--mut,#595959);padding-bottom:4px}.ds-staff .h.l{grid-column:3;text-align:right;padding-right:10px}.ds-staff .h.r{grid-column:5;padding-left:10px}.ds-staff .ax{align-self:stretch;min-height:18px;border-left:1px solid var(--ink,#111111);border-right:1px solid var(--ink,#111111)}.ds-staff .t{grid-column:1;font:12px ui-monospace,Menlo,monospace;padding-right:10px}.ds-staff .t.g{color:var(--mut,#595959)}.ds-staff .t.g:after{content:\" guard\";font:600 11px system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase}.ds-staff .c{font-size:12.5px;font-weight:650;padding-left:10px}.ds-staff .c.l{text-align:right;padding:0 10px 0 0}.ds-staff .a{position:relative;height:14px}.ds-staff .a i{position:absolute;top:0;bottom:0;animation:ds-arm .7s cubic-bezier(.2,.7,.2,1) both}.ds-staff .a.l{margin-right:2px}.ds-staff .a.l i{right:0;background:var(--arm0,#7c7c7c);transform-origin:right}.ds-staff .a.r{margin-left:2px}.ds-staff .a.r i{left:0;background:var(--ink,#111111);transform-origin:left}@keyframes ds-arm{from{transform:scaleX(0)}}@media (prefers-reduced-motion:reduce){.ds-staff .a i{animation:none}}"
+    },
+    {
+      "name": "Interval track",
+      "kind": "custom",
+      "refersTo": "staff-arm-with",
+      "description": "−1…+1 difference with a double-hairline zero, dashed ink promote threshold at +0.15, ink interval bar and square estimate.",
+      "html": "<div class=\"ds-itrack\" aria-hidden=\"true\"><div class=\"b\"></div><div class=\"tk\" style=\"left:0%\"><span>-1</span></div><div class=\"tk\" style=\"left:25%\"><span>-0.5</span></div><div class=\"tk\" style=\"left:75%\"><span>+0.5</span></div><div class=\"tk\" style=\"left:100%\"><span>+1</span></div><div class=\"z\"></div><div class=\"thr\" style=\"left:57.5%\"><span>promote needs ≥ +0.15</span></div><div class=\"ci\" style=\"left:83.85%;width:15.65%\"></div><div class=\"pt\" style=\"left:97.2%\"></div></div>",
+      "css": ".ds-itrack{position:relative;height:44px;margin:28px 6px 6px;max-width:420px;font:11px/1.2 -apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif;color:var(--mut,#595959)}.ds-itrack .b{position:absolute;left:0;right:0;top:20px;border-top:1px solid var(--line2,#b8b8b8)}.ds-itrack .z{position:absolute;left:50%;top:6px;height:28px;width:5px;margin-left:-2px;border-left:1px solid var(--ink,#111111);border-right:1px solid var(--ink,#111111)}.ds-itrack .tk{position:absolute;top:16px;height:9px;border-left:1px solid var(--line2,#b8b8b8)}.ds-itrack .tk span{position:absolute;top:12px;left:0;transform:translateX(-50%);white-space:nowrap}.ds-itrack .thr{position:absolute;top:-10px;height:38px;border-left:1px dashed var(--ink,#111111)}.ds-itrack .thr span{position:absolute;top:-6px;left:6px;white-space:nowrap;color:var(--ink,#111111);font-weight:600}.ds-itrack .ci{position:absolute;top:18px;height:5px;background:var(--ink,#111111)}.ds-itrack .pt{position:absolute;top:13px;width:15px;height:15px;margin-left:-7px;background:var(--panel,#ffffff);border:2px solid var(--ink,#111111)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Labanotation Score",
+    "overview": "The dashboard reads like a dance-notation score. Ink sits on score paper, sections are opened by hairline and ink rules, and every comparison is written on one centre staff. The arm without the skill sits on the left, the arm with it on the right, and both are mirrored about a double-hairline axis at one scale, so a skill's effect is one legible shape. Status is not a colour. It is a fill pattern (dotted, hatched, cross-hatched, solid), and the fill always carries its word.\n\nThis is an operating tool for research engineers who judge evidence, so it is dense and quiet: 13.5px body text, tabular numerals throughout, small tracked capital labels, near-square corners and no resting shadows. Colour is held back for meaning. Green, amber and red appear only for the gate's verdict and for failures, so that when hue does show up it is read as a finding. Dark mode is the same score inverted (an ink ground with paper type), not a second palette, and it is as finished as light.\n\nThe world rejects the category's stat tiles, filled coloured pills and soft-shadowed cards. A panel exists only as a hairline frame around a figure. The previous look was discarded as childish and generic. None of its parts carry forward.",
+    "keyCharacteristics": [
+      "Ink on score paper. In dark mode, paper type on an ink ground. The ink rail with a double-hairline edge holds the navigation.",
+      "One centre staff for every two-arm comparison: muted solid ink on the left, ink on the right, one scale.",
+      "Lifecycle status shown as fill, always paired with its word: dotted candidate, hatched validated, cross-hatched reviewed, solid trusted.",
+      "Colour only for meaning: green PROMOTE, amber HOLD, red REJECT, and a small red square for failures.",
+      "A condensed display face (Antonio) in exactly four places. System sans for body, system mono for ids and code.",
+      "Hairlines, ink rules and near-square corners (2–4px). Flat at rest."
+    ],
+    "rules": [
+      {
+        "name": "The Colour Means Something Rule",
+        "body": "Hue appears only where it carries a meaning: green PROMOTE, amber HOLD and red REJECT on the verdict word and verdict badges, a 6px red square for failures, the faint tints of status notes, and the blue focus ring. Everything else is ink words on hairlines.",
+        "section": "colors"
+      },
+      {
+        "name": "The Word Beside the Fill Rule",
+        "body": "No state is carried by colour or pattern alone. Every fill sits beside its lifecycle word, and every verdict colour sits on the verdict word itself.",
+        "section": "colors"
+      },
+      {
+        "name": "The Muted Arm Rule",
+        "body": "The \"without the skill\" arm is solid muted ink (arm0). It must reach at least 3:1 against the panel, and the unit contrast test in `ui-assets.test.ts` asserts this. It is never hatched, because hatching belongs to \"validated\".",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Dark Blocks Rule",
+        "body": "The dark tokens are declared twice, once for the OS preference and once for the user's choice (`data-theme=\"dark\"`). Both blocks hold identical values. Every text pair is checked for WCAG AA (4.5:1 for text, 3:1 for graphics and focus) in all three token sets.",
+        "section": "colors"
+      },
+      {
+        "name": "The Four Places Rule",
+        "body": "The display face appears in four places only: the h1 (including the Start hero), the wordmark, the verdict word and the tally numerals. It never sets body, labels, buttons or table data.",
+        "section": "typography"
+      },
+      {
+        "name": "The 11px Floor Rule",
+        "body": "No functional text is set below 11px. Tracked uppercase labels sit exactly at the floor (11px, 0.12em).",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "The body sets `tabular-nums` globally, so every count, fraction and p-value lines up in columns.",
+        "section": "typography"
+      },
+      {
+        "name": "The One Scale Rule",
+        "body": "Both arms of every task are drawn on one staff at the same scale (0–100% outward from the axis on each side). The total row closes the staff under a hairline.",
+        "section": "layout"
+      },
+      {
+        "name": "The Staff First Rule",
+        "body": "On a phone, nothing that only explains the staff may push the staff out of the first viewport. The legend follows it.",
+        "section": "layout"
+      },
+      {
+        "name": "The Paper Lies Flat Rule",
+        "body": "Nothing that sits on the page casts a shadow. Only what floats above it does.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Double Hairline Rule",
+        "body": "A centre axis is always two 1px ink lines with a narrow gap, never one thick rule.",
+        "section": "shapes"
+      },
+      {
+        "name": "The Fill Ladder Rule",
+        "body": "Dotted, hatched, cross-hatched and solid mean candidate, validated, reviewed and trusted, in that order and nothing else. Hatching means \"validated\" and appears nowhere else.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do put every two-arm comparison on the staff: without the skill on the left in Muted Arm, with it on the right in ink, mirrored about a double-hairline axis at one scale.",
+      "Do pair every fill with its word, and set every verdict colour on the verdict word itself.",
+      "Do mark a failure with the 6px Reject Red square inside a hairline badge.",
+      "Do draw the promote threshold as a 1px dashed ink line at +0.15 on the −1…+1 track, with its label.",
+      "Do end the ladder with the next sign-off action as an outlined ink link.",
+      "Do keep functional text at 11px or above, and set tracked uppercase labels at 11px with 0.12em tracking.",
+      "Do draw icons from the 16px, 1.5-stroke `ico()` set.",
+      "Do add every new text colour pair to the contrast test, for light and both dark blocks (4.5:1 for text, 3:1 for graphics and focus).",
+      "Do keep the build vanilla, with no dependencies and no external requests. A new face must be embedded as a `data:` URL, because the CSP allows only `font-src data:`.",
+      "Do keep the element ids and routes that `tests/e2e/*.e2e.ts` relies on.",
+      "Do let the staff's arms draw out once from the axis, and switch that off under `prefers-reduced-motion`."
+    ],
+    "donts": [
+      "Don't hatch anything except \"validated\". The baseline arm is solid muted ink.",
+      "Don't use hue for decoration, category or emphasis, and don't fill a badge with a status colour.",
+      "Don't set counts as stat tiles (big number, small label, boxed). Counts go in the tally or a figure line.",
+      "Don't use the display face outside the h1, the wordmark, the verdict word and the tally numerals.",
+      "Don't cast a shadow from anything resting on the page. The lift is for toasts, popovers, modals, the jobs panel and the drawer.",
+      "Don't round past 4px or draw pill shapes. The status dot and the spinner are the only circles.",
+      "Don't set monospace on prose. It is for ids, paths, signatures and code.",
+      "Don't put a kicker or eyebrow above a page title."
+    ]
+  }
+}
