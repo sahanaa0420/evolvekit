@@ -276,6 +276,10 @@ export async function main(argv: string[], io: IO): Promise<number> {
     },
   });
   const json = values.json === true;
+  if (values.help === true || values.h === true) {
+    io.out(HELP);
+    return 0;
+  }
   try {
     switch (cmd) {
       case undefined:

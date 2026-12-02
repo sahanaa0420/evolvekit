@@ -18,6 +18,19 @@ describe("evolve CLI", () => {
     expect((await run(fresh(), [])).out).toContain("Usage: evolve");
     expect((await run(fresh(), ["frobnicate"])).code).toBe(2);
   });
+  it("--help after a command prints help and runs nothing (ui must not start a server, init must not write)", async () => {
+    const dir = fresh();
+    for (const args of [
+      ["ui", "--help"],
+      ["init", "-h"],
+      ["reflect", "--help"],
+    ]) {
+      const r = await run(dir, args);
+      expect(r.code).toBe(0);
+      expect(r.out).toContain("Usage: evolve");
+    }
+    expect(existsSync(join(dir, ".agentlearn"))).toBe(false);
+  });
   it("requires init before other commands", async () => {
     const r = await run(fresh(), ["status"]);
     expect(r.code).toBe(2);
