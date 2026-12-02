@@ -32,7 +32,11 @@ describe("redaction", () => {
     ["cli-credentials", "curl --user 'admin:hunter2pass' https://x", "hunter2pass"],
     ["cli-credentials", "curl --user=admin:hunter2pass https://x", "hunter2pass"],
     ["cli-credentials", "curl --proxy-user bob:s3cretpw http://p", "s3cretpw"],
-    ["sendgrid-key", "SG." + "AbCdEfGhIjKlMnOpQrStUv.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg", "AbCdEfGhIjKlMnOpQrStUv"],
+    [
+      "sendgrid-key",
+      "SG." + "AbCdEfGhIjKlMnOpQrStUv.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg",
+      "AbCdEfGhIjKlMnOpQrStUv",
+    ],
     ["twilio-key", "SK" + "0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef"],
     ["twilio-key", "AC" + "fedcba9876543210fedcba9876543210", "fedcba9876543210fedcba9876543210"],
     ["secret-assignment", '{"password": "correct horse battery staple"}', "horse"],
