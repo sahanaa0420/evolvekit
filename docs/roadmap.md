@@ -2,7 +2,7 @@
 
 ## M0: foundations ✅ (2026-10-27)
 
-Environment audit, verified interop research, protocol 0.1, ADRs, monorepo, CI.
+Verified interop research, protocol 0.1, ADRs, monorepo, CI (Linux + macOS).
 
 ## M1: observe & record ✅ (core) / 🔶 (hardening)
 
@@ -25,7 +25,8 @@ Environment audit, verified interop research, protocol 0.1, ADRs, monorepo, CI.
 
 - ✅ SkillForge: clustering, deterministic synthesis, grounded model polish, safety lint (secrets, dangerous commands incl. destructive git/rm, injection phrases, URLs, policy conflicts), rule-level dropping
 - ✅ Evaluate: A/B with mechanical verifiers, seeded order, real Claude runner, Fisher/permutation stats, guard tasks
-- ✅ Promotion: gate/v2 (ADR-0007), human-only review/trust, decay/conflict demotion, audit log
+- ✅ Promotion: gate/v2 (ADR-0007) → **gate/v3** (ADR-0017: stratified exact test, Newcombe CI, rate-based guards), human-only review/trust, decay/conflict demotion, audit log
+- ✅ `evolve eval --plan` (power and cost), `--yes` cost guard, latest-evaluation-only promotion, protected verifier files
 - ⏭ Larger, multi-project suites; model-diverse evaluation; a judge for non-mechanical tasks
 
 ## M4: reuse & portability ✅ (2026-10-27)
@@ -33,5 +34,10 @@ Environment audit, verified interop research, protocol 0.1, ADRs, monorepo, CI.
 - ✅ Claude reuse: reversible `.claude/skills/` install; opt-in capped SessionStart injection (live verified)
 - ✅ Codex adapter built against a live payload probe (record only)
 - ✅ `evolve share`, audience-filtered `export`, untrusted-by-default `import`
-- ⏭ Codex skill reuse (`.agents/skills`), `evolve import gstack`, `evolve export --otel`, MCP server, retention/pruning, hook latency
-- ⏭ Move `ci/github-actions-ci.yml` to `.github/workflows/` (needs a token with `workflow` scope: owner action)
+- ✅ Skills for every agent: `.agents/skills` (Codex, Cursor, Gemini CLI, Copilot, OpenCode, Goose); `evolve mcp` (MCP server); `evolve ingest` (OpenAI / Anthropic transcripts) — ADR-0017
+- ⏭ `evolve import gstack`, `evolve export --otel`, retention/pruning, hook latency
+
+## M5: open-source launch ✅ (2026-12-02)
+
+- ✅ `evolve demo` / `npx evolvekit demo`, publish-ready packages, CI on Linux and macOS, community files, method doc
+- ⏭ Placebo-skill arm; multi-project, multi-model benchmark (`evolve bench`); correction-detector precision on organic prompts; publish to npm (owner)

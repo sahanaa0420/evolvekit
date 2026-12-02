@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="300" viewBox="0 0 1000 300" role="img" aria-labelledby="t d">
+  <title id="t">How EvolveKit works</title>
+  <desc id="d">Agent sessions are observed and redacted, mined into lessons, forged into Agent Skills, A/B tested on real agent runs by a statistical gate, and only skills that pass are reused by agents. Skills that do not help are held or rejected and never reach an agent.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#57606a"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#cf222e"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="998" height="298" rx="14" fill="#ffffff" stroke="#d0d7de"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" text-anchor="middle">
+    <!-- boxes: x = 16 + i * 164, width 140 -->
+    <g fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5">
+      <rect x="16" y="60" width="140" height="104" rx="10"/>
+      <rect x="180" y="60" width="140" height="104" rx="10"/>
+      <rect x="344" y="60" width="140" height="104" rx="10"/>
+      <rect x="508" y="60" width="140" height="104" rx="10"/>
+      <rect x="836" y="60" width="148" height="104" rx="10"/>
+    </g>
+    <rect x="672" y="52" width="148" height="120" rx="12" fill="#dafbe1" stroke="#1a7f37" stroke-width="2.5"/>
+
+    <g font-size="15" font-weight="700" fill="#1f2328">
+      <text x="86" y="88">Your agents</text>
+      <text x="250" y="88">Observe</text>
+      <text x="414" y="88">Reflect</text>
+      <text x="578" y="88">Forge</text>
+      <text x="746" y="82" fill="#116329">Evaluate</text>
+      <text x="910" y="88">Reuse</text>
+    </g>
+    <g font-size="12" fill="#57606a">
+      <text x="86" y="112">Claude Code · Codex</text>
+      <text x="86" y="130">any framework</text>
+      <text x="86" y="148">(evolve ingest)</text>
+      <text x="250" y="112">visible actions only,</text>
+      <text x="250" y="130">secrets redacted,</text>
+      <text x="250" y="148">local JSONL</text>
+      <text x="414" y="112">failures, fixes and</text>
+      <text x="414" y="130">your corrections →</text>
+      <text x="414" y="148">evidence-linked lessons</text>
+      <text x="578" y="112">lessons → Agent</text>
+      <text x="578" y="130">Skills (SKILL.md),</text>
+      <text x="578" y="148">safety-linted</text>
+      <text x="746" y="104" fill="#116329">A/B on real agent runs</text>
+      <text x="746" y="122" fill="#116329">exact stratified test</text>
+      <text x="746" y="140" fill="#116329">95% CI · guard tasks</text>
+      <text x="746" y="158" fill="#116329" font-weight="700">gate/v3</text>
+      <text x="910" y="112">.claude/skills</text>
+      <text x="910" y="130">.agents/skills</text>
+      <text x="910" y="148">MCP (evolve mcp)</text>
+    </g>
+
+    <g stroke="#57606a" stroke-width="2" fill="none" marker-end="url(#a)">
+      <line x1="158" y1="112" x2="176" y2="112"/>
+      <line x1="322" y1="112" x2="340" y2="112"/>
+      <line x1="486" y1="112" x2="504" y2="112"/>
+      <line x1="650" y1="112" x2="668" y2="112"/>
+      <line x1="822" y1="112" x2="832" y2="112"/>
+    </g>
+    <!-- promoted skills flow back to the agents -->
+    <path d="M910 166 V200 H86 V168" stroke="#1a7f37" stroke-width="2" fill="none" stroke-dasharray="6 5" marker-end="url(#a)"/>
+    <text x="498" y="218" font-size="12.5" fill="#116329">only promoted skills reach your agents · review and trust stay human-only</text>
+    <!-- held / rejected -->
+    <path d="M746 174 V252" stroke="#cf222e" stroke-width="2" fill="none" marker-end="url(#r)"/>
+    <text x="746" y="276" font-size="12.5" fill="#cf222e">hold / reject: never installed</text>
+
+    <text x="500" y="34" font-size="17" font-weight="700" fill="#1f2328">Your agent only keeps what is shown to help</text>
+  </g>
+</svg>

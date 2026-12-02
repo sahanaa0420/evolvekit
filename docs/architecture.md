@@ -69,12 +69,12 @@ Measured cost: ≈150 ms per hook process on the box (Node start + SQLite open).
 
 - **Nothing learned is trusted automatically.** The gate can only produce `validated`; `reviewed`/`trusted` need a named human. Imported artifacts are always `candidate`/`untrusted`.
 - **Reuse is reversible and project-local** (manifest with sha256; never overwrites unmanaged files; no `~/.claude` writes).
-- **The gate rule is fixed in code and recorded verbatim** in every evaluation; a rule change is a new version (`gate/v2`, ADR-0007), never a silent edit.
+- **The gate rule is fixed in code and recorded verbatim** in every evaluation; a rule change is a new version (`gate/v2`, ADR-0007; `gate/v3`, ADR-0017), never a silent edit. Only the latest evaluation of a skill's content can be applied.
 
 ## Loop as built
 
-`observe → record → reflect (heuristics, semantic failures, optional verified model pass) → forge (cluster + lint + grounded polish) → evaluate (A/B, real runner) → promote (gate) → reuse (install / inject) → export/import`.
+`observe (hooks, or evolve ingest for any framework) → record → reflect (heuristics, semantic failures, optional verified model pass) → forge (one skill per subject, lint, grounded polish) → evaluate (A/B, real runner, gate/v3) → promote → reuse (.claude/skills, .agents/skills, inject, MCP) → export/import`.
 
 ## Not built
 
-OTel export, MCP server, `evolve import gstack`, Codex skill reuse (`.agents/skills`), retention/pruning, hook latency work. See `roadmap.md`.
+OTel export, `evolve import gstack`, a placebo-skill evaluation arm, retention/pruning, hook latency work. See `roadmap.md`.

@@ -1,99 +1,205 @@
-# EvolveKit (humus-gent)
+<div align="center">
 
-**Models are replaceable; learned agent capability should be portable.**
+# EvolveKit
 
-EvolveKit is an open-source, local-first capability layer for coding agents. It observes what an agent _visibly_ does (prompts, tool calls, results, final messages; never chain-of-thought), records it as redacted trajectories, reflects on them to derive evidence-backed lessons, and promotes them into portable skills (only after an evaluation gate; trust stays human-only) that Claude Code can reuse today. Codex is recorded (live-verified), not yet reused. Everything lives in a versioned `.agentlearn/` directory in your project.
+**Your coding agent should only remember what is shown to help.**
 
-```
-observe → record → reflect → lessons → skills → evaluate → promote → reuse
-└────────────── all built (v0.1) ──────────────┘
-```
+EvolveKit watches what coding agents actually do, turns their mistakes and your corrections into
+[Agent Skills](https://agentskills.io), and installs a skill **only after an A/B test on real agent runs shows that it
+helps** and breaks nothing else.
 
-## Quick start
-
-```bash
-pnpm install && pnpm build
-export EVOLVEKIT_SRC="$PWD"          # fixtures below live in this checkout, not in your project
-alias evolve="node $EVOLVEKIT_SRC/packages/cli/dist/bin.js"
-cd ~/some-project
-evolve init
-evolve attach claude      # reversible; project-local hooks
-claude                    # work as usual
-evolve inspect last
-evolve reflect --provider claude --verify && evolve lessons   # model use is opt-in
-evolve forge --provider claude && evolve skills
-evolve eval <skill> --suite "$EVOLVEKIT_SRC/fixtures/demo/suite-owner.json" --trials 6 --runner claude --model haiku
-evolve promote <skill>          # candidate → validated only if the gate passes
-evolve reuse install            # reversible; `evolve reuse uninstall` undoes it
-evolve review <skill> --by YOU  # human-only steps: review, then trust
-evolve export --audience self --out my.agentlearn.json   # import elsewhere = untrusted candidates
-evolve doctor
-evolve detach claude
-```
-
-## Prefer a UI? `evolve ui`
+[![CI](https://github.com/sahanaa0420/humus-gent/actions/workflows/ci.yml/badge.svg)](https://github.com/sahanaa0420/humus-gent/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+![Node ≥ 20.10](https://img.shields.io/badge/node-%E2%89%A5%2020.10-339933)
+![Local-first](https://img.shields.io/badge/data-local--first-6f42c1)
 
 ```bash
-cd ~/some-project && evolve ui     # http://127.0.0.1:8770, local-only; first-run setup, project picker
+npx evolvekit demo      # one minute · no API key · no cost
 ```
 
-A local dashboard (no CDN, binds 127.0.0.1, secrets redacted) for trajectories, lessons with evidence, skills by lifecycle, A/B results and the audit log, with buttons for init/attach/detach, reflect, forge, evaluate (cost confirmation), install/export. Review and trust stay human-only: a typed-name form. **New to it? Start here:** the dashboard opens on a guided first run (pick a folder → pick a small team → give it a task → watch it run, with a spending limit you confirm first and approvals that need your typed name), with plain-language copy, an approvals inbox and bell, light/dark and a phone-sized layout ([ADR-0016](docs/adr/0016-ux-pass.md), [`docs/ux-review.md`](docs/ux-review.md)). Quickstart for your own project, a zero-cost sample, and the security model: [`docs/ui.md`](docs/ui.md).
+<img src="docs/assets/loop.svg" alt="Agents → observe → reflect → forge → evaluate (A/B, gate/v3) → reuse; only promoted skills reach your agents" width="100%">
 
-### Orgs: policy-enforced agent teams
+</div>
+
+## Why
+
+Agents that "learn" from their own sessions usually write a memory or a skill and start using it straight away. The
+evidence says that is a gamble:
+
+- **SkillsBench** (Li et al., 2026, [arXiv:2602.12670](https://arxiv.org/abs/2602.12670)): curated skills raise the
+  average pass rate from 33.9% to 50.5% across 18 model–harness configurations, and its §5.1.1 is titled
+  _"Self-generated Skills do not substitute for curated ones."_
+- **SkillEvolBench** (Lei et al., 2026, [arXiv:2605.24117](https://arxiv.org/abs/2605.24117)): _"Raw-trajectory reuse
+  frequently outperforms distilled skills."_
+
+So EvolveKit treats every learned skill as a **hypothesis**. It runs real agent sessions on the same tasks with and
+without the skill, and a pre-registered statistical gate promotes it only if it measurably helps and unrelated guard
+tasks do not get worse. Everything else stays a candidate your agents never see.
+
+## See it in a minute
+
+```console
+$ npx evolvekit demo
+EvolveKit demo ready in /home/you/.evolvekit/demo (no model calls, no cost)
+  5 recorded sessions → 8 lessons → 4 candidate skills (not trusted until tested)
+  1 skill promoted by a REAL A/B evaluation: learned-project-preferences
+    haiku: 0/18 without the skill → 17/18 with it; guards 12/12 vs 12/12
+    difference 0.944 (95% CI 0.677 to 0.990), exact stratified p = 8.9e-9
+  installed for Claude Code (.claude/skills) and every Agent Skills client (.agents/skills)
+EvolveKit UI → http://127.0.0.1:8770/  (local only, 127.0.0.1; Ctrl-C to stop)
+```
+
+The demo replays sample sessions through the real pipeline and adds the skill, lesson and 60 trials of a
+[recorded real evaluation](docs/evidence/e2e/README.md), re-analysed under the current gate.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screens/evaluation-dark.png">
+  <img src="docs/assets/screens/evaluation-light.png" alt="Dashboard: the gate's decision for a skill, 0/18 → 17/18 with a 95% interval">
+</picture>
+
+## Use it on your project
 
 ```bash
-cd ~/some-git-project && evolve init
-evolve org doctor                                   # which isolation backend this machine has (bwrap / Seatbelt / none)
-evolve org create "Calc team" --type engineering --goal "keep calc.js correct" --budget-org 0.50 --budget-agent 0.10
-evolve org start calc-team --role backend-engineer --task "add a divide() with a test" --wait   # a real Claude run; haiku ≈ $0.002–0.005
-evolve org approvals calc-team                      # risky calls wait here (default 5 min); approve = the agent continues
-evolve org approve calc-team <id> --by "Your Name"  # or click it in `evolve ui` → Orgs
-evolve org collect calc-team --agent backend-engineer-1   # the agent's commits as a branch in your repo
-evolve trace list                                   # what each agent thought, called, and was allowed to do (UI: Traces)
+npm i -g evolvekit                  # or from source, see Development
+cd your-project && evolve init
+evolve attach claude                # project-local hooks, reversible: evolve detach claude
+claude                              # work as usual; correct it when it gets your conventions wrong
+
+evolve reflect && evolve forge      # lessons → candidate skills (no model needed; --provider claude to polish)
+evolve skills
+evolve eval <skill> --suite tasks.json --plan                 # statistical power and cost first; runs nothing
+evolve eval <skill> --suite tasks.json --trials 15 --model haiku --yes
+evolve promote <skill> && evolve reuse install                 # only if the gate said PROMOTE
+evolve ui                           # or browse it all at http://127.0.0.1:8770
 ```
 
-`evolve org create|start|kill|…` and the UI's **Orgs** tab run Claude agents under IAM-style role policies (default deny, shell parsed not regex-matched, enforced in a PreToolUse hook, every decision audited, risky actions queued for a typed-name human approval), in per-type sandboxes, with budgets, a kill switch and org-scoped learning that never leaks across orgs. Design and honest limits: [`docs/orgs.md`](docs/orgs.md), [ADR-0011](docs/adr/0011-orgs.md); real run and screenshots: [`docs/evidence/orgs/`](docs/evidence/orgs/README.md).
+A suite is a JSON list of small tasks with a shell verifier each ([example](fixtures/demo/suite-owner.json)): primary
+tasks where the skill should help, guard tasks where it must not hurt.
 
-Orgs v2 adds **bubblewrap isolation** (private fs, no-route network + allowlisted proxy, `evolve org doctor --probe`), **live budget metering** that stops agents mid-run, an **experimental Codex host**, and a **task board** where a lead plans and roles hand work on via branches ([ADR-0012](docs/adr/0012-org-isolation-metering-board.md), evidence in [`docs/evidence/orgs-v2/`](docs/evidence/orgs-v2/README.md)).
+### Works with your agents
 
-**Verify · Curate · Evolve** (optional, off by default; [ADR-0015](docs/adr/0015-verify-curate-evolve.md), [`docs/verify-curate-evolve.md`](docs/verify-curate-evolve.md)): an independent no-tools critic reviews each change, failed runs are classified by whose fault they were before anything learns from them, and a supervisor can propose (never apply) a team change that a human approves and that can never widen permissions. A matched-budget haiku experiment (n = 7 sequences per arm, ≈ $1.9) found **no measurable accuracy gain**; the critic costs about +40 % per sequence. Honest numbers and limits are in the doc.
+| Agent / tool                                                        | Learns from it                                                            | Gets promoted skills                                                                   |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| **Claude Code**                                                     | `evolve attach claude` (hooks)                                            | `.claude/skills/` (and optional SessionStart hint)                                     |
+| **Codex**                                                           | `evolve attach codex` (hooks)                                             | `.agents/skills/`                                                                      |
+| **Cursor, Gemini CLI, GitHub Copilot, OpenCode, Goose**             | MCP `record_feedback`, or `evolve ingest` of OpenAI/Anthropic-format logs | `.agents/skills/` ([Agent Skills](https://agentskills.io) standard)                    |
+| **Any framework** (LangGraph, OpenAI Agents SDK, Claude Agent SDK…) | `evolve ingest run.jsonl` (OpenAI Chat, OpenAI Responses, Anthropic)      | via MCP below                                                                          |
+| **Any MCP client**                                                  | `record_feedback` tool                                                    | `evolve mcp`: `recall` returns validated skills for the task at hand, never candidates |
 
-## What the real runs showed (honest summary)
+```bash
+claude mcp add evolvekit -- evolve mcp                     # Claude Code
+codex mcp add evolvekit -- evolve mcp                      # Codex
+```
 
-Four real evaluations on a fixture project (haiku, 6 trials/arm, ≈ $0.19 each): one **promote** (a learned preference that cannot be discovered from the repo: 0/18 → 17/18), three **holds** (a convention the agent discovers itself: 18/18 → 18/18; a harmful skill: no promotion; and an exploratory run under the stricter gate/v1). The correction text was written by the demo operator, not an organic user. Full account, disclosures and raw artifacts: [`docs/evidence/e2e/README.md`](docs/evidence/e2e/README.md).
+```jsonc
+// .cursor/mcp.json, .mcp.json (VS Code), .gemini/settings.json
+{ "mcpServers": { "evolvekit": { "command": "evolve", "args": ["mcp"] } } }
+```
 
-Real output from a recorded Claude Code session is in [`docs/evidence/inspect-output.txt`](docs/evidence/inspect-output.txt).
+The MCP server speaks both the 2025 handshake and the stateless 2026-07-28 protocol.
 
-## Layout
+## How it works
 
-| path                       | what                                                                                                                                                                                                                                                                                           |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/protocol`        | `.agentlearn` schemas (zod), precedence, decay                                                                                                                                                                                                                                                 |
-| `packages/trajectory`      | event schema, ids, redaction, OTel mapping                                                                                                                                                                                                                                                     |
-| `packages/store`           | JSONL (truth) + SQLite index                                                                                                                                                                                                                                                                   |
-| `packages/observer`        | record-only pipeline                                                                                                                                                                                                                                                                           |
-| `packages/adapters/claude` | Claude Code hooks adapter                                                                                                                                                                                                                                                                      |
-| `packages/reflex`          | heuristic lesson mining + model-provider interface                                                                                                                                                                                                                                             |
-| `packages/adapters/codex`  | Codex hooks adapter (record-only)                                                                                                                                                                                                                                                              |
-| `packages/providers`       | Claude CLI / OpenAI-compatible / mock model providers                                                                                                                                                                                                                                          |
-| `packages/skillforge`      | lessons → candidate skills + safety lint                                                                                                                                                                                                                                                       |
-| `packages/evaluate`        | A/B harness, stats, promotion gate                                                                                                                                                                                                                                                             |
-| `packages/promote`         | gated promotion, human-only trust, demotion, audit                                                                                                                                                                                                                                             |
-| `packages/reuse`           | reversible Claude skill install + SessionStart injection                                                                                                                                                                                                                                       |
-| `packages/portability`     | export/import of `.agentlearn` bundles                                                                                                                                                                                                                                                         |
-| `packages/policy`          | role/permission schema, glob + path + shell parser, `evaluate(principal, action, resource)`, 29 role templates (25 engineering + 4 marketing)                                                                                                                                                  |
-| `packages/org`             | org store, guard hook, sandboxes, runner, budgets/kill switch, approvals, org-scoped learning                                                                                                                                                                                                  |
-| `packages/ui`              | `evolve ui` local dashboard (node:http, no deps, 127.0.0.1)                                                                                                                                                                                                                                    |
-| `packages/cli`             | `evolve`                                                                                                                                                                                                                                                                                       |
-| `fixtures/`                | raw hook payload streams used by tests                                                                                                                                                                                                                                                         |
-| `docs/`                    | [architecture](docs/architecture.md), [protocol](docs/protocol-agentlearn.md), [roadmap](docs/roadmap.md), [ADRs](docs/adr), [audit](docs/environment-audit.md), [Claude integration](docs/integrations/claude.md), [Codex integration](docs/integrations/codex.md), [research](docs/research) |
+1. **Observe.** Hooks (or `evolve ingest`) record what the agent visibly did: prompts, tool calls, results, final
+   messages. Never chain-of-thought. Secrets are redacted before anything is written, `.agentlearnignore` is honoured,
+   and everything stays in `.agentlearn/` in your project.
+2. **Reflect.** Heuristics mine evidence-linked lessons: a failure followed by a working variant, a failure fixed by
+   an edit (and to which files), repeated failures, edit hotspots, and your corrections (with the action they
+   corrected). An optional model pass rephrases, but its text never counts as evidence.
+3. **Forge.** Lessons become Agent Skills (`SKILL.md`), one per subject, with a description that says when to use it
+   ("Use when running `npm install` in this project. The user corrected this before: …"). A safety lint rejects
+   dangerous instructions, secrets and prompt-injection phrasing.
+4. **Evaluate.** Real agent runs on fresh copies of each task, with and without the skill, in seeded random order.
+   Verifier files are restored before checking, so the agent cannot pass by editing the test. Cost is capped and
+   confirmed up front.
+5. **Promote.** gate/v3 decides PROMOTE / HOLD / REJECT. Only the latest evaluation of a skill's exact content counts.
+   `review` and `trust` are human-only, by name.
+6. **Reuse.** Promoted skills are installed reversibly for Claude Code and `.agents/skills`, and served over MCP. A
+   skill that is later demoted, rejected or decays is uninstalled from every agent.
+
+## The gate, and what real runs showed
+
+gate/v3 compares arms **within each task** (an exact conditional Mantel–Haenszel test, Fisher's exact test when there
+is one task), reports the Mantel–Haenszel pass-rate difference with a **95% Newcombe interval**, treats guard tasks as
+rates and rejects only a significant regression, splits α across its two promotion routes, and fails closed when
+anything was not measured. Its full definition, power analysis and threats to validity are in
+[docs/method.md](docs/method.md).
+
+| Recorded run (Claude Code, haiku, 3 held-out tasks × 6 trials/arm)  | without | with  | difference (95% CI)    | verdict                     |
+| ------------------------------------------------------------------- | ------- | ----- | ---------------------- | --------------------------- |
+| A convention the agent can discover on its own                      | 18/18   | 18/18 | 0.00 (−0.18 to +0.18)  | HOLD: skill never consulted |
+| A team preference written nowhere in the repo (confirmatory run B2) | 0/18    | 17/18 | +0.94 (+0.68 to +0.99) | **PROMOTE**, p = 8.9·10⁻⁹   |
+| A plausible but harmful preference                                  | 18/18   | 17/18 | −0.06 (−0.26 to +0.13) | HOLD: never promoted        |
+
+Read the [disclosures](docs/evidence/e2e/README.md) before quoting these: the corrections were written by the demo
+operator, training and evaluation used one model and one project family, and n is small. The gate is built to say "no"
+when a skill adds nothing, and it did. Plan your own evaluations with `evolve eval --plan`: with 3 tasks and a true
+improvement from 50% to 80%, 6 trials per arm give 37% power and 15 give 81%.
+
+## Also in the box: governed agent teams
+
+`evolve org …` runs teams of Claude agents under IAM-style, default-deny role policies (29 role templates) enforced in a PreToolUse hook
+(shell commands are parsed, not regex-matched), in sandboxes (bubblewrap on Linux; macOS Seatbelt, which passes all 8
+isolation probes on a real Mac: [evidence](docs/evidence/macos/doctor-probe.txt)), with budgets, a kill switch,
+human approvals, redacted run traces, and org-scoped learning that never leaks between teams. An optional
+critic/curation/supervisor loop is included with its honest null result (no measurable accuracy gain at n = 7).
+See [docs/orgs.md](docs/orgs.md), [docs/traces.md](docs/traces.md) and
+[docs/verify-curate-evolve.md](docs/verify-curate-evolve.md).
+
+## Limitations
+
+- **Evidence is thin by design of the budget**: one model (haiku), one project family, operator-written corrections,
+  18 trials per arm. It shows the mechanism, not that learned skills generalise across projects or models.
+- **The gate only sees large effects at affordable n.** That is deliberate: a skill that might help a little is held,
+  not installed. Use `--plan`.
+- Evaluation uses the same model family that produced the lesson, and there is no placebo-skill arm yet.
+- Correction detection is a heuristic; its precision on organic prompts has not been measured (`--verify` adds a model
+  check).
+- Agent isolation is process-level (namespaces / Seatbelt), not a VM. The approval "signature" is a typed name, not
+  authentication. Details: [SECURITY.md](SECURITY.md), [docs/orgs.md](docs/orgs.md).
+
+## Docs
+
+[Method](docs/method.md) · [Architecture](docs/architecture.md) · [`.agentlearn` protocol](docs/protocol-agentlearn.md)
+· [Dashboard](docs/ui.md) · [Orgs](docs/orgs.md) · [Traces](docs/traces.md) · [Evidence](docs/evidence/e2e/README.md)
+· [Decisions (ADRs)](docs/adr) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) · [Project state](PROJECT_STATE.md)
+
+<details>
+<summary>Repository layout</summary>
+
+| path                                                  | what                                                           |
+| ----------------------------------------------------- | -------------------------------------------------------------- |
+| `packages/protocol`                                   | `.agentlearn` schemas (zod), precedence, decay                 |
+| `packages/trajectory`                                 | event schema, ids, redaction, OpenTelemetry mapping            |
+| `packages/store`                                      | JSONL (source of truth) + SQLite index                         |
+| `packages/observer`                                   | record-only pipeline; generic transcript ingest                |
+| `packages/adapters/claude`, `packages/adapters/codex` | host hook adapters                                             |
+| `packages/reflex`                                     | lesson mining + optional model pass                            |
+| `packages/providers`                                  | Claude CLI / OpenAI-compatible / mock model providers          |
+| `packages/skillforge`                                 | lessons → Agent Skills, safety lint                            |
+| `packages/evaluate`                                   | A/B harness, gate/v3 statistics                                |
+| `packages/promote`                                    | promotion ladder, human-only trust, demotion, audit            |
+| `packages/reuse`                                      | reversible install for Claude Code and `.agents/skills`        |
+| `packages/portability`                                | export/import of `.agentlearn` bundles (imports are untrusted) |
+| `packages/policy`, `packages/org`                     | policy engine; governed agent teams                            |
+| `packages/ui`                                         | local dashboard (node:http, no dependencies, 127.0.0.1 only)   |
+| `packages/cli`, `packages/evolvekit`                  | `evolve` CLI and its unscoped npm wrapper                      |
+
+</details>
 
 ## Development
 
-`pnpm build && pnpm lint && pnpm typecheck && pnpm test`. Requires Node ≥ 20.10.
+```bash
+git clone https://github.com/sahanaa0420/humus-gent && cd humus-gent
+pnpm install && pnpm build
+node packages/cli/dist/bin.js demo     # or: cd packages/cli && pnpm link --global → `evolve`
+pnpm lint && pnpm typecheck && pnpm test
+```
 
-See [`PROJECT_STATE.md`](PROJECT_STATE.md) for current status.
+Node ≥ 20.10, pnpm 10. Tests never call a real model. If npm ever blocks install scripts, run
+`npm approve-scripts better-sqlite3`. See [CONTRIBUTING.md](CONTRIBUTING.md); report vulnerabilities privately
+([SECURITY.md](SECURITY.md)).
 
 ## License
 
-Apache-2.0
+[Apache-2.0](LICENSE)

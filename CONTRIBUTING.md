@@ -15,7 +15,7 @@ pnpm test:e2e     # optional: needs `npx playwright install chromium`
 
 ## How the code is laid out
 
-Each stage of the loop is its own package under `packages/` (see the table in the [README](README.md#architecture)). A change usually touches one package and its tests next to it (`*.test.ts`). Cross-package tests live in `tests/`.
+Each stage of the loop is its own package under `packages/` (see the layout table in the [README](README.md) and [docs/architecture.md](docs/architecture.md)). A change usually touches one package and its tests next to it (`*.test.ts`). Cross-package tests live in `tests/`.
 
 Adding a package: copy the `package.json` and `tsconfig.json` of an existing one, then add its alias to `tsconfig.build.json`, `tsconfig.test.json` and `vitest.config.ts`. `tests/deps.test.ts` fails if a package imports something it does not declare.
 

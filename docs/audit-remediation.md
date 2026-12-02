@@ -26,7 +26,7 @@ Gate: build, eslint, prettier, both typechecks, vitest 604 passed + 1 skipped (3
 
 ### Still open / not changed (honest)
 
-- **CI**: `ci/github-actions-ci.yml` is staged, not active. The push token lacks `workflow` scope; copy it to `.github/workflows/`. Its `check` job is already a clean-checkout build, and `tests/deps.test.ts` now catches undeclared dependencies in plain `vitest`.
+- **CI**: `.github/workflows/ci.yml` runs build, lint, typecheck and tests on Linux and macOS (Node 20 and 22); `tests/deps.test.ts` catches undeclared dependencies.
 - **H5 residual**: `git show <sha>` / `git diff HEAD` can still show the diff of a commit that touched `.env` (path filters cannot see paths inside a diff), and secrets under an otherwise allowed directory in history are not recognised by name. Rotate anything ever committed. Documented in `docs/orgs.md`.
 - **M3 is a guard, not authentication**: anyone who can run `evolve` as the user can type another name; with `isolation: none` an agent can write approval files directly. **M2**: `guard.sock` cannot be authenticated against a same-uid process; it is validated and audited instead.
 - **Credentials**: the audit's claim "the agent env carries the OAuth token" was not reproduced for Bash subprocesses of the real CLI. Harness `CLAUDE_*` variables did leak and are now filtered; the credential the host process needs is still in that process's environment (documented).

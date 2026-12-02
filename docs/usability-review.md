@@ -1,6 +1,6 @@
 # Usability review (2026-10-28)
 
-Method: act as a new user. A fresh clone (`/workspace/fresh`, `pnpm install && pnpm build`), the README quick start in a separate test project, `evolve init`, `doctor`, the UI, one org per template type (engineering, testing, marketing, custom), real **haiku** tasks, approvals from the CLI and the UI, resume-run, collecting a branch, traces, learn/reflect/forge, and attach/detach for Codex. Real model spend for the whole review: **$0.0122** (five agents, all `actual`).
+Method: act as a new user. A fresh clone (`pnpm install && pnpm build`), the README quick start in a separate test project, `evolve init`, `doctor`, the UI, one org per template type (engineering, testing, marketing, custom), real **haiku** tasks, approvals from the CLI and the UI, resume-run, collecting a branch, traces, learn/reflect/forge, and attach/detach for Codex. Real model spend for the whole review: **$0.0122** (five agents, all `actual`).
 
 What I could **not** check is listed at the end. Nothing here is a claim that the product is "easy"; it is a list of what got in the way.
 
